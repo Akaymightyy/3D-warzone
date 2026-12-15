@@ -1,0 +1,201 @@
+/**
+ * First-person controller: pointer-lock mouse look + WASD on desktop,
+ * virtual joystick (left) + drag look (right) on touch. Circle-based
+ * collision against world obstacles, head bob, sprint.
+ */
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+
+const LOOK_SENS_MOUSE = 0.0021;
+const LOOK_SENS_TOUCH = 0.0052;
+const PITCH_MAX = 1.45;
+
+export class FPControls {
+  constructor(camera, dom, obstacles, hud) {
+    this.camera = camera;
+    this.dom = dom;
+    this.obstacles = obstacles;
+    this.hud = hud;
+    this.isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+
+    this.yaw = CONFIG.spawn.yaw;
+    this.pitch = CONFIG.spawn.pitch;
+    this.position = new THREE.Vector3(
+      CONFIG.spawn.position[0], CONFIG.world.eyeHeight, CONFIG.spawn.position[1]
+    );
+    this.velocity = new THREE.Vector3();
+    this.keys = {};
+    this.enabled = false;
+    this.bobPhase = 0;
+    this.moveState = { moving: false, sprinting: false, bobPhase: 0 };
+
+    // touch state
+    this.joy = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 };
+    this.look = { id: -1, lx: 0, ly: 0 };
+
+    camera.rotation.order = 'YXZ';
+    this._bind();
+  }
+
+  _bind() {
+    // ---------------- keyboard
+    window.addEventListener('keydown', (e) => {
+      this.keys[e.code] = true;
+      if (e.code === 'KeyR' && this.onReload) this.onReload();
+    });
+    window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+
+    // ---------------- mouse
+    this.dom.addEventListener('mousedown', (e) => {
+      if (!this.enabled || this.isTouch) return;
+      if (document.pointerLockElement !== this.dom) {
+        this.dom.requestPointerLock?.();
+        return;
+      }
+      if (e.button === 0 && this.onFire) this.onFire();
+      if (e.button === 2 && this.onAds) this.onAds(true);
+    });
+    this.dom.addEventListener('mouseup', (e) => {
+      if (e.button === 2 && this.onAds) this.onAds(false);
+    });
+    this.dom.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('mousemove', (e) => {
+      if (!this.enabled || this.isTouch) return;
+      if (document.pointerLockElement === this.dom) {
+        this._lookDelta(e.movementX * LOOK_SENS_MOUSE, e.movementY * LOOK_SENS_MOUSE);
+      }
+    });
+    document.addEventListener('pointerlockchange', () => {
+      const locked = document.pointerLockElement === this.dom;
+      if (!locked && this.enabled && !this.isTouch && this.onPause) this.onPause();
+    });
+
+    // ---------------- touch
+    if (this.isTouch) {
+      this.dom.addEventListener('touchstart', (e) => {
+        if (!this.enabled) return;
+        for (const t of e.changedTouches) {
+          if (t.clientX < window.innerWidth * 0.45 && !this.joy.active) {
+            this.joy.active = true;
+            this.joy.id = t.identifier;
+            this.joy.ox = t.clientX; this.joy.oy = t.clientY;
+            this.joy.x = 0; this.joy.y = 0;
+          } else if (this.look.id === -1) {
+            this.look.id = t.identifier;
+            this.look.lx = t.clientX; this.look.ly = t.clientY;
+          }
+        }
+      }, { passive: true });
+      this.dom.addEventListener('touchmove', (e) => {
+        if (!this.enabled) return;
+        for (const t of e.changedTouches) {
+          if (t.identifier === this.joy.id) {
+            const dx = t.clientX - this.joy.ox;
+            const dy = t.clientY - this.joy.oy;
+            const max = 58;
+            const len = Math.hypot(dx, dy) || 1;
+            const k = Math.min(1, len / max);
+            this.joy.x = (dx / len) * k;
+            this.joy.y = (dy / len) * k;
+          } else if (t.identifier === this.look.id) {
+            this._lookDelta((t.clientX - this.look.lx) * LOOK_SENS_TOUCH,
+              (t.clientY - this.look.ly) * LOOK_SENS_TOUCH);
+            this.look.lx = t.clientX; this.look.ly = t.clientY;
+          }
+        }
+      }, { passive: true });
+      const endTouch = (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === this.joy.id) {
+            this.joy.active = false; this.joy.id = -1;
+            this.joy.x = 0; this.joy.y = 0;
+            this.hud.setJoystick(this.joy);
+          } else if (t.identifier === this.look.id) {
+            this.look.id = -1;
+          }
+        }
+      };
+      this.dom.addEventListener('touchend', endTouch);
+      this.dom.addEventListener('touchcancel', endTouch);
+    }
+  }
+
+  _lookDelta(dx, dy) {
+    this.yaw -= dx;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy, -PITCH_MAX, PITCH_MAX);
+  }
+
+  /** recoil kick from the weapon */
+  kick(pitchDelta, yawDelta) {
+    this.pitch = Math.min(PITCH_MAX, this.pitch + pitchDelta);
+    this.yaw += yawDelta;
+  }
+
+  lock() {
+    if (this.isTouch) { this.enabled = true; return; }
+    this.dom.requestPointerLock?.();
+    this.enabled = true;
+  }
+
+  update(dt) {
+    if (!this.enabled) return;
+    const W = CONFIG.world;
+
+    // ---- input vector
+    let ix = 0, iz = 0;
+    if (this.keys['KeyW'] || this.keys['ArrowUp']) iz -= 1;
+    if (this.keys['KeyS'] || this.keys['ArrowDown']) iz += 1;
+    if (this.keys['KeyA'] || this.keys['ArrowLeft']) ix -= 1;
+    if (this.keys['KeyD'] || this.keys['ArrowRight']) ix += 1;
+    if (this.joy.active) { ix += this.joy.x; iz += this.joy.y; }
+    const il = Math.hypot(ix, iz);
+    if (il > 1) { ix /= il; iz /= il; }
+
+    const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.hud.sprintToggle) && il > 0.15;
+    const speed = sprinting ? W.sprintSpeed : W.walkSpeed;
+
+    // ---- move in yaw space
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    // forward (-Z local) rotated by yaw
+    const fx = -sin, fz = -cos;
+    const rx = cos, rz = -sin;
+    const vx = (fx * -iz + rx * ix) * speed;
+    const vz = (fz * -iz + rz * ix) * speed;
+
+    const k = 1 - Math.exp(-12 * dt);
+    this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, vx, k);
+    this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, vz, k);
+
+    this.position.x += this.velocity.x * dt;
+    this.position.z += this.velocity.z * dt;
+
+    // ---- collisions: world bounds + obstacle circles
+    this.position.x = THREE.MathUtils.clamp(this.position.x, -W.streetHalfWidth, W.streetHalfWidth);
+    this.position.z = THREE.MathUtils.clamp(this.position.z, W.zFar, W.zNear);
+    for (const o of this.obstacles) {
+      const dx = this.position.x - o.x;
+      const dz = this.position.z - o.z;
+      const d2 = dx * dx + dz * dz;
+      const r = o.r + 0.35;
+      if (d2 < r * r && d2 > 1e-6) {
+        const d = Math.sqrt(d2);
+        this.position.x = o.x + (dx / d) * r;
+        this.position.z = o.z + (dz / d) * r;
+      }
+    }
+
+    // ---- head bob
+    const moving = il > 0.08;
+    if (moving) this.bobPhase += dt * (sprinting ? 11 : 7.6);
+    const bob = moving ? Math.abs(Math.sin(this.bobPhase)) * (sprinting ? 0.055 : 0.032) : 0;
+
+    this.camera.position.set(this.position.x, W.eyeHeight + bob, this.position.z);
+    this.camera.rotation.y = this.yaw;
+    this.camera.rotation.x = this.pitch;
+    this.camera.rotation.z = moving ? Math.sin(this.bobPhase) * 0.006 : 0;
+
+    this.moveState.moving = moving;
+    this.moveState.sprinting = sprinting;
+    this.moveState.bobPhase = this.bobPhase;
+  }
+}

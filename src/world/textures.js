@@ -1,0 +1,553 @@
+/**
+ * Procedural canvas textures — realistic-looking PBR maps generated at
+ * runtime (no network downloads, tiny memory footprint, Android friendly).
+ *
+ * Every texture is cached by name+args so materials can share them.
+ */
+import * as THREE from 'three';
+
+const cache = new Map();
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return [c, c.getContext('2d')];
+}
+
+function mulberry(seed) {
+  let t = seed >>> 0;
+  return function () {
+    t += 0x6D2B79F5;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function finish(canvas, { repeat = false, srgb = true, aniso = 4 } = {}) {
+  const tex = new THREE.CanvasTexture(canvas);
+  if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+  if (repeat) {
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  }
+  tex.anisotropy = aniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** grime blotches overlay */
+function grime(ctx, w, h, rand, n, color, alphaMax) {
+  for (let i = 0; i < n; i++) {
+    const x = rand() * w, y = rand() * h;
+    const r = 6 + rand() * 46;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const a = rand() * alphaMax;
+    g.addColorStop(0, `rgba(${color},${a.toFixed(3)})`);
+    g.addColorStop(1, `rgba(${color},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+/* -------------------------------------------------------------- asphalt */
+export function asphaltTexture(repeatX = 4, repeatY = 30) {
+  const key = `asphalt_${repeatX}_${repeatY}`;
+  if (cache.has(key)) return cache.get(key);
+  const [c, ctx] = makeCanvas(512, 512);
+  const rand = mulberry(7);
+
+  ctx.fillStyle = '#242629';
+  ctx.fillRect(0, 0, 512, 512);
+  // aggregate noise
+  for (let i = 0; i < 9000; i++) {
+    const g = 30 + rand() * 60;
+    ctx.fillStyle = `rgba(${g},${g + 3},${g + 5},${(0.12 + rand() * 0.25).toFixed(2)})`;
+    ctx.fillRect(rand() * 512, rand() * 512, 1 + rand() * 2.4, 1 + rand() * 2.4);
+  }
+  // tar patches
+  grime(ctx, 512, 512, rand, 26, '12,13,14', 0.5);
+  // cracks
+  ctx.strokeStyle = 'rgba(16,17,18,0.85)';
+  for (let i = 0; i < 10; i++) {
+    ctx.lineWidth = 0.8 + rand() * 1.8;
+    ctx.beginPath();
+    let x = rand() * 512, y = rand() * 512;
+    ctx.moveTo(x, y);
+    const segs = 5 + rand() * 7;
+    for (let s = 0; s < segs; s++) {
+      x += (rand() - 0.5) * 90; y += (rand() - 0.5) * 90;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  // faded lane line down the middle (tile maps along street)
+  ctx.fillStyle = 'rgba(190,180,120,0.20)';
+  ctx.fillRect(247, 0, 14, 512);
+  grime(ctx, 512, 512, rand, 10, '46,44,38', 0.4);
+
+  const tex = finish(c, { repeat: true });
+  tex.repeat.set(repeatX, repeatY);
+  cache.set(key, tex);
+  return tex;
+}
+
+/* ------------------------------------------------------------- concrete */
+export function concreteTexture(tint = '#8d8a83', seed = 3) {
+  const key = `concrete_${tint}_${seed}`;
+  if (cache.has(key)) return cache.get(key);
+  const [c, ctx] = makeCanvas(256, 256);
+  const rand = mulberry(seed);
+  ctx.fillStyle = tint;
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2600; i++) {
+    const g = rand() * 60;
+    ctx.fillStyle = `rgba(${g},${g},${g},${(0.05 + rand() * 0.12).toFixed(2)})`;
+    ctx.fillRect(rand() * 256, rand() * 256, 1 + rand() * 3, 1 + rand() * 3);
+  }
+  grime(ctx, 256, 256, rand, 14, '40,38,34', 0.35);
+  // hairline cracks
+  ctx.strokeStyle = 'rgba(50,48,44,0.5)';
+  ctx.lineWidth = 0.7;
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath();
+    let x = rand() * 256, y = rand() * 256;
+    ctx.moveTo(x, y);
+    for (let s = 0; s < 4; s++) { x += (rand() - 0.5) * 60; y += (rand() - 0.5) * 60; ctx.lineTo(x, y); }
+    ctx.stroke();
+  }
+  const tex = finish(c, { repeat: true });
+  cache.set(key, tex);
+  return tex;
+}
+
+/* ---------------------------------------------------------- brick facade
+   Draws a full building facade: brick base, grime, window grid with
+   broken / boarded panes, moss + ivy stains near edges and top.        */
+export function facadeTexture({ floors = 4, cols = 4, seed = 1, brick = '#7a5a44', trim = '#a99a84' } = {}) {
+  const key = `facade_${floors}_${cols}_${seed}`;
+  if (cache.has(key)) return cache.get(key);
+  const W = 512, H = 640;
+  const [c, ctx] = makeCanvas(W, H);
+  const rand = mulberry(seed);
+
+  // ---- brick base
+  ctx.fillStyle = brick;
+  ctx.fillRect(0, 0, W, H);
+  const bh = 14, bw = 42;
+  for (let y = 0, row = 0; y < H; y += bh, row++) {
+    for (let x = -(row % 2) * bw / 2; x < W; x += bw) {
+      const v = (rand() - 0.5) * 34;
+      ctx.fillStyle = `rgba(${v > 0 ? 255 : 0},${v > 0 ? 230 : 0},${v > 0 ? 210 : 0},${Math.abs(v) / 160})`;
+      ctx.fillRect(x + 1, y + 1, bw - 2, bh - 2);
+    }
+  }
+  // mortar shade
+  ctx.fillStyle = 'rgba(60,52,45,0.22)';
+  for (let y = 0; y < H; y += bh) ctx.fillRect(0, y, W, 1.6);
+  grime(ctx, W, H, rand, 26, '35,30,26', 0.2);
+
+  // ---- stone floor bands
+  ctx.fillStyle = trim;
+  ctx.globalAlpha = 0.85;
+  ctx.fillRect(0, 0, W, 10);
+  ctx.globalAlpha = 1;
+
+  // ---- windows
+  const floorH = H / floors;
+  const winW = Math.floor(W / cols * 0.54);
+  const winH = Math.floor(floorH * 0.56);
+  for (let f = 0; f < floors; f++) {
+    for (let col = 0; col < cols; col++) {
+      const cx = Math.floor(W / cols * (col + 0.5));
+      const cy = Math.floor(floorH * (f + 0.52));
+      const x = cx - winW / 2, y = cy - winH / 2;
+      // stone lintel + sill
+      ctx.fillStyle = trim;
+      ctx.fillRect(x - 6, y - 8, winW + 12, 7);
+      ctx.fillRect(x - 6, y + winH + 2, winW + 12, 7);
+      // dark interior
+      const g = ctx.createLinearGradient(0, y, 0, y + winH);
+      g.addColorStop(0, '#0b0e11');
+      g.addColorStop(1, '#161a1d');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, winW, winH);
+      const roll = rand();
+      if (roll < 0.30) {
+        // broken glass shards left
+        ctx.fillStyle = 'rgba(150,165,175,0.5)';
+        for (let s = 0; s < 5; s++) {
+          ctx.beginPath();
+          const sx = x + rand() * winW, sy = y + rand() * winH;
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + 4 + rand() * 14, sy + 2 + rand() * 8);
+          ctx.lineTo(sx + 2 + rand() * 10, sy + 10 + rand() * 12);
+          ctx.closePath(); ctx.fill();
+        }
+      } else if (roll < 0.45) {
+        // boarded up
+        ctx.fillStyle = '#5d4a34';
+        ctx.fillRect(x, y + winH * 0.15, winW, winH * 0.28);
+        ctx.fillRect(x, y + winH * 0.55, winW, winH * 0.3);
+        ctx.strokeStyle = 'rgba(30,24,18,0.8)'; ctx.lineWidth = 2;
+        ctx.strokeRect(x, y + winH * 0.15, winW, winH * 0.28);
+        ctx.strokeRect(x, y + winH * 0.55, winW, winH * 0.3);
+      } else {
+        // empty frame with faint reflection
+        ctx.fillStyle = 'rgba(140,150,158,0.13)';
+        ctx.beginPath();
+        ctx.moveTo(x, y + winH);
+        ctx.lineTo(x + winW * 0.45, y);
+        ctx.lineTo(x + winW * 0.7, y);
+        ctx.lineTo(x + winW * 0.25, y + winH);
+        ctx.closePath(); ctx.fill();
+      }
+      // frame
+      ctx.strokeStyle = 'rgba(30,26,22,0.9)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x, y, winW, winH);
+      ctx.beginPath(); ctx.moveTo(cx, y); ctx.lineTo(cx, y + winH); ctx.stroke();
+    }
+  }
+
+  // ---- ground floor: dark storefronts / doorways
+  const gh = floorH * 0.78;
+  const g0 = ctx.createLinearGradient(0, H - gh, 0, H);
+  g0.addColorStop(0, '#3e3833');
+  g0.addColorStop(1, '#211f1b');
+  ctx.fillStyle = g0;
+  ctx.fillRect(0, H - gh, W, gh);
+  ctx.fillStyle = trim;
+  ctx.fillRect(0, H - gh - 8, W, 8);
+  // doorways
+  for (let col = 0; col < cols; col++) {
+    if (rand() < 0.5) continue;
+    const cx = W / cols * (col + 0.5);
+    ctx.fillStyle = '#0a0b0c';
+    ctx.fillRect(cx - 34, H - gh + 16, 68, gh);
+  }
+  grime(ctx, W, H, rand, 16, '20,18,16', 0.5);
+
+  // ---- moss / ivy stains (heavier at bottom & top)
+  const moss = (x, y, r, a) => {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(64,92,46,${a})`);
+    g.addColorStop(0.6, `rgba(54,78,40,${a * 0.6})`);
+    g.addColorStop(1, 'rgba(46,66,34,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  };
+  for (let i = 0; i < 40; i++) {
+    const bottomBias = rand() < 0.7 ? H - rand() * H * 0.3 : rand() * H * 0.2;
+    moss(rand() * W, bottomBias, 10 + rand() * 40, 0.2 + rand() * 0.3);
+  }
+  // ivy climbing from corners
+  const climb = (x0) => {
+    let x = x0, y = H;
+    while (y > rand() * H * 0.3) {
+      moss(x, y, 8 + rand() * 22, 0.3 + rand() * 0.3);
+      x += (rand() - 0.5) * 26;
+      y -= 10 + rand() * 24;
+    }
+  };
+  climb(rand() < 0.5 ? 8 : W - 8);
+  climb(rand() < 0.5 ? 24 : W - 24);
+  if (rand() < 0.6) climb(W / 2 + (rand() - 0.5) * 60);
+
+  const tex = finish(c);
+  cache.set(key, tex);
+  return tex;
+}
+
+/* ----------------------------------------------------------------- rust */
+export function rustTexture(base = '#b98a35', seed = 5, plates = true) {
+  const key = `rust_${base}_${seed}_${plates}`;
+  if (cache.has(key)) return cache.get(key);
+  const [c, ctx] = makeCanvas(256, 256);
+  const rand = mulberry(seed);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 256, 256);
+
+  if (plates) {
+    // panel seams
+    ctx.strokeStyle = 'rgba(40,32,20,0.55)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(10, 10, 236, 236);
+    ctx.beginPath(); ctx.moveTo(128, 10); ctx.lineTo(128, 246); ctx.stroke();
+  }
+  // paint chips -> bare metal
+  for (let i = 0; i < 26; i++) {
+    const x = rand() * 256, y = rand() * 256, r = 4 + rand() * 22;
+    ctx.fillStyle = `rgba(70,60,52,${0.35 + rand() * 0.4})`;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  // rust blooms
+  for (let i = 0; i < 46; i++) {
+    const x = rand() * 256, y = rand() * 256, r = 3 + rand() * 26;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(${110 + rand() * 40 | 0},${45 + rand() * 20 | 0},18,${0.4 + rand() * 0.45})`);
+    g.addColorStop(1, 'rgba(90,40,15,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  // drip streaks
+  for (let i = 0; i < 22; i++) {
+    const x = rand() * 256, y = rand() * 256;
+    ctx.strokeStyle = `rgba(${80 + rand() * 50 | 0},38,14,${0.25 + rand() * 0.3})`;
+    ctx.lineWidth = 1 + rand() * 3;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.lineTo(x + (rand() - 0.5) * 10, y + 14 + rand() * 42);
+    ctx.stroke();
+  }
+  grime(ctx, 256, 256, rand, 12, '30,26,22', 0.4);
+
+  const tex = finish(c);
+  cache.set(key, tex);
+  return tex;
+}
+
+/* -------------------------------------------------------------- sandbag */
+export function sandbagTexture() {
+  if (cache.has('sandbag')) return cache.get('sandbag');
+  const [c, ctx] = makeCanvas(128, 128);
+  const rand = mulberry(9);
+  ctx.fillStyle = '#5f5e42';
+  ctx.fillRect(0, 0, 128, 128);
+  // weave
+  for (let i = 0; i < 128; i += 5) {
+    ctx.fillStyle = `rgba(0,0,0,${0.06 + rand() * 0.05})`;
+    ctx.fillRect(0, i, 128, 2);
+    ctx.fillStyle = `rgba(255,255,240,${0.03 + rand() * 0.04})`;
+    ctx.fillRect(i, 0, 2, 128);
+  }
+  grime(ctx, 128, 128, rand, 10, '40,38,26', 0.35);
+  // mossy patches (they've been here a while)
+  for (let i = 0; i < 8; i++) {
+    const x = rand() * 128, y = rand() * 128, r = 6 + rand() * 18;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(70,90,45,${0.3 + rand() * 0.3})`);
+    g.addColorStop(1, 'rgba(70,90,45,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  const tex = finish(c);
+  cache.set('sandbag', tex);
+  return tex;
+}
+
+/* ----------------------------------------------------------------- wood */
+export function woodTexture(base = '#5e4a33', seed = 4) {
+  const key = `wood_${base}_${seed}`;
+  if (cache.has(key)) return cache.get(key);
+  const [c, ctx] = makeCanvas(256, 128);
+  const rand = mulberry(seed);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 256, 128);
+  for (let i = 0; i < 40; i++) {
+    ctx.strokeStyle = `rgba(${rand() < 0.5 ? '30,22,14' : '120,96,64'},${0.12 + rand() * 0.2})`;
+    ctx.lineWidth = 0.6 + rand() * 1.6;
+    ctx.beginPath();
+    const y = rand() * 128;
+    ctx.moveTo(0, y);
+    for (let x = 0; x <= 256; x += 32) ctx.lineTo(x, y + Math.sin(x * 0.05 + i) * 2.4);
+    ctx.stroke();
+  }
+  grime(ctx, 256, 128, rand, 8, '28,22,16', 0.4);
+  const tex = finish(c, { repeat: true });
+  cache.set(key, tex);
+  return tex;
+}
+
+/* ------------------------------------------------------------ ivy card */
+export function ivyLeafTexture() {
+  if (cache.has('ivy')) return cache.get('ivy');
+  const [c, ctx] = makeCanvas(128, 128);
+  const rand = mulberry(21);
+  ctx.clearRect(0, 0, 128, 128);
+  // cluster of 6 leaves
+  for (let i = 0; i < 7; i++) {
+    const x = 24 + rand() * 80, y = 24 + rand() * 80;
+    const s = 12 + rand() * 20;
+    const hue = 88 + rand() * 26;
+    const l = 24 + rand() * 16;
+    ctx.fillStyle = `hsl(${hue},${44 + rand() * 18}%,${l}%)`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, s, s * 0.72, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+    // vein
+    ctx.strokeStyle = 'rgba(20,40,14,0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x - s * 0.6, y);
+    ctx.lineTo(x + s * 0.6, y);
+    ctx.stroke();
+  }
+  const tex = finish(c);
+  cache.set('ivy', tex);
+  return tex;
+}
+
+/* ---------------------------------------------------------- grass tuft */
+export function grassBladeTexture() {
+  if (cache.has('grass')) return cache.get('grass');
+  const [c, ctx] = makeCanvas(128, 128);
+  const rand = mulberry(31);
+  ctx.clearRect(0, 0, 128, 128);
+  for (let i = 0; i < 14; i++) {
+    const x0 = 14 + rand() * 100;
+    const bend = (rand() - 0.5) * 44;
+    const h = 44 + rand() * 74;
+    const w = 2.4 + rand() * 3.6;
+    const hue = 78 + rand() * 38;
+    ctx.fillStyle = `hsl(${hue},${26 + rand() * 20}%,${18 + rand() * 14}%)`;
+    ctx.beginPath();
+    ctx.moveTo(x0 - w, 128);
+    ctx.quadraticCurveTo(x0 + bend * 0.4, 128 - h * 0.6, x0 + bend, 128 - h);
+    ctx.quadraticCurveTo(x0 + bend * 0.4 + w, 128 - h * 0.55, x0 + w, 128);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const tex = finish(c);
+  cache.set('grass', tex);
+  return tex;
+}
+
+/* --------------------------------------------------------------- smoke */
+export function smokeTexture() {
+  if (cache.has('smoke')) return cache.get('smoke');
+  const [c, ctx] = makeCanvas(128, 128);
+  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  g.addColorStop(0, 'rgba(210,212,214,0.85)');
+  g.addColorStop(0.45, 'rgba(170,174,178,0.42)');
+  g.addColorStop(1, 'rgba(150,154,158,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = finish(c);
+  cache.set('smoke', tex);
+  return tex;
+}
+
+/* -------------------------------------------------------- muzzle flash */
+export function flashTexture() {
+  if (cache.has('flash')) return cache.get('flash');
+  const [c, ctx] = makeCanvas(128, 128);
+  const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 60);
+  g.addColorStop(0, 'rgba(255,250,225,1)');
+  g.addColorStop(0.3, 'rgba(255,196,96,0.9)');
+  g.addColorStop(0.7, 'rgba(220,120,30,0.35)');
+  g.addColorStop(1, 'rgba(200,90,20,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  // star spikes
+  ctx.strokeStyle = 'rgba(255,230,170,0.9)';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(64, 6); ctx.lineTo(64, 122);
+  ctx.moveTo(6, 64); ctx.lineTo(122, 64);
+  ctx.stroke();
+  const tex = finish(c);
+  cache.set('flash', tex);
+  return tex;
+}
+
+/* --------------------------------------------------------- dust puff */
+export function dustTexture() {
+  if (cache.has('dust')) return cache.get('dust');
+  const [c, ctx] = makeCanvas(64, 64);
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  g.addColorStop(0, 'rgba(178,170,158,0.75)');
+  g.addColorStop(1, 'rgba(160,152,140,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = finish(c);
+  cache.set('dust', tex);
+  return tex;
+}
+
+/* ------------------------------------------------------------ dot (decals) */
+export function bulletHoleTexture() {
+  if (cache.has('hole')) return cache.get('hole');
+  const [c, ctx] = makeCanvas(64, 64);
+  const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 26);
+  g.addColorStop(0, 'rgba(10,9,8,0.95)');
+  g.addColorStop(0.4, 'rgba(30,26,22,0.75)');
+  g.addColorStop(0.75, 'rgba(70,64,56,0.3)');
+  g.addColorStop(1, 'rgba(80,74,64,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = finish(c);
+  tex.transparent = true;
+  cache.set('hole', tex);
+  return tex;
+}
+
+/* ----------------------------------------------------------------- sky */
+export function skyTexture() {
+  if (cache.has('sky')) return cache.get('sky');
+  const [c, ctx] = makeCanvas(1024, 512);
+  const rand = mulberry(77);
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#4d5866');
+  g.addColorStop(0.42, '#8f9aa6');
+  g.addColorStop(0.72, '#c2c8cd');
+  g.addColorStop(1, '#d4d8db');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // bright break in the clouds at center horizon
+  const sun = ctx.createRadialGradient(512, 330, 10, 512, 330, 300);
+  sun.addColorStop(0, 'rgba(245,246,244,0.95)');
+  sun.addColorStop(0.5, 'rgba(226,229,228,0.5)');
+  sun.addColorStop(1, 'rgba(226,229,228,0)');
+  ctx.fillStyle = sun;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // cloud banks
+  const blob = (x, y, r, a) => {
+    const cg = ctx.createRadialGradient(x, y, 0, x, y, r);
+    cg.addColorStop(0, `rgba(${168 + rand() * 30 | 0},${172 + rand() * 26 | 0},${178 + rand() * 22 | 0},${a})`);
+    cg.addColorStop(1, 'rgba(150,155,162,0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  };
+  for (let i = 0; i < 90; i++) {
+    const x = rand() * 1024;
+    const y = rand() * 190 + 10;                 // upper storm deck
+    blob(x, y, 40 + rand() * 110, 0.16 + rand() * 0.3);
+  }
+  for (let i = 0; i < 55; i++) {
+    const x = rand() * 1024;
+    const y = 200 + rand() * 190;                // mid puffy layer
+    blob(x, y, 30 + rand() * 90, 0.12 + rand() * 0.26);
+  }
+  // dark ominous corners
+  grime(ctx, 1024, 512, rand, 22, '72,78,88', 0.5);
+
+  const tex = finish(c);
+  cache.set('sky', tex);
+  return tex;
+}
+
+/* ------------------------------------------------------------ god ray */
+export function rayTexture() {
+  if (cache.has('ray')) return cache.get('ray');
+  const [c, ctx] = makeCanvas(256, 256);
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, 'rgba(235,238,240,0.55)');
+  g.addColorStop(0.6, 'rgba(225,230,232,0.18)');
+  g.addColorStop(1, 'rgba(220,226,228,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  // soft edges horizontally
+  const h = ctx.createLinearGradient(0, 0, 256, 0);
+  h.addColorStop(0, 'rgba(0,0,0,1)');
+  h.addColorStop(0.25, 'rgba(0,0,0,0)');
+  h.addColorStop(0.75, 'rgba(0,0,0,0)');
+  h.addColorStop(1, 'rgba(0,0,0,1)');
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = h;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.globalCompositeOperation = 'source-over';
+  const tex = finish(c);
+  cache.set('ray', tex);
+  return tex;
+}
