@@ -24,9 +24,9 @@ export function buildLighting(scene) {
   sun.shadow.mapSize.set(1024, 1024);
   sun.userData.shadowSizes = true; // marker for quality tier swapping
   const cam = sun.shadow.camera;
-  cam.left = -30; cam.right = 30;
-  cam.top = 34; cam.bottom = -34;
-  cam.near = 4; cam.far = 170;
+  cam.left = -34; cam.right = 34;
+  cam.top = 38; cam.bottom = -38;
+  cam.near = 4; cam.far = 190;
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.03;
   sun.shadow.radius = 3;
@@ -48,5 +48,17 @@ export function buildLighting(scene) {
   fillR.target.position.set(7, 0, -12);
   scene.add(fillR); scene.add(fillR.target);
 
-  return { sun, hemi, fill, fillL, fillR, amb };
+  // ---- shadow follow: keep the tight shadow frustum centred on the
+  // player as they move between districts (offset preserves sun direction)
+  const sunOffset = new THREE.Vector3(
+    m.sunPosition[0] - m.sunTarget[0],
+    m.sunPosition[1] - m.sunTarget[1],
+    m.sunPosition[2] - m.sunTarget[2]
+  );
+  function followPlayer(x, z) {
+    sun.target.position.set(x, 0, z);
+    sun.position.set(x + sunOffset.x, sunOffset.y, z + sunOffset.z);
+  }
+
+  return { sun, hemi, fill, fillL, fillR, amb, followPlayer };
 }

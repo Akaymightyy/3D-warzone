@@ -28,6 +28,7 @@ export class FPControls {
     this.keys = {};
     this.enabled = false;
     this.bobPhase = 0;
+    this.idleT = Math.random() * 10;   // idle breathing phase (de-synced)
     this.moveState = { moving: false, sprinting: false, bobPhase: 0 };
 
     // touch state
@@ -222,10 +223,21 @@ export class FPControls {
     if (moving) this.bobPhase += dt * (sprinting ? 11 : 7.6);
     const bob = moving ? Math.abs(Math.sin(this.bobPhase)) * (sprinting ? 0.055 : 0.032) : 0;
 
-    this.camera.position.set(this.position.x, W.eyeHeight + bob, this.position.z);
+    // ---- subtle idle life: slow breathing dip + micro sway, plus a hint
+    // of lateral weight-shift while walking. Cosmetic only.
+    this.idleT += dt;
+    const breath = Math.sin(this.idleT * 1.35) * 0.0045 * (moving ? 0.3 : 1);
+    const idleRoll = Math.sin(this.idleT * 0.9) * 0.0022 * (moving ? 0.4 : 1);
+    const walkSwayX = moving ? Math.cos(this.bobPhase * 0.5) * 0.012 : 0;
+
+    this.camera.position.set(
+      this.position.x + walkSwayX,
+      W.eyeHeight + bob + breath,
+      this.position.z
+    );
     this.camera.rotation.y = this.yaw;
     this.camera.rotation.x = this.pitch;
-    this.camera.rotation.z = moving ? Math.sin(this.bobPhase) * 0.006 : 0;
+    this.camera.rotation.z = (moving ? Math.sin(this.bobPhase) * 0.006 : 0) + idleRoll;
 
     this.moveState.moving = moving;
     this.moveState.sprinting = sprinting;

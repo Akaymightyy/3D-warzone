@@ -68,7 +68,7 @@ export function asphaltTexture(repeatX = 4, repeatY = 30) {
   grime(ctx, 512, 512, rand, 26, '12,13,14', 0.5);
   // cracks
   ctx.strokeStyle = 'rgba(16,17,18,0.85)';
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 14; i++) {
     ctx.lineWidth = 0.8 + rand() * 1.8;
     ctx.beginPath();
     let x = rand() * 512, y = rand() * 512;
@@ -80,9 +80,36 @@ export function asphaltTexture(repeatX = 4, repeatY = 30) {
     }
     ctx.stroke();
   }
+  // long tar seams (sealant lines, tile vertically)
+  for (let i = 0; i < 3; i++) {
+    const y0 = rand() * 512;
+    ctx.strokeStyle = 'rgba(10,11,12,0.55)';
+    ctx.lineWidth = 2.4 + rand() * 2;
+    ctx.beginPath();
+    ctx.moveTo(0, y0);
+    for (let x = 0; x <= 512; x += 64) ctx.lineTo(x, y0 + Math.sin(x * 0.05 + i * 2) * 3);
+    ctx.stroke();
+  }
+  // repair patches: slightly darker slabs with a saw-cut seam
+  for (let i = 0; i < 4; i++) {
+    const px = rand() * 480, py = rand() * 480, pw = 60 + rand() * 90, ph = 40 + rand() * 70;
+    ctx.fillStyle = `rgba(14,15,16,${0.25 + rand() * 0.2})`;
+    ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = 'rgba(8,9,10,0.6)';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
+    for (let n = 0; n < 60; n++) {
+      const g = 34 + rand() * 40;
+      ctx.fillStyle = `rgba(${g},${g + 3},${g + 5},0.3)`;
+      ctx.fillRect(px + rand() * pw, py + rand() * ph, 1.6, 1.6);
+    }
+  }
   // faded lane line down the middle (tile maps along street)
   ctx.fillStyle = 'rgba(190,180,120,0.20)';
   ctx.fillRect(247, 0, 14, 512);
+  // dash breaks in the line so it reads as a real lane marking
+  ctx.fillStyle = 'rgba(36,38,41,0.85)';
+  for (let y = 40; y < 512; y += 128) ctx.fillRect(247, y, 14, 34);
   grime(ctx, 512, 512, rand, 10, '46,44,38', 0.4);
 
   const tex = finish(c, { repeat: true });
@@ -114,6 +141,19 @@ export function concreteTexture(tint = '#8d8a83', seed = 3) {
     ctx.moveTo(x, y);
     for (let s = 0; s < 4; s++) { x += (rand() - 0.5) * 60; y += (rand() - 0.5) * 60; ctx.lineTo(x, y); }
     ctx.stroke();
+  }
+  // expansion joints on the tile edges -> grid of pavement slabs
+  ctx.fillStyle = 'rgba(40,38,34,0.5)';
+  ctx.fillRect(0, 0, 256, 2.4);
+  ctx.fillRect(0, 0, 2.4, 256);
+  // water drip streaks below the joint line
+  for (let i = 0; i < 9; i++) {
+    const x = rand() * 256;
+    const g = ctx.createLinearGradient(x, 0, x, 30 + rand() * 60);
+    g.addColorStop(0, `rgba(52,50,46,${0.16 + rand() * 0.14})`);
+    g.addColorStop(1, 'rgba(52,50,46,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, 0, 1.6 + rand() * 2.4, 30 + rand() * 60);
   }
   const tex = finish(c, { repeat: true });
   cache.set(key, tex);
@@ -287,6 +327,46 @@ export function facadeTexture({ floors = 4, cols = 4, seed = 1, brick = '#7a5a44
   climb(rand() < 0.5 ? 8 : W - 8);
   climb(rand() < 0.5 ? 24 : W - 24);
   if (rand() < 0.6) climb(W / 2 + (rand() - 0.5) * 60);
+
+  // ---- window sill shading (soft AO under every lintel/sill)
+  ctx.fillStyle = 'rgba(20,18,16,0.22)';
+  for (let f = 0; f < floors; f++) {
+    for (let col = 0; col < cols; col++) {
+      const cx = Math.floor(W / cols * (col + 0.5));
+      const cy = Math.floor(floorH * (f + 0.52));
+      ctx.fillRect(cx - winW / 2 - 6, cy + winH / 2 + 9, winW + 12, 5);
+    }
+  }
+
+  // ---- weathering bands: dark skirt at the bottom, sun-bleached top
+  const skirt = ctx.createLinearGradient(0, H - 90, 0, H);
+  skirt.addColorStop(0, 'rgba(30,26,22,0)');
+  skirt.addColorStop(1, 'rgba(30,26,22,0.42)');
+  ctx.fillStyle = skirt;
+  ctx.fillRect(0, H - 90, W, 90);
+  const bleach = ctx.createLinearGradient(0, 0, 0, 60);
+  bleach.addColorStop(0, 'rgba(214,210,196,0.14)');
+  bleach.addColorStop(1, 'rgba(214,210,196,0)');
+  ctx.fillStyle = bleach;
+  ctx.fillRect(0, 0, W, 60);
+
+  // ---- faded graffiti tags near the ground floor (30% of facades)
+  if (rand() < 0.3) {
+    const tags = ['rgba(146,58,48,0.5)', 'rgba(72,96,64,0.5)', 'rgba(58,72,110,0.5)'];
+    ctx.strokeStyle = tags[Math.floor(rand() * tags.length)];
+    ctx.lineWidth = 3.4;
+    ctx.lineCap = 'round';
+    const tx = 40 + rand() * (W - 120), ty = H - gh * 0.45;
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    for (let s = 0; s < 5; s++) {
+      ctx.quadraticCurveTo(
+        tx + s * 14 + rand() * 8, ty - 12 - rand() * 16,
+        tx + s * 18 + 8, ty + (rand() - 0.5) * 14);
+    }
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+  }
 
   const tex = finish(c);
   cache.set(key, tex);

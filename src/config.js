@@ -18,8 +18,8 @@
 export const CONFIG = {
   // ---------------------------------------------------------------- mood
   mood: {
-    fogColor: 0x8f979f,
-    fogDensity: 0.0158,
+    fogColor: 0x99a1a8,
+    fogDensity: 0.0105,
     skyTop: '#46515e',
     skyMid: '#87919d',
     skyHorizon: '#c2c8cd',
@@ -27,10 +27,10 @@ export const CONFIG = {
     hemiGround: 0x4d463a,
     hemiIntensity: 1.22,
     sunColor: 0xffe9c4,
-    sunIntensity: 1.5,
+    sunIntensity: 1.7,
     sunPosition: [10, 42, -78],
     sunTarget: [0, 0, -14],
-    exposure: 1.16
+    exposure: 1.12
   },
 
   // ------------------------------------------------------------ play area
