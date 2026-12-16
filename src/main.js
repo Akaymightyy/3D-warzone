@@ -108,6 +108,7 @@ function respawnPlayer() {
   game.health = 100;
   game.kills = 0;
   game.survived = 0;
+  audio.engineStop();
   zombieMgr.reset();
   weapon.reset();
   pickups.reset();
@@ -212,7 +213,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   soundOn = hud.menus.s.sound;
   controls.onInteract = () => tryInteract();
 
-  hud.onStart = () => { audio.init(); applySound(); controls.lock(); };
+  hud.onStart = () => { audio.init(); audio.ctx?.resume?.(); applySound(); controls.lock(); };
   hud.onResume = () => { game.paused = false; audio.ctx?.resume?.(); controls.lock(); };
   hud.onFire = () => { if (!game.paused) weapon.tryFire(); };
   hud.onFireHeld = (v) => weapon.setFireHeld(v);
@@ -275,7 +276,8 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     const sideways = !portraitPhone.matches;
     if (!sideways) weapon.setFireHeld(false);
 
-    if (!game.dead && sideways && !game.paused) {
+    const inMenu = !hud.el.start.classList.contains('hidden');
+    if (!game.dead && sideways && !game.paused && !inMenu) {
       if (game.mode === 'drive') {
         // driving input from keys/joystick
         const k = controls.keys;
