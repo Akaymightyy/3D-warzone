@@ -120,6 +120,41 @@ export function concreteTexture(tint = '#8d8a83', seed = 3) {
   return tex;
 }
 
+/* --------------------------------------------------------------- dirt */
+export function dirtTexture(seed = 33) {
+  const key = `dirt_${seed}`;
+  if (cache.has(key)) return cache.get(key);
+  const [c, ctx] = makeCanvas(256, 256);
+  const rand = mulberry(seed);
+  ctx.fillStyle = '#4c4438';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 3200; i++) {
+    const v = rand();
+    const g = 40 + v * 46;
+    ctx.fillStyle = `rgba(${g | 0},${(g * 0.92) | 0},${(g * 0.72) | 0},${(0.08 + rand() * 0.2).toFixed(2)})`;
+    ctx.fillRect(rand() * 256, rand() * 256, 1 + rand() * 3.2, 1 + rand() * 3.2);
+  }
+  // dead grass patches
+  for (let i = 0; i < 26; i++) {
+    const x = rand() * 256, y = rand() * 256, r = 8 + rand() * 30;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(${64 + rand() * 20 | 0},${70 + rand() * 18 | 0},40,${0.16 + rand() * 0.2})`);
+    g.addColorStop(1, 'rgba(60,66,38,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  // pebbles + debris
+  for (let i = 0; i < 90; i++) {
+    const g = 70 + rand() * 50;
+    ctx.fillStyle = `rgba(${g | 0},${(g * 0.9) | 0},${(g * 0.8) | 0},0.5)`;
+    ctx.fillRect(rand() * 256, rand() * 256, 1.4 + rand() * 2, 1 + rand() * 1.6);
+  }
+  grime(ctx, 256, 256, rand, 12, '30,26,20', 0.35);
+  const tex = finish(c, { repeat: true });
+  cache.set(key, tex);
+  return tex;
+}
+
 /* ---------------------------------------------------------- brick facade
    Draws a full building facade: brick base, grime, window grid with
    broken / boarded panes, moss + ivy stains near edges and top.        */

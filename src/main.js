@@ -18,6 +18,7 @@ import { ZombieManager } from './player/zombies.js';
 import { AmmoPickups } from './world/pickups.js';
 import { Truck } from './player/truck.js';
 import { HUD } from './ui/hud.js';
+import { districtAt, isWalkable, isRoad } from './world/nav.js';
 import { bloodTexture } from './world/textures.js';
 
 const container = document.getElementById('app');
@@ -199,7 +200,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   game.tryInteract = tryInteract;
 
   // debug hook
-  window.__WZ__ = { scene, camera, renderer, quality, world, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, THREE };
+  window.__WZ__ = { scene, camera, renderer, quality, world, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, THREE, nav: { isWalkable, isRoad, districtAt } };
 
   /* ----------------------------------------------------------- loop */
   const clock = new THREE.Clock();
@@ -262,6 +263,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     world.smoke.update(dt, t);
     effects.update(dt, t);
     hud.setStats(game.kills, game.survived);
+    hud.setDistrict(districtAt(game.playerPos.x, game.playerPos.z));
 
     // adaptive quality
     fpsSmooth = THREE.MathUtils.lerp(fpsSmooth, 1 / Math.max(dt, 1e-4), 0.05);

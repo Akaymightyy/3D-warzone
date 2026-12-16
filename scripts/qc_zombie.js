@@ -40,7 +40,7 @@ const st = await page.evaluate(() => {
   };
 });
 ok('1. boot: zombie pool + truck + pickups + 4-gun arsenal',
-  st.zombies >= 12 && st.pickups === 8 && st.weapons.length === 4 && st.hasTruck,
+  st.zombies >= 12 && st.pickups >= 12 && st.weapons.length === 4 && st.hasTruck,
   `z=${st.zombies} pk=${st.pickups} guns=[${st.weapons.join(', ')}]`);
 
 // ---- 2. spawner fills the street (simulate 40 game-seconds)

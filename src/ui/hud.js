@@ -249,6 +249,14 @@ export class HUD {
     this.survTimeEl.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
+  /** current district label (vitals line) */
+  setDistrict(name) {
+    if (this._district === name) return;
+    this._district = name;
+    const v = this.el.hud.querySelector('.vitals');
+    if (v) v.textContent = `${name} — OUTBREAK ZONE`;
+  }
+
   notify(text) {
     this.notifyEl.textContent = text;
     this.notifyEl.classList.add('show');

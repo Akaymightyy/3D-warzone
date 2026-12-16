@@ -122,10 +122,23 @@ export function buildEffects(scene, quality) {
     scene.add(g);
   }
 
+  // ------- danger-zone hazard glow (HIGH tier): red flicker at the
+  // quarantine line — reads as an emergency beacon in the danger district
+  if (lightBudget > 0) {
+    const hz = new THREE.PointLight(0xff2a18, 2.2, 18, 2);
+    hz.position.set(0, 3.4, -45.5);
+    scene.add(hz);
+    flames.push({ __light: hz, __red: true });
+  }
+
   /* ------------------------------------------------------- per-frame */
   function update(dt, t) {
     for (const f of flames) {
       if (f.__light) {
+        if (f.__red) {
+          f.__light.intensity = 1.6 + Math.sin(t * 3.1) * 0.5 + Math.sin(t * 17.3) * 0.35;
+          continue;
+        }
         f.__light.intensity = 3.2 + Math.sin(t * 13.7) * 0.7 + Math.sin(t * 29.3) * 0.4;
         continue;
       }

@@ -126,13 +126,12 @@ export function buildProps(scene, shootables) {
   bricks.castShadow = true; bricks.userData.shootable = true;
   scene.add(bricks); shootables.push(bricks);
 
-  // scattered loose bricks
+  // scattered loose bricks (across the whole district network)
   const looseBrickGeos = [];
   for (let i = 0; i < CONFIG.scatteredBricks; i++) {
     const g = new THREE.BoxGeometry(0.22, 0.09, 0.11);
-    const a = rand() * Math.PI * 2;
-    const rr = rand() * 5.4;
-    const x = Math.cos(a) * rr, z = -40 + rand() * 66;
+    const x = (rand() - 0.5) * 60;
+    const z = -70 + rand() * 96;
     const m = new THREE.Matrix4()
       .makeRotationFromEuler(new THREE.Euler(0, rand() * 3, (rand() - 0.5) * 0.2))
       .setPosition(x, 0.045, z);
@@ -167,6 +166,84 @@ export function buildProps(scene, shootables) {
   pedestal.rotation.y = 0.3;
   pedestal.castShadow = true; pedestal.receiveShadow = true; pedestal.userData.shootable = true;
   scene.add(pedestal); shootables.push(pedestal);
+
+  // ------------------------------------------- military watchtowers
+  const towerMat = new THREE.MeshStandardMaterial({
+    map: woodTexture('#4d4034', 29), roughness: 1
+  });
+  for (const wt of CONFIG.watchtowers) {
+    const t = new THREE.Group();
+    // four splayed legs
+    for (const [lx, lz] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 5.2, 0.18), towerMat);
+      leg.position.set(lx * 0.82, 2.6, lz * 0.82);
+      leg.rotation.z = -lx * 0.075;
+      leg.rotation.x = lz * 0.075;
+      leg.castShadow = true;
+      t.add(leg);
+    }
+    // platform + cabin + roof
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.14, 3.0), towerMat);
+    deck.position.y = 5.2;
+    deck.castShadow = true;
+    t.add(deck);
+    const cabinMat = new THREE.MeshStandardMaterial({
+      map: rustTexture('#5d6355', 31), roughness: 0.9, metalness: 0.2
+    });
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.5, 2.4), cabinMat);
+    cabin.position.y = 6.1;
+    cabin.castShadow = true;
+    cabin.userData.shootable = true;
+    t.add(cabin);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.1, 2.9), towerMat);
+    roof.position.y = 7.0;
+    roof.rotation.z = 0.05;
+    roof.castShadow = true;
+    t.add(roof);
+    // ladder
+    for (const rx of [-0.18, 0.18]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 5.0, 0.05), towerMat);
+      rail.position.set(rx, 2.5, 1.62);
+      t.add(rail);
+    }
+    t.position.set(wt.position[0], 0, wt.position[2]);
+    t.rotation.y = wt.rotY || 0;
+    scene.add(t);
+    shootables.push(t);
+  }
+
+  // ------------------------------------ industrial shipping containers
+  for (const c of CONFIG.containers) {
+    const mat = new THREE.MeshStandardMaterial({
+      map: rustTexture('#9a8f84', 35), roughness: 0.85, metalness: 0.25,
+      color: c.color
+    });
+    const box = new THREE.Mesh(new THREE.BoxGeometry(2.44, 2.6, 6.1), mat);
+    box.position.set(c.position[0], (c.stacked ? 2.6 : 0) + 1.3, c.position[2]);
+    box.rotation.y = c.rotY || 0;
+    box.castShadow = true;
+    box.receiveShadow = true;
+    box.userData.shootable = true;
+    scene.add(box);
+    shootables.push(box);
+  }
+
+  // --------------------------------------- industrial brick chimney
+  const chimney = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.4, 1.9, 22, 12),
+    new THREE.MeshStandardMaterial({ color: 0x5d4a42, roughness: 1 })
+  );
+  chimney.position.set(-67, 11, -46);
+  chimney.castShadow = true;
+  chimney.userData.shootable = true;
+  scene.add(chimney);
+  shootables.push(chimney);
+  const chimneyCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.7, 1.7, 0.5, 12),
+    new THREE.MeshStandardMaterial({ color: 0x3d332e, roughness: 1 })
+  );
+  chimneyCap.position.set(-67, 22.2, -46);
+  scene.add(chimneyCap);
 
   return { concMat, woodMat, metalMat };
 }

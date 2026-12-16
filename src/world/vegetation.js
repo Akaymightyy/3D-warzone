@@ -1,7 +1,7 @@
 /**
  * Vegetation reclaiming the city: ivy cards climbing facades,
- * grass tufts through cracks, bushes at building bases, and the
- * GLB trees (maple + quiver tree) — all instanced for mobile.
+ * grass tufts through sidewalk cracks across the district network,
+ * bushes at building bases, and the GLB trees — all merged for mobile.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -34,23 +34,24 @@ export function buildVegetation(scene, quality) {
     metalness: 0
   });
   const ivyGeos = [];
-  const FX = CONFIG.facadeFaceX;
   for (const b of CONFIG.buildings) {
     const br = mulberry(b.seed + 7);
-    const dir = b.side === 'left' ? 1 : -1;
-    const len = b.z1 - b.z0;
-    const clusters = Math.floor(len * 3.4 * ivyMul);
+    const clusters = Math.floor(b.w * 3.4 * ivyMul);
+    // facade normal (local +X rotated by rotY) + facade line offset
+    const rot = b.rotY || 0;
+    const nx = Math.cos(rot), nz = -Math.sin(rot);
+    const tx = -nz, tz = nx;                 // along the facade width
+    const off = b.d / 2 + 0.06;
     for (let i = 0; i < clusters; i++) {
-      const z = b.z0 + br() * len;
+      const along = (br() - 0.5) * b.w;
       // vertical band: heavy at bottom, some high clusters
-      const y = br() < 0.72 ? br() * b.height * 0.6 : b.height * (0.5 + br() * 0.5);
+      const y = br() < 0.72 ? br() * b.h * 0.6 : b.h * (0.5 + br() * 0.5);
       const s = 0.6 + br() * 0.85;
       const g = new THREE.PlaneGeometry(s, s);
-      // face the street with slight random tilt
-      const rotY = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      const rotY = Math.atan2(nx, nz) + (br() - 0.5) * 0.5;
       const m = new THREE.Matrix4()
-        .makeRotationY(rotY + (br() - 0.5) * 0.5)
-        .setPosition(dir * (FX + b.setback + 0.06), y, z);
+        .makeRotationY(rotY)
+        .setPosition(b.x + nx * off + tx * along, y, b.z + nz * off + tz * along);
       g.applyMatrix4(m);
       ivyGeos.push(g);
       // second card crossed for volume
@@ -58,7 +59,7 @@ export function buildVegetation(scene, quality) {
         const g2 = new THREE.PlaneGeometry(s * 0.8, s * 0.8);
         const m2 = new THREE.Matrix4()
           .makeRotationY(rotY + Math.PI / 2 * (0.7 + br() * 0.6))
-          .setPosition(dir * (FX + b.setback + 0.1), y + s * 0.3, z + (br() - 0.5) * 0.3);
+          .setPosition(b.x + nx * (off + 0.04) + tx * along, y + s * 0.3, b.z + nz * (off + 0.04) + tz * along);
         g2.applyMatrix4(m2);
         ivyGeos.push(g2);
       }
@@ -79,14 +80,23 @@ export function buildVegetation(scene, quality) {
     roughness: 1
   });
   const grassGeos = [];
+  const roads = CONFIG.nav.roads;
   const nGrass = Math.floor(CONFIG.grassTufts * grassMul);
   for (let i = 0; i < nGrass; i++) {
     let x, z;
     if (rand() < 0.62) {
-      // along the sidewalks / curb lines
+      // along the sidewalk bands of the road network
+      const r = roads[Math.floor(rand() * roads.length)];
+      const ns = (r.x1 - r.x0) < (r.z1 - r.z0);
       const side = rand() < 0.5 ? -1 : 1;
-      x = side * (6.3 + rand() * 2.6);
-      z = 32 - rand() * 88;
+      const off = side * (0.4 + rand() * 2.4);
+      if (ns) {
+        x = (rand() < 0.5 ? r.x0 : r.x1) + off;
+        z = r.z0 + rand() * (r.z1 - r.z0);
+      } else {
+        x = r.x0 + rand() * (r.x1 - r.x0);
+        z = (rand() < 0.5 ? r.z0 : r.z1) + off;
+      }
     } else {
       // near cracks / rubble spots
       const spot = CONFIG.grassSpots[Math.floor(rand() * CONFIG.grassSpots.length)];

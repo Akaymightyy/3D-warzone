@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { isWalkable, resolveRect } from '../world/nav.js';
 
 const LOOK_SENS_MOUSE = 0.0021;
 const LOOK_SENS_TOUCH = 0.0052;
@@ -195,10 +196,16 @@ export class FPControls {
     this.position.x += this.velocity.x * dt;
     this.position.z += this.velocity.z * dt;
 
-    // ---- collisions: world bounds + obstacle circles
-    this.position.x = THREE.MathUtils.clamp(this.position.x, -W.streetHalfWidth, W.streetHalfWidth);
-    this.position.z = THREE.MathUtils.clamp(this.position.z, W.zFar, W.zNear);
+    // ---- collisions: walkable district network + obstacle circles/rects
+    const mx = this.position.x, mz = this.position.z;
+    if (!isWalkable(mx, this.position.z)) this.position.x -= this.velocity.x * dt;
+    if (!isWalkable(this.position.x, mz)) this.position.z -= this.velocity.z * dt;
     for (const o of this.obstacles) {
+      if (o.rect) {
+        const r = resolveRect(this.position.x, this.position.z, 0.35, o.rect);
+        if (r) { this.position.x = r[0]; this.position.z = r[1]; }
+        continue;
+      }
       const dx = this.position.x - o.x;
       const dz = this.position.z - o.z;
       const d2 = dx * dx + dz * dz;

@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CONFIG } from '../config.js';
+import { isWalkable, resolveRect } from '../world/nav.js';
 
 const STATE = { WANDER: 0, CHASE: 1, ATTACK: 2, DEAD: 3 };
 
@@ -304,15 +305,22 @@ export class ZombieManager {
     const clear = (x, y) => {
       if (Math.hypot(x - pp.x, y - pp.z) < 24) return false;
       if (truck && Math.hypot(x - truck.x, y - truck.z) < truck.r + 2) return false;
-      if (this.game.obstacles.some((o) => Math.hypot(x - o.x, y - o.z) < o.r + 0.6)) return false;
+      for (const o of this.game.obstacles) {
+        if (o.rect) {
+          if (x > o.rect[0] - 0.6 && x < o.rect[2] + 0.6 &&
+              y > o.rect[1] - 0.6 && y < o.rect[3] + 0.6) return false;
+          continue;
+        }
+        if (Math.hypot(x - o.x, y - o.z) < o.r + 0.6) return false;
+      }
       return !this.zombies.some((o) => o.active && Math.hypot(x - o.pos.x, y - o.pos.z) < 2.5);
     };
     let spot = null;
     for (let k = 0; k < 30 && !spot; k++) {
       const p = this.spawnPoints[Math.floor(Math.random() * this.spawnPoints.length)];
-      const x = THREE.MathUtils.clamp(p.x + (Math.random() - 0.5) * 4, -6, 6);
-      const y = THREE.MathUtils.clamp(p.z + (Math.random() - 0.5) * 4, -54, 31);
-      if (clear(x, y)) spot = { x, y };
+      const x = p.x + (Math.random() - 0.5) * 4;
+      const y = p.z + (Math.random() - 0.5) * 4;
+      if (isWalkable(x, y) && clear(x, y)) spot = { x, y };
     }
     if (!spot) return false;
 
@@ -442,14 +450,17 @@ export class ZombieManager {
       if (z.staggerT > 0) { z.staggerT -= dt; this._animOnly(z, dt); continue; }
 
       // -------- state machine
+      const prevX = z.pos.x, prevZ = z.pos.z;   // last walkable spot
       if (z.state === STATE.WANDER) {
         if (dist < cfg.detectRange && playerAlive) z.state = STATE.CHASE;
         if (z.pos.distanceTo(z.waypoint) < 1.2) {
-          z.waypoint.set(
-            THREE.MathUtils.clamp(z.pos.x + (Math.random() - 0.5) * 14, -6, 6),
-            0,
-            THREE.MathUtils.clamp(z.pos.z + (Math.random() - 0.5) * 14, -52, 30)
-          );
+          let wx = z.pos.x, wz = z.pos.z;
+          for (let k = 0; k < 8; k++) {
+            const tx = z.pos.x + (Math.random() - 0.5) * 14;
+            const tz = z.pos.z + (Math.random() - 0.5) * 14;
+            if (isWalkable(tx, tz)) { wx = tx; wz = tz; break; }
+          }
+          z.waypoint.set(wx, 0, wz);
         }
         this._moveToward(z, z.waypoint, z.speed * 0.35, dt);
         this._play(z, 'walk', 0.55);
@@ -509,8 +520,8 @@ export class ZombieManager {
 
       // -------- collisions: obstacles + truck + player spacing
       this._collide(z, truck);
-      z.pos.x = THREE.MathUtils.clamp(z.pos.x, -6.2, 6.2);
-      z.pos.z = THREE.MathUtils.clamp(z.pos.z, -54, 31);
+      // never leave the walkable district network
+      if (!isWalkable(z.pos.x, z.pos.z)) { z.pos.x = prevX; z.pos.z = prevZ; }
 
       // face movement direction (smoothed)
       let dy = z.targetYaw - z.yaw;
@@ -573,8 +584,13 @@ export class ZombieManager {
   }
 
   _collide(z, truck) {
-    // obstacle circles (static world)
+    // obstacle circles + building rectangles (static world)
     for (const o of this.game.obstacles) {
+      if (o.rect) {
+        const r = resolveRect(z.pos.x, z.pos.z, 0.4, o.rect);
+        if (r) { z.pos.x = r[0]; z.pos.z = r[1]; }
+        continue;
+      }
       const dx = z.pos.x - o.x, dz = z.pos.z - o.z;
       const d2 = dx * dx + dz * dz;
       const r = o.r + 0.4;

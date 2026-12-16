@@ -16,8 +16,6 @@ import { buildVehicles } from './vehicles.js';
 import { buildProps } from './props.js';
 import { buildPowerLines } from './powerlines.js';
 import { buildSmoke } from './smoke.js';
-
-/** load a GLB and resolve with the scene root */
 function loadGLB(loader, file, onProgress) {
   return new Promise((resolve, reject) => {
     loader.load(`/models/${file}`, (gltf) => resolve(gltf.scene), onProgress, reject);
@@ -155,20 +153,21 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     }
   }
 
-  // abandoned military jeep — rusted grime pass
-  const J = CONFIG.jeep;
-  const jeep = make('jeep.glb', { size: J.length, pos: [J.position[0], 0, J.position[2]], rotY: J.rotY });
-  jeep.traverse((n) => {
-    if (n.isMesh && n.material) {
-      n.material = n.material.clone();
-      const textured = n.material.map != null;
-      n.material.metalness = textured ? 0.25 : 0.35;
-      n.material.roughness = textured ? 0.8 : 0.72;
-      if (n.material.color && !textured) n.material.color.multiplyScalar(0.62); // grime the raw-gray mats
-      else if (n.material.color) n.material.color.multiplyScalar(0.8);          // fade the body paint
-    }
-  });
-  obstacles.push({ x: J.position[0], z: J.position[2], r: 1.9 });
+  // abandoned military jeeps — rusted grime pass
+  for (const J of CONFIG.jeeps) {
+    const jeep = make('jeep.glb', { size: J.length, pos: [J.position[0], 0, J.position[2]], rotY: J.rotY });
+    jeep.traverse((n) => {
+      if (n.isMesh && n.material) {
+        n.material = n.material.clone();
+        const textured = n.material.map != null;
+        n.material.metalness = textured ? 0.25 : 0.35;
+        n.material.roughness = textured ? 0.8 : 0.72;
+        if (n.material.color && !textured) n.material.color.multiplyScalar(0.62); // grime the raw-gray mats
+        else if (n.material.color) n.material.color.multiplyScalar(0.8);          // fade the body paint
+      }
+    });
+    obstacles.push({ x: J.position[0], z: J.position[2], r: 1.9 });
+  }
 
   // dropped gloves — storytelling detail on the checkpoint wall
   const G = CONFIG.props.gloves;
@@ -227,6 +226,31 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
   obstacles.push({ x: B[0] - 1.9, z: B[2], r: 0.85 });
   obstacles.push({ x: B[0] + 1.7, z: B[2] + 0.15, r: 0.85 });
   for (const p of CONFIG.poles) obstacles.push({ x: p.position[0], z: p.position[2], r: 0.24 });
+
+  // buildings + containers: solid rectangle obstacles (AABB of footprint)
+  for (const b of CONFIG.buildings) {
+    const rot = b.rotY || 0;
+    const hl = b.w / 2, hd = b.d / 2;              // w along facade, d depth
+    const hw = Math.abs(Math.cos(rot)) * hd + Math.abs(Math.sin(rot)) * hl;
+    const hz = Math.abs(Math.sin(rot)) * hd + Math.abs(Math.cos(rot)) * hl;
+    obstacles.push({ rect: [b.x - hw, b.z - hz, b.x + hw, b.z + hz] });
+  }
+  for (const c of CONFIG.containers) {
+    const rot = c.rotY || 0;
+    const hw = Math.abs(Math.cos(rot)) * 3.05 + Math.abs(Math.sin(rot)) * 1.25 + 0.15;
+    const hz = Math.abs(Math.sin(rot)) * 3.05 + Math.abs(Math.cos(rot)) * 1.25 + 0.15;
+    obstacles.push({ rect: [c.position[0] - hw, c.position[2] - hz, c.position[0] + hw, c.position[2] + hz] });
+  }
+  for (const wt of CONFIG.watchtowers) {
+    obstacles.push({ x: wt.position[0], z: wt.position[2], r: 1.5 });
+  }
+  obstacles.push({ x: -67, z: -46, r: 2.2 });     // chimney
+  // ruined brick wall stubs block movement (approximate with 2 circles)
+  for (const w of CONFIG.props.brickWalls) {
+    const dx = Math.cos(w.rotY || 0) * 0.8, dz = Math.sin(w.rotY || 0) * 0.8;
+    obstacles.push({ x: w.position[0] - dx, z: w.position[2] - dz, r: 0.75 });
+    obstacles.push({ x: w.position[0] + dx, z: w.position[2] + dz, r: 0.75 });
+  }
 
   return { shootables, obstacles, sky, smoke, lights };
 }

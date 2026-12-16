@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { isRoad, isWalkable, circleRectOverlap } from '../world/nav.js';
 
 export class Truck {
   /** @param ctx { scene, game, audio } */
@@ -20,6 +21,7 @@ export class Truck {
     this.driver = false;
     this._camPos = new THREE.Vector3();
     this._v = new THREE.Vector3();
+    this._v2 = new THREE.Vector3();
   }
 
   async load(loader) {
@@ -94,10 +96,36 @@ export class Truck {
   exit(playerPos) {
     this.driver = false;
     this.audio.engineStop();
-    // drop the player beside the truck
+    // drop the player on walkable ground beside the truck — never inside
+    // a wall or off the nav network. Try both sides, then behind/front,
+    // then a ring of angles; fall back to the truck position.
+    const place = (out, dx, dz) => {
+      out.set(this.pos.x + dx, CONFIG.world.eyeHeight, this.pos.z + dz);
+    };
     const right = this._v.set(Math.cos(this.heading), 0, -Math.sin(this.heading));
-    playerPos.copy(this.pos).addScaledVector(right, -2.2);
-    playerPos.y = CONFIG.world.eyeHeight;
+    const fwd = this._forward(this._v2);
+    const candidates = [
+      [right.x * -2.3, right.z * -2.3], [right.x * 2.3, right.z * 2.3],
+      [-fwd.x * 3.6, -fwd.z * 3.6], [fwd.x * 4.4, fwd.z * 4.4],
+      [right.x * -2.3 - fwd.x * 2.2, right.z * -2.3 - fwd.z * 2.2],
+      [right.x * 2.3 - fwd.x * 2.2, right.z * 2.3 - fwd.z * 2.2],
+      [right.x * -2.3 + fwd.x * 2.2, right.z * -2.3 + fwd.z * 2.2],
+      [right.x * 2.3 + fwd.x * 2.2, right.z * 2.3 + fwd.z * 2.2]
+    ];
+    let placed = false;
+    for (const [dx, dz] of candidates) {
+      place(playerPos, dx, dz);
+      if (isWalkable(playerPos.x, playerPos.z)) { placed = true; break; }
+    }
+    if (!placed) {
+      // sweep a ring around the truck
+      for (let a = 0; a < 16 && !placed; a++) {
+        const ang = (a / 16) * Math.PI * 2;
+        place(playerPos, Math.cos(ang) * 2.6, Math.sin(ang) * 2.6);
+        if (isWalkable(playerPos.x, playerPos.z)) placed = true;
+      }
+    }
+    if (!placed) place(playerPos, 0, 0);   // last resort: on the truck spot
   }
 
   /**
@@ -131,12 +159,17 @@ export class Truck {
       // ---- collisions with world obstacles
       let blocked = false;
       for (const o of this.game.obstacles) {
+        if (o.rect) {
+          if (circleRectOverlap(nx, nz, 1.6, o.rect)) { blocked = true; break; }
+          continue;
+        }
         const dx = nx - o.x, dz = nz - o.z;
         const d2 = dx * dx + dz * dz;
         const r = o.r + 1.6;
         if (d2 < r * r && d2 > 1e-6) { blocked = true; break; }
       }
-      if (!blocked && (Math.abs(nx) > 5.6 || nz > 30 || nz < -53)) blocked = true;
+      // stay on the district road network (alleys are too narrow)
+      if (!blocked && !isRoad(nx, nz)) blocked = true;
 
       if (blocked) {
         if (Math.abs(this.speed) > 6) this.audio.crashThud();
