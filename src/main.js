@@ -1,6 +1,7 @@
 /**
- * OVERGROWN WARZONE — Three.js FPS environment
- * Boot: renderer → world (GLB assets) → player + weapon → loop.
+ * OVERGROWN: ZOMBIE WARZONE — Three.js FPS survival
+ * Boot: renderer → world (GLB assets) → effects → truck → pickups →
+ * zombies → arsenal → loop. Survival HUD, driving mode, death/respawn.
  */
 import './style.css';
 import * as THREE from 'three';
@@ -10,9 +11,14 @@ import { CONFIG } from './config.js';
 import { Quality, createRenderer } from './core/renderer.js';
 import { AudioFX } from './core/audio.js';
 import { buildWorld } from './world/index.js';
+import { buildEffects } from './world/effects.js';
 import { FPControls } from './player/controls.js';
 import { Weapon } from './player/weapon.js';
+import { ZombieManager } from './player/zombies.js';
+import { AmmoPickups } from './world/pickups.js';
+import { Truck } from './player/truck.js';
 import { HUD } from './ui/hud.js';
+import { bloodTexture } from './world/textures.js';
 
 const container = document.getElementById('app');
 const hud = new HUD(document.body);
@@ -22,60 +28,228 @@ const audio = new AudioFX();
 const { renderer, scene, camera, applyTier } = createRenderer(container, quality);
 scene.add(camera);
 
-hud.setProgress(0.04, 'compiling world...');
+hud.setProgress(0.03, 'compiling world...');
 hud.onQuality = (idx) => {
-  if (idx === 0) { quality.locked = false; }              // AUTO
-  else quality.setTier(idx - 1, true);                    // LOW/MED/HIGH
+  if (idx === 0) { quality.locked = false; }
+  else quality.setTier(idx - 1, true);
   applyTier();
 };
 
-/* ------------------------------------------------------------- boot */
-(async () => {
-  hud.setProgress(0.08, 'growing the overgrown district...');
-  const ctx = { scene, quality };
-  const world = await buildWorld(ctx, (p, msg) => {
-    hud.setProgress(0.08 + p * 0.72, msg || 'loading assets...');
-  });
+/* --------------------------------------------------------- game state */
+const game = {
+  mode: 'walk',                 // 'walk' | 'drive'
+  health: 100,
+  kills: 0,
+  survived: 0,                  // seconds
+  dead: false,
+  playerPos: controls_pos(),
+  obstacles: [],                // world obstacles + effects (shared with AI)
+  shootables: [],               // set by buildWorld
+  zombieMgr: null,
+  truck: null,
+  bloodTexture: bloodTexture(),
 
-  hud.setProgress(0.86, 'arming operator...');
-  const controls = new FPControls(camera, renderer.domElement, world.obstacles, hud);
+  zombieTargets() {
+    return this.zombieMgr
+      ? this.zombieMgr.zombies.filter((z) => z.active && z.state !== 3)
+      : [];
+  },
+  onGunshot() {
+    this.zombieMgr?.alert(this.playerPos);
+  },
+  zombieDamage(z, amount, point) {
+    return this.zombieMgr ? this.zombieMgr.damage(z, amount, point) : false;
+  },
+  onZombieKilled() {
+    this.kills++;
+    hud.notify('ZOMBIE DOWN');
+  },
+  addAmmo(amount) {
+    weapon?.addAmmo(amount);
+    hud.notify(`+${amount} AMMO`);
+  },
+  damagePlayer(dmg) {
+    if (this.dead || this.mode === 'drive') return;
+    this.health = Math.max(0, this.health - dmg);
+    hud.setHealth(this.health);
+    hud.hurt();
+    audio.hurtGrunt();
+    if (this.health <= 0) killPlayer();
+  },
+  hideViewmodel(hidden) {
+    if (weapon?.gun) weapon.gun.visible = !hidden;
+  },
+  get truckCollider() {
+    return this.truck ? this.truck.collider : null;
+  }
+};
+
+function controls_pos() {
+  return new THREE.Vector3(
+    CONFIG.spawn.position[0], CONFIG.world.eyeHeight, CONFIG.spawn.position[1]
+  );
+}
+
+function killPlayer() {
+  game.dead = true;
+  controls.kill();
+  weapon?.setFireHeld(false);
+  audio.engineStop();
+  game.hideViewmodel(true);
+  setTimeout(() => hud.die(game.kills, game.survived), 900);
+}
+
+function respawnPlayer() {
+  game.dead = false;
+  game.health = 100;
+  game.mode = 'walk';
+  hud.setHealth(100);
+  controls.respawn();
+  game.hideViewmodel(false);
+  hud.showDrivePrompt(false);
+}
+
+/* ------------------------------------------------------------- boot */
+let controls, weapon, zombieMgr, pickups, truck, effects;
+
+(async () => {
+  hud.setProgress(0.05, 'growing the overgrown district...');
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const weapon = new Weapon(camera, controls, audio, quality, world.shootables, hud);
+
+  const world = await buildWorld({ scene, quality }, (p, msg) => {
+    hud.setProgress(0.05 + p * 0.45, msg || 'loading assets...');
+  }, loader);
+  game.shootables = world.shootables;
+  game.obstacles = world.obstacles;
+
+  hud.setProgress(0.52, 'burning the wreckage...');
+  effects = buildEffects(scene, quality);
+  game.obstacles.push(...effects.obstacles);
+
+  hud.setProgress(0.56, 'parking the pickup...');
+  truck = new Truck({ scene, game, audio });
+  await truck.load(loader);
+  game.truck = truck;
+
+  hud.setProgress(0.62, 'staging ammunition...');
+  pickups = new AmmoPickups({ scene, game, audio }, loader);
+  await pickups.load(loader);
+  pickups.audio = audio;
+
+  hud.setProgress(0.68, 'raising the dead...');
+  zombieMgr = new ZombieManager({ scene, quality, audio, game }, loader,
+    (p, msg) => hud.setProgress(0.68 + p * 0.17, msg));
+  await zombieMgr.load();
+  game.zombieMgr = zombieMgr;
+
+  hud.setProgress(0.88, 'arming operator...');
+  controls = new FPControls(camera, renderer.domElement, game.obstacles, hud);
+  game.playerPos = controls.position;
+  const weaponInst = new Weapon(camera, controls, audio, quality, world.shootables, hud, game);
+  weapon = weaponInst;
+  game.weapon = weaponInst;
   await weapon.load(loader);
   hud.setProgress(1, 'ready');
 
   // wire input events
   controls.onFire = () => weapon.tryFire();
+  controls.onFireHeld = (v) => weapon.setFireHeld(v);
   controls.onAds = (v) => weapon.setAds(v);
   controls.onReload = () => weapon.reload();
+  controls.onWeaponKey = (idx) => weapon.switchTo(idx);
   controls.onPause = () => hud.showPause();
+  controls.onInteract = () => tryInteract();
+
   hud.onStart = () => { audio.init(); controls.lock(); };
   hud.onResume = () => controls.lock();
   hud.onFire = () => weapon.tryFire();
+  hud.onFireHeld = (v) => weapon.setFireHeld(v);
   hud.onReload = () => weapon.reload();
-
-  // mouse ADS via right button already handled in controls
-  // keyboard R reload handled in controls
+  hud.onSwitch = () => weapon.cycleWeapon(1);
+  hud.onInteract = () => tryInteract();
+  hud.onRedeploy = () => { respawnPlayer(); controls.lock(); };
 
   setTimeout(() => hud.showStart(), 250);
 
-  // debug hook (used during development)
-  window.__WZ__ = { scene, camera, renderer, quality, world, weapon, controls, THREE };
+  function tryInteract() {
+    if (game.dead) return;
+    if (game.mode === 'drive') {
+      game.mode = 'walk';
+      truck.exit(controls.position);
+      game.hideViewmodel(false);
+      hud.showDrivePrompt(false);
+      return;
+    }
+    if (truck.canEnter(controls.position)) {
+      game.mode = 'drive';
+      truck.enter();
+      weapon.setAds(false);
+      hud.showDrivePrompt(true, true);
+      hud.notify('SURVIVAL MODE — ENGINE ON');
+    }
+  }
+  game.tryInteract = tryInteract;
+
+  // debug hook
+  window.__WZ__ = { scene, camera, renderer, quality, world, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, THREE };
 
   /* ----------------------------------------------------------- loop */
   const clock = new THREE.Clock();
   let fpsSmooth = 60;
   let lastTier = quality.current;
+  let groanTimer = 4;
 
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.elapsedTime;
 
-    controls.update(dt);
-    weapon.update(dt, controls.moveState);
+    if (!game.dead) {
+      if (game.mode === 'drive') {
+        // driving input from keys/joystick
+        const k = controls.keys;
+        let throttle = 0, steer = 0;
+        if (k['KeyW'] || k['ArrowUp']) throttle += 1;
+        if (k['KeyS'] || k['ArrowDown']) throttle -= 1;
+        if (k['KeyA'] || k['ArrowLeft']) steer -= 1;
+        if (k['KeyD'] || k['ArrowRight']) steer += 1;
+        if (controls.joy.active) { throttle += -controls.joy.y; steer += controls.joy.x; }
+        throttle = THREE.MathUtils.clamp(throttle, -1, 1);
+        steer = THREE.MathUtils.clamp(steer, -1, 1);
+        truck.update(dt, { throttle, steer }, camera, controls.yaw);
+        game.survived += dt;
+      } else {
+        controls.update(dt);
+        weapon.update(dt, controls.moveState);
+        game.survived += dt;
+      }
+
+      zombieMgr.update(dt, game.playerPos, !game.dead);
+      pickups.update(dt, game.playerPos);
+
+      // ambience: random groans from the horde
+      groanTimer -= dt;
+      if (groanTimer <= 0) {
+        groanTimer = 3 + Math.random() * 5;
+        const zs = game.zombieTargets();
+        if (zs.length) {
+          const near = zs.reduce((a, z) =>
+            z.pos.distanceTo(game.playerPos) < a.pos.distanceTo(game.playerPos) ? z : a);
+          const d = near.pos.distanceTo(game.playerPos);
+          if (d < 30) audio.zombieGroan(Math.max(0.06, 0.55 - d * 0.017), 0.85 + Math.random() * 0.4);
+        }
+      }
+
+      // drive prompt while walking near the truck
+      if (game.mode === 'walk') {
+        hud.showDrivePrompt(truck.canEnter(game.playerPos));
+      }
+    }
+
     world.sky.update(dt);
     world.smoke.update(dt, t);
+    effects.update(dt, t);
+    hud.setStats(game.kills, game.survived);
 
     // adaptive quality
     fpsSmooth = THREE.MathUtils.lerp(fpsSmooth, 1 / Math.max(dt, 1e-4), 0.05);
@@ -86,7 +260,6 @@ hud.onQuality = (idx) => {
     }
 
     renderer.render(scene, camera);
-    weapon.renderViewmodel(renderer);
   });
 })().catch((err) => {
   console.error(err);

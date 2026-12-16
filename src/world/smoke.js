@@ -17,7 +17,7 @@ export function buildSmoke(scene, quality) {
     for (let i = 0; i < poolSize; i++) {
       const mat = new THREE.SpriteMaterial({
         map: tex,
-        color: 0x9aa0a4,
+        color: 0xaab0b6,
         transparent: true,
         opacity: 0,
         depthWrite: false,
@@ -38,11 +38,11 @@ export function buildSmoke(scene, quality) {
         if (it.t > 1) it.t -= 1;
         const t = it.t;
         const y = plume.position[1] + t * 26;
-        const sway = Math.sin(elapsed * 0.4 + it.drift + t * 5) * (1.2 + t * 4);
-        it.s.position.set(plume.position[0] + sway + t * 3.5, y, plume.position[2] + sway * 0.4);
-        const scale = 3.5 + t * 11;
-        it.s.scale.set(scale, scale, 1);
-        it.s.material.opacity = Math.sin(t * Math.PI) * 0.46;
+        const sway = Math.sin(elapsed * 0.4 + it.drift + t * 5) * (1.6 + t * 6.5);
+        it.s.position.set(plume.position[0] + sway + t * 4.5, y, plume.position[2] + sway * 0.4);
+        const scale = 3.5 + t * 13;
+        it.s.scale.set(scale, scale * 0.85, 1);
+        it.s.material.opacity = Math.sin(t * Math.PI) * 0.30;
         it.s.material.rotation += dt * 0.12;
       }
     }

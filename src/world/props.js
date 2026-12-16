@@ -43,7 +43,24 @@ function makeSandbagStack({ rows, length }) {
 export function buildProps(scene, shootables) {
   const rand = mulberry(808);
 
-  // (sandbag walls are instanced GLBs, built in world/index.js)
+  // ------------------------------------------------------ sandbag walls
+  // (GLB sandbag walls are placed by world/index.js when useGLBSandbags is on;
+  //  this procedural path stays as the low-cost fallback.)
+  if (!CONFIG.useGLBSandbags) {
+    const bagMat = new THREE.MeshStandardMaterial({
+      map: sandbagTexture(), roughness: 1
+    });
+    for (const w of CONFIG.sandbagWalls) {
+      const stack = new THREE.Mesh(mergeGeometries(makeSandbagStack(w)), bagMat);
+      stack.position.set(w.position[0], 0, w.position[2]);
+      stack.rotation.y = w.rotY;
+      stack.castShadow = true;
+      stack.receiveShadow = true;
+      stack.userData.shootable = true;
+      scene.add(stack);
+      shootables.push(stack);
+    }
+  }
 
   // -------------------------------------------------------- barricade
   const B = CONFIG.barricade.position;

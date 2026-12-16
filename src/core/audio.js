@@ -97,4 +97,97 @@ export class AudioFX {
     setTimeout(() => this._click(1700, 0.05, 0.28), 1200);
   }
   hitThud() { this._noiseBurst({ dur: 0.12, freq: 420, gain: 0.35 }); }
+
+  /* -------------------------------------------- outbreak additions */
+  dryClick() { this._click(2400, 0.035, 0.18); }
+
+  rifleAuto() { this._noiseBurst({ dur: 0.16, freq: 1150, gain: 0.75 }); }
+
+  rpgLaunch() {
+    this._noiseBurst({ dur: 0.5, freq: 500, gain: 0.9, type: 'lowpass' });
+    const t = this.ctx?.currentTime;
+    if (t === undefined) return;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(160, t);
+    osc.frequency.exponentialRampToValueAtTime(70, t + 0.5);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.3, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+    osc.connect(g); g.connect(this.master);
+    osc.start(t); osc.stop(t + 0.6);
+  }
+
+  explosion() {
+    this._noiseBurst({ dur: 1.1, freq: 300, gain: 1.3, decay: 3 });
+    this._noiseBurst({ dur: 0.5, freq: 1600, gain: 0.5, type: 'bandpass' });
+  }
+
+  hitFlesh() { this._noiseBurst({ dur: 0.14, freq: 300, gain: 0.5, type: 'lowpass' }); }
+
+  zombieGroan(gain = 0.5, pitch = 1.0) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    const base = (62 + Math.random() * 30) * pitch;
+    osc.frequency.setValueAtTime(base, t);
+    osc.frequency.linearRampToValueAtTime(base * 0.7, t + 0.8);
+    // growl formant
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = 420; f.Q.value = 2.5;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(gain, t + 0.18);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    // vibrato
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = 5.5;
+    const lg = this.ctx.createGain();
+    lg.gain.value = 9;
+    lfo.connect(lg); lg.connect(osc.frequency);
+    osc.connect(f); f.connect(g); g.connect(this.master);
+    osc.start(t); lfo.start(t);
+    osc.stop(t + 1); lfo.stop(t + 1);
+  }
+
+  zombieDeath() { this.zombieGroan(0.55, 0.72); }
+
+  pickupBlip() {
+    this._click(880, 0.07, 0.3);
+    setTimeout(() => this._click(1320, 0.09, 0.3), 90);
+  }
+
+  hurtGrunt() { this.zombieGroan(0.4, 1.8); }
+
+  crashThud() { this._noiseBurst({ dur: 0.3, freq: 260, gain: 0.8 }); }
+  roadkillThud() { this._noiseBurst({ dur: 0.22, freq: 200, gain: 0.9 }); }
+
+  /* ----------------------------- engine loop (driving) */
+  engineStart() {
+    if (!this.ctx || this._engine) return;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 55;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 320;
+    const g = this.ctx.createGain();
+    g.gain.value = 0.0;
+    g.gain.linearRampToValueAtTime(0.12, this.ctx.currentTime + 0.4);
+    osc.connect(lp); lp.connect(g); g.connect(this.master);
+    osc.start();
+    this._engine = { osc, g, lp };
+  }
+  engineSpeed(k) {
+    if (!this._engine) return;
+    this._engine.osc.frequency.value = 48 + k * 90;
+    this._engine.g.gain.value = 0.08 + k * 0.1;
+  }
+  engineStop() {
+    if (!this._engine) return;
+    const { osc, g } = this._engine;
+    g.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.3);
+    setTimeout(() => { try { osc.stop(); } catch (e) { /* already stopped */ } }, 350);
+    this._engine = null;
+  }
 }

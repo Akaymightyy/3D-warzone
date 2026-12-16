@@ -9,19 +9,19 @@
 export const CONFIG = {
   // ---------------------------------------------------------------- mood
   mood: {
-    fogColor: 0x9aa3ab,
-    fogDensity: 0.0145,
-    skyTop: '#4d5866',
-    skyMid: '#8f9aa6',
-    skyHorizon: '#c9cfd4',
+    fogColor: 0x8f979f,
+    fogDensity: 0.0158,
+    skyTop: '#46515e',
+    skyMid: '#87919d',
+    skyHorizon: '#c2c8cd',
     hemiSky: 0xaab6c2,
     hemiGround: 0x4d463a,
-    hemiIntensity: 1.35,
-    sunColor: 0xfff1d6,
-    sunIntensity: 1.7,
+    hemiIntensity: 1.22,
+    sunColor: 0xffe9c4,
+    sunIntensity: 1.5,
     sunPosition: [10, 42, -78],
     sunTarget: [0, 0, -14],
-    exposure: 1.22
+    exposure: 1.16
   },
 
   // ------------------------------------------------------------ play area
@@ -41,6 +41,9 @@ export const CONFIG = {
   van:    { position: [-3.1, 0, 6.0],  rotY: 0.42, scale: 1.0 },
   car:    { position: [3.7, 0, -3.0],  rotY: -2.75, scale: 1.0 },
 
+  // abandoned military jeep (GLB hero prop)
+  jeep: { position: [-4.35, 0, -30.5], rotY: 0.32, length: 4.7 },
+
   // -------------------------------------------------------- street pieces
   fallenLog: { position: [-1.4, 0, -12.0], rotZ: 0.06, length: 8.6, radius: 0.42 },
   brokenSlabs: [
@@ -53,9 +56,11 @@ export const CONFIG = {
   ],
 
   // ---------------------------------------------------------- sandbags
+  // GLB sandbag walls (width/height override the procedural rows)
+  useGLBSandbags: true,
   sandbagWalls: [
-    { position: [4.25, 0, -7.0], rotY: 0.05, rows: 3, length: 3.4 },  // checkpoint right
-    { position: [-4.55, 0, 13.0], rotY: -0.1, rows: 2, length: 2.6 }  // small stack left
+    { position: [4.25, 0, -7.0], rotY: 0.05, rows: 3, length: 3.4, width: 2.7, height: 1.02 },  // checkpoint right
+    { position: [-4.55, 0, 13.0], rotY: -0.1, rows: 2, length: 2.6, width: 2.1, height: 0.8 }   // small stack left
   ],
 
   // --------------------------------------------------------- barricade
@@ -120,7 +125,7 @@ export const CONFIG = {
     plasticBarrel: { position: [4.55, 0, -10.6], rotY: -0.3 },
     barrelCap:     { position: [4.15, 0.02, -9.6], rotY: 0.8 },
     ammoBoxes: [
-      { position: [4.25, 0.72, -6.4], rotY: 0.35, scale: 1.0 },  // resting on sandbag wall
+      { position: [4.25, 1.03, -6.4], rotY: 0.35, scale: 1.0 },  // resting on GLB sandbag wall
       { position: [-0.75, 0.92, -19.6], rotY: -0.5, scale: 1.0 } // on barricade block
     ],
     lantern: { position: [5.35, 2.72, 0.55], rotY: 2.4 },       // hanging from pole arm
@@ -129,7 +134,8 @@ export const CONFIG = {
       { position: [-5.75, 0, 9.5],  rotY: 0.12 },
       { position: [-6.05, 0, -24.5], rotY: -0.18 }
     ],
-    rat: { position: [-2.6, 0.05, 7.6], rotY: 2.2, length: 0.22 } // little easter egg
+    rat: { position: [-2.6, 0.05, 7.6], rotY: 2.2, length: 0.22 }, // little easter egg
+    gloves: { position: [3.5, 1.01, -6.5], rotY: 2.35, size: 0.26 } // dropped on the checkpoint wall
   },
 
   // ------------------------------------------------------------ buildings
@@ -156,20 +162,120 @@ export const CONFIG = {
     ]
   },
 
+  /* ---------------------------------------------- zombie outbreak */
+  zombies: {
+    cap: [8, 12, 16],              // active zombies per quality tier
+    spawnInterval: 5.5,            // seconds between spawns
+    hp: 110,
+    damage: [7, 14],               // per-hit range
+    detectRange: 22,
+    hearingRange: 45,
+    attackRange: 1.9,
+    attackCd: 1.25,
+    chaseMin: 2.0,
+    chaseMax: 3.4,
+    spawnPoints: [
+      [-5.6, -27], [5.8, -26], [0, -49], [-3.2, -42],
+      [5.9, 8], [-5.8, 22], [4.8, 18], [-4.9, -8],
+      [2.5, 30], [-2.8, 14], [6.0, -44], [-5.2, 4]
+    ]
+  },
+
+  /* ---------------------------------------------- arsenal */
+  weapons: [
+    {
+      file: 'rifle.glb', name: '7.62 BOLT-ACTION',
+      auto: false, bolt: true, cooldown: 1.15, magSize: 5, reserve: 45, reserveMax: 90,
+      reloadTime: 2.1, damage: 130, adsFov: 50,
+      hipPosition: [0.26, -0.24, -0.5], adsPosition: [0.0, -0.128, -0.34],
+      hipRotation: [0.02, -0.10, 0.02],
+      recoilZ: 0.09, recoilX: 0.035, kickPitch: 0.028, kickYaw: 0.014,
+      flashSize: 0.3, sound: 'gunshot', fitLength: 1.05
+    },
+    {
+      file: 'gun_akm.glb', name: 'AKM 7.62',
+      auto: true, bolt: false, cooldown: 0.105, magSize: 30, reserve: 60, reserveMax: 180,
+      reloadTime: 2.4, damage: 36, adsFov: 55,
+      hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.118, -0.32],
+      hipRotation: [0.02, -0.09, 0.02],
+      recoilZ: 0.045, recoilX: 0.02, kickPitch: 0.011, kickYaw: 0.009,
+      flashSize: 0.26, sound: 'rifleAuto', fitLength: 1.0
+    },
+    {
+      file: 'gun_ar15.glb', name: 'AR-15 5.56',
+      auto: true, bolt: false, cooldown: 0.092, magSize: 30, reserve: 90, reserveMax: 210,
+      reloadTime: 2.2, damage: 30, adsFov: 55,
+      hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.115, -0.32],
+      hipRotation: [0.02, -0.09, 0.02],
+      recoilZ: 0.04, recoilX: 0.018, kickPitch: 0.009, kickYaw: 0.007,
+      flashSize: 0.24, sound: 'rifleAuto', fitLength: 1.0
+    },
+    {
+      file: 'gun_rpg.glb', name: 'RPG-7',
+      auto: false, bolt: false, cooldown: 2.4, magSize: 1, reserve: 3, reserveMax: 8,
+      reloadTime: 3.2, damage: 0, adsFov: 60, projectile: true,
+      hipPosition: [0.22, -0.26, -0.42], adsPosition: [0.0, -0.16, -0.3],
+      hipRotation: [0.02, -0.08, 0.02],
+      recoilZ: 0.12, recoilX: 0.05, kickPitch: 0.04, kickYaw: 0.02,
+      flashSize: 0.5, sound: 'rpgLaunch', fitLength: 1.18
+    }
+  ],
+
+  /* ---------------------------------------------- ammo pickups */
+  ammoPickups: {
+    amount: 30,
+    respawnDelay: 30,
+    points: [
+      { x: 3.0,  z: -7.4,  type: 'ammo', size: 0.55 },
+      { x: -3.1, z: 13.1,  type: 'mags', size: 0.42 },
+      { x: 0.6,  z: -21.6, type: 'ammo', size: 0.5 },
+      { x: -5.0, z: -24.0, type: 'mags', size: 0.42 },
+      { x: 5.0,  z: -34.0, type: 'ammo', size: 0.5 },
+      { x: -0.9, z: 9.2,   type: 'mags', size: 0.42 },
+      { x: 3.4,  z: 24.0,  type: 'ammo', size: 0.5 },
+      { x: -5.4, z: -38.0, type: 'mags', size: 0.42 }
+    ]
+  },
+
+  /* ---------------------------------------------- truck */
+  truck: {
+    position: [1.6, 0, 27.0], rotY: -0.35, length: 5.1,
+    maxFwd: 13, maxRev: 5, accel: 7.5
+  },
+
+  /* ---------------------------------------------- apocalypse dressing */
+  fires: [
+    { pos: [-2.9, 0.1, 6.4],   size: 0.85 },
+    { pos: [3.3, 0.05, -16.3], size: 0.7 },
+    { pos: [-4.7, 0.05, -22.6], size: 0.6 }
+  ],
+  burntCars: [
+    { pos: [-4.6, 0, 17.0], rotY: 0.7 },
+    { pos: [4.9, 0, -40.0], rotY: -0.9 }
+  ],
+  roadblocks: [
+    { pos: [0, 0, -45.5], rotY: 0.06, blocks: [[-2.1, 0.15], [-0.4, -0.2], [1.2, 0.1], [2.6, -0.1]] }
+  ],
+
   // ------------------------------------------------------------- weapon
   weapon: {
     file: 'rifle.glb',
-    viewFov: 58,            // lens used only for gun + hands
-    viewScale: 0.8,
-    hipPosition: [0.14, -0.16, -0.86],
-    hipRotation: [0.015, 0.07, 0.0],
-    adsPosition: [0.0, -0.07, -0.62],
-    adsFov: 28,             // scope zoom
+    hipPosition: [0.26, -0.24, -0.5],
+    hipRotation: [0.02, -0.10, 0.02],
+    adsPosition: [0.0, -0.128, -0.34],
+    // FP arms (fingerless gloves), mounted inside the gun group so they
+    // inherit every pose/sway/recoil/bolt motion.
+    armsFile: 'arms.glb',
+    armsRotation: [-1.5708, 0, -0.10], // fingers forward, slight natural cant
+    armsPosition: [0.02, -0.18, 0.10],
+    armsScale: 0.95,
+    armsAdsOffset: [0.02, -0.15, 0.03], // drop arms out of the eye line in ADS
+    adsFov: 50,
     hipFov: 75,
     magSize: 5,
     reserveAmmo: 45,
     fireCooldown: 1.15,     // bolt-action rhythm
-    reloadTime: 2.9,
+    reloadTime: 2.1,
     damageRange: 120
   },
 

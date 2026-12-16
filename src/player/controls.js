@@ -42,6 +42,10 @@ export class FPControls {
     window.addEventListener('keydown', (e) => {
       this.keys[e.code] = true;
       if (e.code === 'KeyR' && this.onReload) this.onReload();
+      if (e.code === 'KeyE' && this.onInteract) this.onInteract();
+      if (/^Digit[1-9]$/.test(e.code) && this.onWeaponKey) {
+        this.onWeaponKey(parseInt(e.code.slice(5), 10) - 1);
+      }
     });
     window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
 
@@ -53,9 +57,11 @@ export class FPControls {
         return;
       }
       if (e.button === 0 && this.onFire) this.onFire();
+      if (e.button === 0 && this.onFireHeld) this.onFireHeld(true);
       if (e.button === 2 && this.onAds) this.onAds(true);
     });
     this.dom.addEventListener('mouseup', (e) => {
+      if (e.button === 0 && this.onFireHeld) this.onFireHeld(false);
       if (e.button === 2 && this.onAds) this.onAds(false);
     });
     this.dom.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -80,7 +86,6 @@ export class FPControls {
             this.joy.id = t.identifier;
             this.joy.ox = t.clientX; this.joy.oy = t.clientY;
             this.joy.x = 0; this.joy.y = 0;
-            this.hud.setJoystick(this.joy);
           } else if (this.look.id === -1) {
             this.look.id = t.identifier;
             this.look.lx = t.clientX; this.look.ly = t.clientY;
@@ -98,7 +103,6 @@ export class FPControls {
             const k = Math.min(1, len / max);
             this.joy.x = (dx / len) * k;
             this.joy.y = (dy / len) * k;
-            this.hud.setJoystick(this.joy);
           } else if (t.identifier === this.look.id) {
             this._lookDelta((t.clientX - this.look.lx) * LOOK_SENS_TOUCH,
               (t.clientY - this.look.ly) * LOOK_SENS_TOUCH);
@@ -137,6 +141,26 @@ export class FPControls {
     if (this.isTouch) { this.enabled = true; return; }
     this.dom.requestPointerLock?.();
     this.enabled = true;
+  }
+
+  /** knocked out — freeze input, show the death screen */
+  kill() {
+    this.enabled = false;
+    document.exitPointerLock?.();
+  }
+
+  /** back from the dead: reset to spawn */
+  respawn() {
+    this.position.set(
+      CONFIG.spawn.position[0], CONFIG.world.eyeHeight, CONFIG.spawn.position[1]
+    );
+    this.yaw = CONFIG.spawn.yaw;
+    this.pitch = CONFIG.spawn.pitch;
+    this.velocity.set(0, 0, 0);
+    this.camera.position.set(this.position.x, this.position.y, this.position.z);
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
+    this.enabled = true;
+    if (!this.isTouch) this.dom.requestPointerLock?.();
   }
 
   update(dt) {

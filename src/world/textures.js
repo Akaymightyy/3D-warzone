@@ -551,3 +551,26 @@ export function rayTexture() {
   cache.set('ray', tex);
   return tex;
 }
+
+/** blood splat for zombie hit feedback */
+export function bloodTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const rad = g.createRadialGradient(32, 32, 3, 32, 32, 30);
+  rad.addColorStop(0, 'rgba(150,18,10,0.95)');
+  rad.addColorStop(0.55, 'rgba(110,12,6,0.5)');
+  rad.addColorStop(1, 'rgba(90,10,5,0)');
+  g.fillStyle = rad;
+  g.fillRect(0, 0, 64, 64);
+  for (let i = 0; i < 7; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 12 + Math.random() * 14;
+    const x = 32 + Math.cos(a) * r, y = 32 + Math.sin(a) * r;
+    g.fillStyle = 'rgba(120,14,8,0.7)';
+    g.beginPath();
+    g.arc(x, y, 2 + Math.random() * 4, 0, Math.PI * 2);
+    g.fill();
+  }
+  return new THREE.CanvasTexture(c);
+}

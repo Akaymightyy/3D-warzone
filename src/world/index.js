@@ -37,7 +37,18 @@ function fitToSize(obj, size, anchorY = 0) {
   return obj;
 }
 
-export async function buildWorld(ctx, onProgress) {
+/** non-uniform fit: stretch so width (x) and height (y) hit targets, rest on ground */
+function fitToWH(obj, width, height, anchorY = 0) {
+  const box = new THREE.Box3().setFromObject(obj);
+  const dims = new THREE.Vector3();
+  box.getSize(dims);
+  obj.scale.set(width / dims.x, height / dims.y, width / dims.z);
+  const box2 = new THREE.Box3().setFromObject(obj);
+  obj.position.y -= box2.min.y - anchorY;
+  return obj;
+}
+
+export async function buildWorld(ctx, onProgress, loaderIn = null) {
   const { scene, quality } = ctx;
   const shootables = [];
   const obstacles = []; // { x, z, r } circles the player cannot pass
@@ -54,14 +65,15 @@ export async function buildWorld(ctx, onProgress) {
   const smoke = buildSmoke(scene, quality);
 
   // -------------------------------------------------------------- GLBs
-  const loader = new GLTFLoader();
-  loader.setMeshoptDecoder(MeshoptDecoder);
+  const loader = loaderIn || new GLTFLoader();
+  if (!loaderIn) loader.setMeshoptDecoder(MeshoptDecoder);
 
   const loaded = {};
   const files = [
-    'rifle.glb', 'ammo_box.glb', 'barrel_rusty.glb', 'barrel_cap.glb',
+    'ammo_box.glb', 'barrel_rusty.glb', 'barrel_cap.glb',
     'brick_wall.glb', 'lantern.glb', 'marble_bust.glb',
-    'quiver_tree.glb', 'maple.glb', 'rat.glb', 'jeep.glb', 'danfo.glb', 'sandbags.glb'
+    'quiver_tree.glb', 'maple.glb', 'rat.glb',
+    'jeep.glb', 'sandbag_wall.glb', 'gloves.glb'
   ];
   let done = 0;
   for (const f of files) {
@@ -87,77 +99,6 @@ export async function buildWorld(ctx, onProgress) {
     shootables.push(o);
     return o;
   };
-
-  // GLB vehicles. fwd = rotation that turns the model's front toward +Z.
-  const placeVehicle = (file, { length, fwd, pos, rotY }) => {
-    const v = loaded[file].clone(true);
-    fitToSize(v, length);
-    const grp = new THREE.Group();
-    v.rotation.y = fwd;
-    grp.add(v);
-    const vb = new THREE.Box3().setFromObject(grp);   // re-rest on ground, centre it
-    const vc = vb.getCenter(new THREE.Vector3());
-    v.position.set(v.position.x - vc.x, v.position.y - vb.min.y, v.position.z - vc.z);
-    grp.position.set(pos[0], 0, pos[2]);
-    grp.rotation.y = rotY;
-    v.traverse((n) => {
-      if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; n.userData.shootable = true; }
-    });
-    scene.add(grp);
-    shootables.push(grp);
-    return grp;
-  };
-  placeVehicle('jeep.glb', { length: 4.9, fwd: Math.PI / 2, pos: CONFIG.car.position, rotY: CONFIG.car.rotY });
-  placeVehicle('danfo.glb', { length: 4.8, fwd: Math.PI / 2, pos: CONFIG.van.position, rotY: CONFIG.van.rotY });
-
-  // sandbag walls: one instanced mesh for every wall
-  {
-    const src = loaded['sandbags.glb'];
-    src.updateMatrixWorld(true);
-    let srcMesh = null;
-    src.traverse((n) => { if (n.isMesh && !srcMesh) srcMesh = n; });
-    const g = srcMesh.geometry.clone();
-    for (const name of Object.keys(g.attributes)) {   // de-quantise so baking is safe
-      const a = g.attributes[name];
-      if (a.array instanceof Float32Array) continue;
-      const f = new Float32Array(a.count * a.itemSize);
-      const get = ['getX', 'getY', 'getZ', 'getW'];
-      for (let k = 0; k < a.count; k++) for (let c = 0; c < a.itemSize; c++) f[k * a.itemSize + c] = a[get[c]](k);
-      g.setAttribute(name, new THREE.BufferAttribute(f, a.itemSize));
-    }
-    g.applyMatrix4(srcMesh.matrixWorld);
-    g.computeBoundingBox();
-    const bb = g.boundingBox;
-    g.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
-    const bagW = bb.max.x - bb.min.x;
-
-    const mats = [];
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
-    for (const w of CONFIG.sandbagWalls) {
-      const s = w.rows >= 3 ? 0.86 : 0.62;
-      const n = Math.ceil(w.length / (bagW * s));
-      const step = w.length / n;
-      const cy = Math.cos(w.rotY), sy = Math.sin(w.rotY);
-      for (let k = 0; k < n; k++) {
-        const lx = (k - (n - 1) / 2) * step;
-        const jit = ((k * 37 + w.rows * 11) % 7 - 3) * 0.012;
-        ps.set(w.position[0] + lx * cy, 0, w.position[2] - lx * sy + jit);
-        e.set(0, w.rotY + jit * 2 + (k % 2 ? Math.PI : 0), 0);
-        q.setFromEuler(e);
-        sc.set(s, s, s);
-        mats.push(m4.clone().compose(ps, q, sc));
-      }
-    }
-    const inst = new THREE.InstancedMesh(g, srcMesh.material, mats.length);
-    mats.forEach((m, k) => inst.setMatrixAt(k, m));
-    inst.instanceMatrix.needsUpdate = true;
-    inst.castShadow = true;
-    inst.receiveShadow = true;
-    inst.userData.shootable = true;
-    inst.frustumCulled = false;
-    scene.add(inst);
-    shootables.push(inst);
-  }
 
   // trees
   for (const t of CONFIG.trees) {
@@ -188,6 +129,56 @@ export async function buildWorld(ctx, onProgress) {
       }
     });
   }
+
+  // GLB sandbag walls (replaces the procedural stacks)
+  if (CONFIG.useGLBSandbags) {
+    for (const w of CONFIG.sandbagWalls) {
+      const wall = loaded['sandbag_wall.glb'].clone(true);
+      wall.rotation.y = w.rotY;
+      wall.position.set(w.position[0], 0, w.position[2]);
+      fitToWH(wall, w.width, w.height);
+      wall.traverse((n) => {
+        if (n.isMesh) {
+          n.castShadow = true;
+          n.receiveShadow = true;
+          n.userData.shootable = true;
+          if (n.material) {
+            n.material = n.material.clone();
+            n.material.metalness = 0;                       // canvas bags, not metal
+            n.material.roughness = Math.max(n.material.roughness, 0.9);
+            if (n.material.color) n.material.color.multiplyScalar(0.82);
+          }
+        }
+      });
+      scene.add(wall);
+      shootables.push(wall);
+    }
+  }
+
+  // abandoned military jeep — rusted grime pass
+  const J = CONFIG.jeep;
+  const jeep = make('jeep.glb', { size: J.length, pos: [J.position[0], 0, J.position[2]], rotY: J.rotY });
+  jeep.traverse((n) => {
+    if (n.isMesh && n.material) {
+      n.material = n.material.clone();
+      const textured = n.material.map != null;
+      n.material.metalness = textured ? 0.25 : 0.35;
+      n.material.roughness = textured ? 0.8 : 0.72;
+      if (n.material.color && !textured) n.material.color.multiplyScalar(0.62); // grime the raw-gray mats
+      else if (n.material.color) n.material.color.multiplyScalar(0.8);          // fade the body paint
+    }
+  });
+  obstacles.push({ x: J.position[0], z: J.position[2], r: 1.9 });
+
+  // dropped gloves — storytelling detail on the checkpoint wall
+  const G = CONFIG.props.gloves;
+  const gloves = make('gloves.glb', { size: G.size, pos: [G.position[0], G.position[1], G.position[2]], rotY: G.rotY });
+  gloves.traverse((n) => {
+    if (n.isMesh && n.material && n.material.color) {
+      n.material = n.material.clone();
+      n.material.color.multiplyScalar(0.78); // weather them
+    }
+  });
 
   // lantern (hanging from the pole crossarm)
   const L = CONFIG.props.lantern;

@@ -1,0 +1,567 @@
+/**
+ * Zombie AI system — pooled walkers with real GLB animations.
+ *
+ * Variants:
+ *  A) zombie_a.glb   rigged, 10 clips (Idle/Walk/Run/Attack/FallingBack/Forward)
+ *  B) zombie_b.glb   rigged, 1 walk clip — procedural attack + death
+ *  C) zombie_c.glb   rigged, 1 walk clip, untextured — sickly green tint
+ *  D) zombie_hunter.glb static crawler — sleeps until the player is close,
+ *                    then crawls fast and lunges (procedural)
+ *
+ * Mobile: no real-time shadows on zombies, distance-based AI/update LOD,
+ * fixed pool recycled forever (no allocations after boot).
+ */
+import * as THREE from 'three';
+import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { CONFIG } from '../config.js';
+
+const STATE = { WANDER: 0, CHASE: 1, ATTACK: 2, DEAD: 3 };
+
+export class ZombieManager {
+  /**
+   * @param ctx { scene, quality, audio, game }
+   * @param loader shared GLTFLoader (with meshopt decoder)
+   * @param onProgress (0..1, msg)
+   */
+  constructor(ctx, loader, onProgress) {
+    this.scene = ctx.scene;
+    this.quality = ctx.quality;
+    this.audio = ctx.audio;
+    this.game = ctx.game;
+    this.loader = loader;
+    this.onProgress = onProgress;
+
+    this.zombies = [];
+    this.spawnIdx = 0;
+    this.spawnTimer = 0.5;      // first zombie arrives almost immediately
+    this.time = 0;
+    this._puffPool = [];
+
+    // scratch
+    this._v1 = new THREE.Vector3();
+    this._v2 = new THREE.Vector3();
+  }
+
+  async load() {
+    const files = ['zombie_a.glb', 'zombie_b.glb', 'zombie_c.glb', 'zombie_hunter.glb'];
+    const raw = {};
+    let done = 0;
+    await Promise.all(files.map((f) => new Promise((res, rej) => {
+      this.loader.load(`/models/${f}`, (g) => {
+        raw[f] = g; done++;
+        this.onProgress && this.onProgress(done / files.length, 'raising the dead...');
+        res();
+      }, undefined, rej);
+    })));
+    this.raw = raw;
+    this._buildPool();
+  }
+
+  /* ------------------------------------------------------------ build */
+  /**
+   * Sketchfab FBX clips often animate bones in raw authoring units while
+   * the bind skeleton sits inside scaled container nodes — playing them
+   * raw turns zombies into 40 m giants. Normalize every position track by
+   * the pelvis bone's bind-to-clip ratio so animation lands in bind space.
+   */
+  _normalizeClips(file, srcScene) {
+    const clips = this.raw[file].animations || [];
+    if (!clips.length) return clips;
+    let bindY = 0;
+    srcScene.traverse((o) => {
+      if (!bindY && o.isBone && /pelvis|hips|rootjoint/i.test(o.name)) {
+        bindY = Math.abs(o.position.y);
+      }
+    });
+    return clips.map((clip) => {
+      let ratio = 1;
+      if (bindY > 1e-6) {
+        const t = clip.tracks.find((tr) =>
+          /pelvis|hips|rootjoint/i.test(tr.name) && tr.name.endsWith('.position'));
+        if (t) {
+          let maxY = 0;
+          for (let i = 1; i < t.values.length; i += 3) {
+            maxY = Math.max(maxY, Math.abs(t.values[i]));
+          }
+          if (maxY > 1e-6) ratio = bindY / maxY;
+        }
+      }
+      if (Math.abs(ratio - 1) < 0.01) return clip;
+      const c = clip.clone();
+      for (const tr of c.tracks) {
+        if (tr.name.endsWith('.position')) {
+          for (let i = 0; i < tr.values.length; i++) tr.values[i] *= ratio;
+        }
+      }
+      return c;
+    });
+  }
+
+  _fixVariantD(mat) {           // static hunter: kill the mirror-metal look
+    mat.metalness = 0.35; mat.roughness = 0.85;
+    if (mat.color) mat.color.multiplyScalar(0.5);
+  }
+  _tintC(mat) {                 // untextured walker: sickly rotten green
+    mat.color.setRGB(0.42, 0.5, 0.36).multiplyScalar(0.85);
+    mat.roughness = 0.95;
+  }
+
+  _buildPool() {
+    const cap = CONFIG.zombies.cap[this.quality.current ?? 1];
+    const pts = CONFIG.zombies.spawnPoints;
+    this.cap = cap;
+
+    for (let i = 0; i < cap; i++) {
+      const variant = i % 10 < 5 ? 'A' : (i % 10 < 8 ? 'B' : 'C');   // 50/30/20 mix
+      if (i % 10 === 9) { /* hunter handled below */ }
+      const z = this._makeZombie(variant, i);
+      this.zombies.push(z);
+    }
+    // one blind hunter sleeper (static mesh, procedural lunge)
+    const hunter = this._makeHunter();
+    this.zombies.push(hunter);
+
+    this.spawnPoints = pts.map((p) => new THREE.Vector3(p[0], 0, p[1]));
+  }
+
+  _makeZombie(variant, idx) {
+    const file = variant === 'A' ? 'zombie_a.glb' : variant === 'B' ? 'zombie_b.glb' : 'zombie_c.glb';
+    const src = this.raw[file].scene;
+    const obj = skeletonClone(src);
+
+    // normalize to ~1.75 m using the BIND SKELETON height. Skinned-mesh
+    // bounding boxes pre-skin and lie about true size, and animation TRS
+    // follows the bone hierarchy — so the skeleton is the source of truth.
+    let bindHeight = 0;
+    const _wp = new THREE.Vector3();
+    obj.updateMatrixWorld(true);
+    obj.traverse((o) => {
+      if (o.isBone) {
+        o.getWorldPosition(_wp);
+        bindHeight = Math.max(bindHeight, _wp.y);
+      }
+    });
+    if (bindHeight > 0.01) {
+      obj.scale.setScalar(1.75 / bindHeight);
+    } else {
+      const box = new THREE.Box3().setFromObject(obj);
+      const dims = new THREE.Vector3(); box.getSize(dims);
+      obj.scale.setScalar(1.75 / Math.max(dims.x, dims.y, dims.z));
+    }
+    const box2 = new THREE.Box3().setFromObject(obj);
+    obj.position.y -= box2.min.y;
+
+    obj.traverse((n) => {
+      if (n.isMesh) {
+        n.castShadow = false; n.receiveShadow = false;
+        n.frustumCulled = false;               // skinned bounds are unreliable
+        if (n.material) {
+          n.material = n.material.clone();
+          if (variant === 'C' && n.material.color) this._tintC(n.material);
+          if (variant === 'A' && n.material.color) n.material.color.multiplyScalar(0.92);
+        }
+      }
+    });
+
+    const holder = new THREE.Group();          // yaw/position drives this
+    holder.add(obj);
+    holder.visible = false;
+    this.scene.add(holder);
+
+    // animations (unit-normalized against the bind skeleton)
+    let mixer = null, act = {};
+    const clips = this._normalizeClips(file, this.raw[file].scene);
+    const pick = (re) => clips.find((c) => re.test(c.name));
+    if (clips.length) {
+      mixer = new THREE.AnimationMixer(obj);
+      const bind = (key, re, loop = THREE.LoopRepeat) => {
+        const c = pick(re);
+        if (!c) return null;
+        const a = mixer.clipAction(c);
+        a.loop = loop;
+        a.enabled = true;
+        act[key] = a;
+        return a;
+      };
+      bind('idle', /idle/i);
+      bind('walk', /walk.*inplace|walk1_inplace/i);
+      bind('run', /run.*inplace/i);
+      bind('attack', /attack/i, THREE.LoopOnce);
+      bind('dieBack', /fallingback/i, THREE.LoopOnce);
+      bind('dieFwd', /fallingforward/i, THREE.LoopOnce);
+      if (!act.walk) bind('walk', /walk/i);
+      if (!act.run) bind('run', /walk/i);
+      if (variant !== 'A') { bind('any', /./); }
+    }
+
+    const z = {
+      variant, holder, obj, mixer, act,
+      state: STATE.DEAD, hp: 0, maxHp: 0,
+      speed: 2.2, yaw: 0, targetYaw: 0,
+      pos: new THREE.Vector3(), waypoint: new THREE.Vector3(),
+      attackCd: 0, staggerT: 0, deadT: 0, aiT: 0,
+      lungeT: -1, homeY: 0, active: false
+    };
+    return z;
+  }
+
+  _makeHunter() {
+    const src = this.raw['zombie_hunter.glb'].scene;
+    const obj = src;
+    const box = new THREE.Box3().setFromObject(obj);
+    const dims = new THREE.Vector3(); box.getSize(dims);
+    const s = 1.9 / Math.max(dims.x, dims.y, dims.z);  // crawler: longest axis = length
+    obj.scale.setScalar(s);
+    const box2 = new THREE.Box3().setFromObject(obj);
+    obj.position.y -= box2.min.y;
+
+    obj.traverse((n) => {
+      if (n.isMesh) {
+        n.castShadow = false; n.receiveShadow = false;
+        if (n.material) { n.material = n.material.clone(); this._fixVariantD(n.material); }
+      }
+    });
+    const holder = new THREE.Group();
+    holder.add(obj);
+    holder.visible = false;
+    this.scene.add(holder);
+
+    return {
+      variant: 'D', holder, obj, mixer: null, act: {},
+      state: STATE.DEAD, hp: 0, maxHp: 0, speed: 1.4, yaw: 0, targetYaw: 0,
+      pos: new THREE.Vector3(), waypoint: new THREE.Vector3(),
+      attackCd: 0, staggerT: 0, deadT: 0, aiT: 0, lungeT: -1, homeY: 0, active: false
+    };
+  }
+
+  /* ------------------------------------------------------------ spawn */
+  _spawnOne(now) {
+    const z = this.zombies.find((x) => !x.active);
+    if (!z) return;
+
+    // pick a spawn point far enough from the player, rotate through them
+    const pts = this.spawnPoints;
+    const pp = this.game.playerPos;
+    let best = null;
+    for (let k = 0; k < 6; k++) {
+      const p = pts[this.spawnIdx++ % pts.length];
+      const d = p.distanceTo(pp);
+      if (d > 20 && d < 70) { best = p; break; }
+      best = best || p;
+    }
+
+    z.pos.copy(best);
+    z.pos.x += (Math.random() - 0.5) * 3;
+    z.pos.z += (Math.random() - 0.5) * 3;
+    z.hp = z.maxHp = CONFIG.zombies.hp * (0.85 + Math.random() * 0.4);
+    z.speed = CONFIG.zombies.chaseMin + Math.random() * (CONFIG.zombies.chaseMax - CONFIG.zombies.chaseMin);
+    z.state = STATE.WANDER;
+    z.active = true;
+    z.deadT = 0; z.staggerT = 0; z.attackCd = 0; z.lungeT = -1;
+    z.holder.visible = true;
+    z.holder.position.copy(z.pos);
+    z.holder.rotation.set(0, Math.random() * Math.PI * 2, 0);
+    z.yaw = z.targetYaw = z.holder.rotation.y;
+
+    if (z.mixer) {
+      for (const k in z.act) z.act[k].stop();
+      z.act.walk?.reset().fadeIn(0.25).play();
+    }
+  }
+
+  /** gunfire alerts nearby zombies */
+  alert(pos) {
+    for (const z of this.zombies) {
+      if (!z.active || z.state === STATE.DEAD) continue;
+      if (z.pos.distanceTo(pos) < CONFIG.zombies.hearingRange) {
+        if (z.state === STATE.WANDER) z.state = STATE.CHASE;
+      }
+    }
+  }
+
+  /** apply damage; returns true if this hit killed the zombie */
+  damage(z, amount, hitPoint) {
+    if (!z.active || z.state === STATE.DEAD) return false;
+    z.hp -= amount;
+    z.staggerT = 0.22;
+    this._blood(hitPoint);
+
+    if (z.state === STATE.WANDER) z.state = STATE.CHASE;   // shots attract
+    if (z.hp <= 0) { this._kill(z, hitPoint); return true; }
+
+    // hurt vocal
+    if (Math.random() < 0.5) this.audio.zombieGroan(0.4, 1.3);
+    return false;
+  }
+
+  _kill(z, hitPoint) {
+    z.state = STATE.DEAD;
+    z.deadT = 0;
+    this.game.onZombieKilled(z);
+    this.audio.zombieDeath();
+
+    if (z.mixer && z.act.dieBack) {
+      // fall away from the player
+      const dir = this._v1.subVectors(z.pos, this.game.playerPos);
+      const back = dir.dot(this._forwardOf(z)) < 0;
+      const a = (back ? z.act.dieBack : z.act.dieFwd) || z.act.dieBack;
+      for (const k in z.act) if (z.act[k] !== a) z.act[k].stop();
+      a.reset().setLoop(THREE.LoopOnce, 0).clampWhenFinished = true;
+      a.timeScale = 1.15;
+      a.play();
+    } else {
+      z.dieDir = (Math.random() < 0.5 ? 1 : -1);           // procedural fall
+    }
+  }
+
+  _forwardOf(z) {
+    return this._v2.set(Math.sin(z.yaw), 0, Math.cos(z.yaw));
+  }
+
+  _blood(p) {
+    let s = this._puffPool.find((x) => x.life <= 0);
+    if (!s) {
+      if (this._puffPool.length >= 5) return;
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this.game.bloodTexture, transparent: true, opacity: 0, depthWrite: false
+      }));
+      sprite.visible = false;
+      this.scene.add(sprite);
+      s = { sprite, life: 0 };
+      this._puffPool.push(s);
+    }
+    s.sprite.position.copy(p);
+    s.sprite.position.y = Math.max(0.4, p.y);
+    s.sprite.scale.set(0.5, 0.5, 1);
+    s.sprite.material.opacity = 0.85;
+    s.sprite.visible = true;
+    s.life = 0.4;
+  }
+
+  /* ------------------------------------------------------------ update */
+  update(dt, playerPos, playerAlive) {
+    this.time += dt;
+    const cfg = CONFIG.zombies;
+
+    // spawner — keep the streets populated
+    const active = this.zombies.reduce((a, z) => a + (z.active && z.state !== STATE.DEAD ? 1 : 0), 0);
+    this.spawnTimer -= dt;
+    if (this.spawnTimer <= 0 && active < this.cap) {
+      this._spawnOne(this.time);
+      this.spawnTimer = cfg.spawnInterval * (0.7 + Math.random() * 0.6);
+    }
+
+    const truck = this.game.truckCollider;   // {x, z, r} or null
+
+    for (const z of this.zombies) {
+      if (!z.active) continue;
+
+      if (z.state === STATE.DEAD) {
+        this._updateDead(z, dt);
+        continue;
+      }
+
+      // distance LOD: far zombies think at 4 Hz
+      const dist = z.pos.distanceTo(playerPos);
+      z.aiT -= dt;
+      if (dist > 42 && z.aiT > 0) { this._animOnly(z, dt); continue; }
+      if (dist > 42) z.aiT = 0.25;
+
+      if (z.staggerT > 0) { z.staggerT -= dt; this._animOnly(z, dt); continue; }
+
+      // -------- state machine
+      if (z.state === STATE.WANDER) {
+        if (dist < cfg.detectRange && playerAlive) z.state = STATE.CHASE;
+        if (z.pos.distanceTo(z.waypoint) < 1.2) {
+          z.waypoint.set(
+            THREE.MathUtils.clamp(z.pos.x + (Math.random() - 0.5) * 14, -6, 6),
+            0,
+            THREE.MathUtils.clamp(z.pos.z + (Math.random() - 0.5) * 14, -52, 30)
+          );
+        }
+        this._moveToward(z, z.waypoint, z.speed * 0.35, dt);
+        this._play(z, 'walk', 0.55);
+
+      } else if (z.state === STATE.CHASE) {
+        if (!playerAlive) { z.state = STATE.WANDER; continue; }
+        if (z.variant === 'D') {
+          // blind hunter: slow shamble until 7 m, then burst-crawl
+          const sp = dist < 8 ? z.speed * 1.9 : z.speed * 0.7;
+          this._moveToward(z, playerPos, sp, dt);
+          this._crawlBob(z, dt, sp);
+        } else {
+          const sp = dist < 10 ? z.speed : z.speed * 0.85;
+          this._moveToward(z, playerPos, sp, dt);
+          this._play(z, dist < 10 ? 'run' : 'walk', dist < 10 ? 1.0 : 0.85);
+        }
+        if (dist < cfg.attackRange) z.state = STATE.ATTACK;
+
+      } else if (z.state === STATE.ATTACK) {
+        if (!playerAlive || dist > cfg.attackRange + 1.2) { z.state = STATE.CHASE; continue; }
+        z.targetYaw = Math.atan2(playerPos.x - z.pos.x, playerPos.z - z.pos.z);
+        z.attackCd -= dt;
+        if (z.variant === 'A' && z.act.attack) {
+          // damage lands mid-swing
+          if (z.attackCd <= 0) {
+            z.attackCd = cfg.attackCd;
+            this._play(z, 'attack', 1.0, true);
+            setTimeout(() => {
+              if (z.state === STATE.ATTACK && z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.6) {
+                this.game.damagePlayer(cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]));
+              }
+            }, 320);
+          }
+        } else {
+          // procedural lunge (variants B, C, D)
+          if (z.attackCd <= 0) {
+            z.attackCd = cfg.attackCd;
+            z.lungeT = 0;
+          }
+          if (z.lungeT >= 0) {
+            z.lungeT += dt;
+            const k = z.lungeT / 0.45;
+            if (k < 1) {
+              const fwd = this._forwardOf(z);
+              z.pos.addScaledVector(fwd, dt * 3.2 * Math.sin(Math.min(k, 1) * Math.PI));
+              z.holder.position.y = Math.sin(Math.min(k, 1) * Math.PI) * 0.12;
+            } else {
+              z.lungeT = -1;
+              z.holder.position.y = 0;
+              if (z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.7) {
+                this.game.damagePlayer(cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]));
+              }
+            }
+          }
+          this._crawlBob(z, dt, 1.4);
+        }
+      }
+
+      // -------- collisions: obstacles + truck + player spacing
+      this._collide(z, truck);
+      z.pos.x = THREE.MathUtils.clamp(z.pos.x, -6.2, 6.2);
+      z.pos.z = THREE.MathUtils.clamp(z.pos.z, -54, 31);
+
+      // face movement direction (smoothed)
+      let dy = z.targetYaw - z.yaw;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      z.yaw += dy * Math.min(1, 8 * dt);
+      z.holder.rotation.y = z.yaw;
+      z.holder.position.x = z.pos.x;
+      z.holder.position.z = z.pos.z;
+
+      if (z.mixer) z.mixer.update(dt);
+    }
+
+    // blood puffs
+    for (const p of this._puffPool) {
+      if (p.life > 0) {
+        p.life -= dt;
+        const k = 1 - p.life / 0.4;
+        p.sprite.scale.setScalar(0.5 + k * 1.1);
+        p.sprite.material.opacity = 0.85 * (1 - k);
+        if (p.life <= 0) p.sprite.visible = false;
+      }
+    }
+  }
+
+  _animOnly(z, dt) {
+    if (z.mixer) z.mixer.update(dt);
+  }
+
+  _play(z, key, timeScale = 1, once = false) {
+    if (!z.mixer) return;
+    const a = z.act[key];
+    if (!a || a === z._cur) { if (a) a.timeScale = timeScale; return; }
+    const prev = z._cur;
+    a.reset();
+    if (once) { a.setLoop(THREE.LoopOnce, 0); a.clampWhenFinished = true; }
+    a.timeScale = timeScale;
+    a.play();
+    if (prev && prev !== a) a.crossFadeFrom(prev, 0.22, true);
+    z._cur = a;
+  }
+
+  _moveToward(z, target, speed, dt) {
+    const dx = target.x - z.pos.x, dz = target.z - z.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.05) return;
+    const step = Math.min(speed * dt, d);
+    z.pos.x += (dx / d) * step;
+    z.pos.z += (dz / d) * step;
+    z.targetYaw = Math.atan2(dx, dz);
+  }
+
+  _crawlBob(z, dt, speed) {
+    if (z.variant === 'D') {
+      z.holder.position.y = Math.abs(Math.sin(this.time * speed * 3)) * 0.05;
+      z.holder.rotation.z = Math.sin(this.time * speed * 3) * 0.06;
+    } else if (!z.mixer) {
+      z.holder.position.y = Math.abs(Math.sin(this.time * speed * 2.4)) * 0.04;
+    }
+  }
+
+  _collide(z, truck) {
+    // obstacle circles (static world)
+    for (const o of this.game.obstacles) {
+      const dx = z.pos.x - o.x, dz = z.pos.z - o.z;
+      const d2 = dx * dx + dz * dz;
+      const r = o.r + 0.4;
+      if (d2 < r * r && d2 > 1e-6) {
+        const d = Math.sqrt(d2);
+        z.pos.x = o.x + (dx / d) * r;
+        z.pos.z = o.z + (dz / d) * r;
+      }
+    }
+    // the truck is a solid body zombies grind against
+    if (truck && z.variant !== 'X') {
+      const dx = z.pos.x - truck.x, dz = z.pos.z - truck.z;
+      const d2 = dx * dx + dz * dz;
+      const r = truck.r + 0.4;
+      if (d2 < r * r && d2 > 1e-6) {
+        const d = Math.sqrt(d2);
+        z.pos.x = truck.x + (dx / d) * r;
+        z.pos.z = truck.z + (dz / d) * r;
+      }
+    }
+    // personal space from other zombies (cheap: only nearby pool members)
+    for (const o of this.zombies) {
+      if (o === z || !o.active || o.state === STATE.DEAD) continue;
+      const dx = z.pos.x - o.pos.x, dz = z.pos.z - o.pos.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < 0.81 && d2 > 1e-6) {            // 0.9 m apart
+        const d = Math.sqrt(d2);
+        const push = (0.9 - d) * 0.5;
+        z.pos.x += (dx / d) * push;
+        z.pos.z += (dz / d) * push;
+      }
+    }
+  }
+
+  _updateDead(z, dt) {
+    z.deadT += dt;
+    if (z.mixer && z.act.dieBack) {
+      z.mixer.update(dt);
+      if (z.deadT > 10) this._recycle(z);      // keep corpses a while, then clear
+      return;
+    }
+    // procedural fall: rotate flat over ~0.5 s
+    const k = Math.min(1, z.deadT / 0.5);
+    z.holder.rotation.x = z.dieDir * k * Math.PI * 0.5;
+    if (z.deadT > 12) {
+      const sink = Math.min(1, (z.deadT - 12) / 2);
+      z.holder.position.y = -sink * 1.2;
+      if (sink >= 1) this._recycle(z);
+    }
+  }
+
+  _recycle(z) {
+    z.active = false;
+    z.holder.visible = false;
+    z.holder.rotation.set(0, 0, 0);
+    z.holder.position.set(0, 0, 0);
+    if (z.mixer && z._cur) { z._cur.stop(); z._cur = null; }
+  }
+
+  get killable() { return this.zombies; }
+}

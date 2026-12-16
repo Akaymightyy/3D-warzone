@@ -1,6 +1,8 @@
 /**
  * HUD: loading screen, deploy overlay, crosshair, hit marker, ammo,
- * mobile buttons (fire / aim / reload / sprint), quality selector.
+ * health, zombie kill count, survival timer, weapon name, notifications,
+ * damage vignette, death screen, mobile buttons (fire / aim / reload /
+ * sprint / weapon switch / interact), quality selector.
  */
 export class HUD {
   constructor(root) {
@@ -25,7 +27,7 @@ export class HUD {
       <div class="ov overlay" id="loading">
         <div class="loadbox">
           <div class="ltitle">OVERGROWN</div>
-          <div class="lsub">W A R Z O N E</div>
+          <div class="lsub">Z O M B I E &nbsp; W A R Z O N E</div>
           <div class="bar"><div class="fill" id="loadfill"></div></div>
           <div class="lstatus" id="loadstatus">initializing renderer...</div>
         </div>
@@ -37,7 +39,7 @@ export class HUD {
       <div class="ov overlay hidden" id="start">
         <div class="startbox">
           <div class="stitle">OVERGROWN</div>
-          <div class="ssub">combat zone &mdash; sector 7</div>
+          <div class="ssub">outbreak zone &mdash; sector 7</div>
           <div class="hints" id="hints"></div>
           <div class="deploy" id="deploybtn">TAP TO DEPLOY</div>
         </div>
@@ -54,22 +56,43 @@ export class HUD {
       </div>`);
     this.root.appendChild(this.el.pause);
 
-    // crosshair + hitmarker
+    // death screen
+    this.el.death = el(`
+      <div class="ov overlay hidden" id="death">
+        <div class="startbox">
+          <div class="stitle small dead">K.I.A.</div>
+          <div class="dstats" id="deathstats"></div>
+          <div class="deploy" id="redeploybtn">REDEPLOY</div>
+        </div>
+      </div>`);
+    this.root.appendChild(this.el.death);
+
+    // crosshair + hitmarker + survival stats
     this.el.hud = el(`
-      <div class="hudlayer hidden ${this.isTouch ? 'touch' : ''}" id="hud">
+      <div class="hudlayer hidden" id="hud">
         <div class="crosshair">
           <span class="ch ch-u"></span><span class="ch ch-d"></span>
           <span class="ch ch-l"></span><span class="ch ch-r"></span>
           <span class="dot"></span>
         </div>
-        <div class="scope"><div class="reticle"></div></div>
         <div class="hitmarker"><span></span><span></span><span></span><span></span></div>
         <div class="ammo">
           <div class="mag" id="ammoMag">5</div>
           <div class="res" id="ammoRes">/ 45</div>
-          <div class="wname">7.62 BOLT-ACTION</div>
+          <div class="wname" id="wname">7.62 BOLT-ACTION</div>
         </div>
-        <div class="vitals">SECTOR 7 &mdash; OVERGROWN DISTRICT</div>
+        <div class="health">
+          <div class="hlabel" id="hpNum">100</div>
+          <div class="hbar"><div class="hfill" id="hpFill"></div></div>
+        </div>
+        <div class="stats">
+          <div class="stat kills">KILLS <b id="killCount">0</b></div>
+          <div class="stat timer" id="survTime">00:00</div>
+        </div>
+        <div class="vitals">SECTOR 7 &mdash; OUTBREAK DISTRICT</div>
+        <div class="notify" id="notify"></div>
+        <div class="driveprompt hidden" id="driveprompt">PRESS <b>E</b> — DRIVE</div>
+        <div class="vignette" id="vignette"></div>
         <button class="qbtn" id="qbtn">GFX: AUTO</button>
       </div>`);
     this.root.appendChild(this.el.hud);
@@ -83,6 +106,8 @@ export class HUD {
           <div class="btn aim" id="btnAim">AIM</div>
           <div class="btn reload" id="btnReload">R</div>
           <div class="btn sprint" id="btnSprint">RUN</div>
+          <div class="btn weapon" id="btnWeapon">SWAP</div>
+          <div class="btn interact" id="btnInteract">USE</div>
         </div>`);
       this.root.appendChild(this.el.touch);
     }
@@ -91,13 +116,21 @@ export class HUD {
     this.loadstatus = document.getElementById('loadstatus');
     this.ammoMag = document.getElementById('ammoMag');
     this.ammoRes = document.getElementById('ammoRes');
+    this.wnameEl = document.getElementById('wname');
+    this.hpNum = document.getElementById('hpNum');
+    this.hpFill = document.getElementById('hpFill');
+    this.killCountEl = document.getElementById('killCount');
+    this.survTimeEl = document.getElementById('survTime');
+    this.notifyEl = document.getElementById('notify');
+    this.driveEl = document.getElementById('driveprompt');
+    this.vignetteEl = document.getElementById('vignette');
     this.hitmarkerEl = this.el.hud.querySelector('.hitmarker');
 
     // hints text
     const hints = document.getElementById('hints');
     hints.innerHTML = this.isTouch
-      ? `LEFT STICK move &nbsp;&bull;&nbsp; RIGHT SIDE look<br>FIRE / AIM / R buttons &nbsp;&bull;&nbsp; RUN to sprint`
-      : `WASD move &nbsp;&bull;&nbsp; MOUSE look<br>LMB fire &nbsp;&bull;&nbsp; RMB aim &nbsp;&bull;&nbsp; R reload &nbsp;&bull;&nbsp; SHIFT sprint`;
+      ? `LEFT STICK move &nbsp;&bull;&nbsp; RIGHT SIDE look<br>FIRE / AIM / R &nbsp;&bull;&nbsp; SWAP weapon &nbsp;&bull;&nbsp; USE vehicle`
+      : `WASD move &nbsp;&bull;&nbsp; MOUSE look<br>LMB fire &nbsp;&bull;&nbsp; RMB aim &nbsp;&bull;&nbsp; R reload<br>1-4 weapons &nbsp;&bull;&nbsp; E drive truck &nbsp;&bull;&nbsp; SHIFT sprint`;
 
     // quality button
     const qbtn = document.getElementById('qbtn');
@@ -112,6 +145,7 @@ export class HUD {
 
     this._bindStart();
     this._bindTouch();
+    this._notifyTimer = null;
   }
 
   _bindStart() {
@@ -127,6 +161,12 @@ export class HUD {
       this.el.pause.classList.add('hidden');
       this.onResume && this.onResume();
     });
+    document.getElementById('redeploybtn').addEventListener('click', () => {
+      this.el.death.classList.add('hidden');
+      this.el.hud.classList.remove('hidden');
+      if (this.el.touch) this.el.touch.classList.remove('hidden');
+      this.onRedeploy && this.onRedeploy();
+    });
   }
 
   _bindTouch() {
@@ -135,23 +175,23 @@ export class HUD {
     const aim = document.getElementById('btnAim');
     const reload = document.getElementById('btnReload');
     const sprint = document.getElementById('btnSprint');
+    const weapon = document.getElementById('btnWeapon');
+    const interact = document.getElementById('btnInteract');
 
     const press = (node, down, up) => {
       node.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); down(); }, { passive: false });
       node.addEventListener('touchend', (e) => { e.preventDefault(); e.stopPropagation(); up && up(); }, { passive: false });
     };
-    press(fire, () => this.onFire && this.onFire());
-    // tap to toggle the scope, so the right thumb stays free to look and fire
-    press(aim, () => {
-      this.aimOn = !this.aimOn;
-      aim.classList.toggle('active', this.aimOn);
-      this.onAds && this.onAds(this.aimOn);
-    });
+    press(fire, () => { this.onFireHeld && this.onFireHeld(true); this.onFire && this.onFire(); },
+                () => this.onFireHeld && this.onFireHeld(false));
+    press(aim, () => this.onAds && this.onAds(true), () => this.onAds && this.onAds(false));
     press(reload, () => this.onReload && this.onReload());
     press(sprint, () => {
       this.sprintToggle = !this.sprintToggle;
       sprint.classList.toggle('active', this.sprintToggle);
     });
+    press(weapon, () => this.onSwitch && this.onSwitch());
+    press(interact, () => this.onInteract && this.onInteract());
   }
 
   setJoystick(joy) {
@@ -185,8 +225,43 @@ export class HUD {
     this.ammoMag.classList.toggle('low', mag === 0);
   }
 
-  setScope(on) {
-    this.el.hud.classList.toggle('scoped', on);
+  setWeapon(name) {
+    this.wnameEl.textContent = name;
+  }
+
+  setHealth(hp) {
+    const v = Math.max(0, Math.round(hp));
+    this.hpNum.textContent = v;
+    this.hpFill.style.width = `${v}%`;
+    this.hpFill.classList.toggle('critical', v <= 30);
+  }
+
+  setStats(kills, seconds) {
+    this.killCountEl.textContent = kills;
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    this.survTimeEl.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  notify(text) {
+    this.notifyEl.textContent = text;
+    this.notifyEl.classList.add('show');
+    clearTimeout(this._notifyTimer);
+    this._notifyTimer = setTimeout(() => this.notifyEl.classList.remove('show'), 1600);
+  }
+
+  showDrivePrompt(show, driving = false) {
+    this.driveEl.classList.toggle('hidden', !show);
+    if (show) {
+      this.driveEl.innerHTML = this.isTouch
+        ? (driving ? 'TAP <b>USE</b> — EXIT' : 'TAP <b>USE</b> — DRIVE')
+        : (driving ? 'PRESS <b>E</b> — EXIT' : 'PRESS <b>E</b> — DRIVE');
+    }
+  }
+
+  hurt() {
+    this.vignetteEl.classList.add('flash');
+    setTimeout(() => this.vignetteEl.classList.remove('flash'), 260);
   }
 
   flashCrosshair() {
@@ -195,12 +270,26 @@ export class HUD {
     setTimeout(() => ch.classList.remove('flash'), 120);
   }
 
-  hitMarker() {
+  hitMarker(kill = false) {
     this.hitmarkerEl.classList.add('show');
-    setTimeout(() => this.hitmarkerEl.classList.remove('show'), 140);
+    this.hitmarkerEl.classList.toggle('kill', kill);
+    setTimeout(() => {
+      this.hitmarkerEl.classList.remove('show');
+      this.hitmarkerEl.classList.remove('kill');
+    }, kill ? 260 : 140);
   }
 
   showPause() {
     this.el.pause.classList.remove('hidden');
+  }
+
+  die(kills, seconds) {
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    const stats = document.getElementById('deathstats');
+    stats.innerHTML = `${kills} zombies eliminated &nbsp;&bull;&nbsp; survived ${m}m ${s}s`;
+    this.el.hud.classList.add('hidden');
+    if (this.el.touch) this.el.touch.classList.add('hidden');
+    this.el.death.classList.remove('hidden');
   }
 }
