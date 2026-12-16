@@ -5,6 +5,7 @@
  * respawn after a delay so ammo stays finite but the fight never dies.
  */
 import * as THREE from 'three';
+import { mergeStatic } from './merge.js';
 import { CONFIG } from '../config.js';
 
 function glowTexture() {
@@ -38,6 +39,8 @@ export class AmmoPickups {
     ]);
     this.rawAmmo = ammoGltf.scene;
     this.rawMags = magsGltf.scene;
+    mergeStatic(this.rawAmmo, [...this.rawAmmo.children]);
+    mergeStatic(this.rawMags, [...this.rawMags.children]);
     this._place();
   }
 

@@ -505,7 +505,7 @@ export const CONFIG = {
   quality: {
     // tier multipliers: [low, med, high]
     pixelRatioMul: [0.6, 0.8, 1.0],
-    pixelRatioCap: 2.0,
+    pixelRatioCap: 1.6,
     shadowMapSize: [512, 1024, 2048],
     smokeSprites: [10, 16, 22],
     godRays: [false, false, true],

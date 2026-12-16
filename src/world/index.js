@@ -54,7 +54,13 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
   const obstacles = []; // { x, z, r } circles the player cannot pass
 
   // ------------------------------------------------------------- static
-  const sky = buildSky(scene, quality);
+  const tag = (build) => {          // mark animated layers so they are never batched
+    const from = scene.children.length;
+    const result = build();
+    scene.children.slice(from).forEach((o) => { o.userData.dynamic = true; });
+    return result;
+  };
+  const sky = tag(() => buildSky(scene, quality));
   const lights = buildLighting(scene);
   buildGround(scene, shootables);
   buildBuildings(scene, shootables);
@@ -62,7 +68,7 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
   buildVehicles(scene, shootables);
   buildProps(scene, shootables);
   buildPowerLines(scene, shootables);
-  const smoke = buildSmoke(scene, quality);
+  const smoke = tag(() => buildSmoke(scene, quality));
 
   // -------------------------------------------------------------- GLBs
   const loader = loaderIn || new GLTFLoader();
@@ -76,11 +82,11 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     'jeep.glb', 'danfo.glb', 'ferrari.glb', 'sandbag_wall.glb', 'gloves.glb'
   ];
   let done = 0;
-  for (const f of files) {
+  // fetched together: much faster to start on a mobile connection
+  await Promise.all(files.map(async (f) => {
     loaded[f] = await loadGLB(loader, f);
-    done++;
-    onProgress(done / files.length);
-  }
+    onProgress(++done / files.length);
+  }));
 
   const make = (file, { size, pos, rotY = 0, tip = false, castShadow = true } = {}) => {
     const o = loaded[file].clone(true);
@@ -317,12 +323,12 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
 
   // scorch, debris, smoke and embers around the burnt wrecks
   const F2 = CONFIG.ferrari;
-  const wreckfx = buildWreckFx(scene, quality, [
+  const wreckfx = tag(() => buildWreckFx(scene, quality, [
     { x: F2.position[0], z: F2.position[2], length: 4.5, heavy: true, smoke: true, ember: true, height: 1.0 },
     { x: CONFIG.jeeps[1].position[0], z: CONFIG.jeeps[1].position[2], length: 4.7, heavy: true, smoke: true, ember: true, height: 1.1 },
     { x: CONFIG.jeeps[2].position[0], z: CONFIG.jeeps[2].position[2], length: 4.7 },
     { x: CONFIG.van.position[0], z: CONFIG.van.position[2], length: 4.8 }
-  ]);
+  ]));
 
   return { shootables, obstacles, sky, smoke, lights, wreckfx };
 }

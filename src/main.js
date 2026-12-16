@@ -13,6 +13,7 @@ import { Quality, createRenderer } from './core/renderer.js';
 import { AudioFX } from './core/audio.js';
 import { buildWorld } from './world/index.js';
 import { buildEffects } from './world/effects.js';
+import { mergeStatic } from './world/merge.js';
 import { FPControls } from './player/controls.js';
 import { Weapon } from './player/weapon.js';
 import { ZombieManager } from './player/zombies.js';
@@ -135,6 +136,9 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   hud.setProgress(0.52, 'burning the wreckage...');
   effects = buildEffects(scene, quality);
   game.obstacles.push(...effects.obstacles);
+
+  // batch the static world (sky and smoke move, so they stay as they are)
+  mergeStatic(scene, scene.children.filter((o) => o !== camera && !o.isLight && !o.userData.dynamic), world.shootables);
 
   hud.setProgress(0.56, 'parking the pickup...');
   truck = new Truck({ scene, game, audio });
