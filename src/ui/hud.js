@@ -154,6 +154,12 @@ export class HUD {
       this.el.hud.classList.remove('hidden');
       if (this.el.touch) this.el.touch.classList.remove('hidden');
       this.onStart && this.onStart();
+      // best effort: fullscreen + landscape lock (not every browser allows it)
+      if (this.isTouch) {
+        document.documentElement.requestFullscreen?.()
+          .then(() => screen.orientation?.lock?.('landscape'))
+          .catch(() => {});
+      }
     };
     this.el.start.addEventListener('click', deploy);
     this.el.start.addEventListener('touchend', (e) => { e.preventDefault(); deploy(); }, { passive: false });

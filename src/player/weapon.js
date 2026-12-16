@@ -489,8 +489,8 @@ export class Weapon {
     // pull the gun toward centre on narrow (portrait) screens
     const narrow = THREE.MathUtils.clamp(this.camera.aspect / 1.7, 0.4, 1);
     g.position.set(
-      THREE.MathUtils.lerp(0.14 * narrow, def.adsPosition[0], adsLerp),
-      THREE.MathUtils.lerp(-0.16, def.adsPosition[1], adsLerp),
+      THREE.MathUtils.lerp(0.14 * narrow + Math.max(0, this.camera.aspect - 1) * 0.14, def.adsPosition[0], adsLerp),
+      THREE.MathUtils.lerp(-0.16, def.file === 'rifle.glb' ? -0.07 : -0.09, adsLerp),
       THREE.MathUtils.lerp(-0.86, -0.62, adsLerp)
     );
     g.rotation.set(

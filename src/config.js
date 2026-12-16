@@ -271,7 +271,7 @@ export const CONFIG = {
     armsScale: 0.95,
     armsAdsOffset: [0.02, -0.15, 0.03], // drop arms out of the eye line in ADS
     adsFov: 50,
-    hipFov: 75,
+    hipFov: 65,
     magSize: 5,
     reserveAmmo: 45,
     fireCooldown: 1.15,     // bolt-action rhythm

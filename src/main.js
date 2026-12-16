@@ -203,6 +203,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
 
   /* ----------------------------------------------------------- loop */
   const clock = new THREE.Clock();
+  const portraitPhone = window.matchMedia('(pointer: coarse) and (orientation: portrait)');
   let fpsSmooth = 60;
   let lastTier = quality.current;
   let groanTimer = 4;
@@ -211,7 +212,11 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.elapsedTime;
 
-    if (!game.dead) {
+    // freeze the game while the rotate-your-device screen is up
+    const sideways = !portraitPhone.matches;
+    if (!sideways) weapon.setFireHeld(false);
+
+    if (!game.dead && sideways) {
       if (game.mode === 'drive') {
         // driving input from keys/joystick
         const k = controls.keys;
