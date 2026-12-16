@@ -171,6 +171,14 @@ export class ZombieManager {
     // animations (unit-normalized against the bind skeleton)
     let mixer = null, act = {};
     const clips = this._normalizeClips(file, this.raw[file].scene);
+    // zombie_b's position/scale keys are in the wrong units and crush the
+    // body, so it animates from joint rotations only
+    if (variant === 'B') {
+      clips.forEach((c, i) => {
+        clips[i] = new THREE.AnimationClip(c.name, c.duration,
+          c.tracks.filter((t) => t.name.endsWith('.quaternion')));
+      });
+    }
     const pick = (re) => clips.find((c) => re.test(c.name));
     if (clips.length) {
       mixer = new THREE.AnimationMixer(obj);
@@ -191,8 +199,26 @@ export class ZombieManager {
       bind('dieFwd', /fallingforward/i, THREE.LoopOnce);
       if (!act.walk) bind('walk', /walk/i);
       if (!act.run) bind('run', /walk/i);
-      if (variant !== 'A') { bind('any', /./); }
+      // some models ship one clip with an unrelated name: use it to walk
+      if (!act.walk) { bind('walk', /./); act.run = act.walk; }
     }
+
+    // looping walks must end where they start; some clips travel forward
+    // and then snap back, so take the steady travel out of them
+    for (const a of new Set([act.walk, act.run])) {
+      if (!a) continue;
+      for (const tr of a.getClip().tracks) {
+        const n = tr.times.length;
+        if (!tr.name.endsWith('.position') || n < 2) continue;
+        const t0 = tr.times[0], span = tr.times[n - 1] - t0;
+        for (let c = 0; c < 3; c++) {
+          const drift = tr.values[(n - 1) * 3 + c] - tr.values[c];
+          for (let i = 0; i < n; i++) tr.values[i * 3 + c] -= drift * (tr.times[i] - t0) / span;
+        }
+      }
+    }
+
+    if (mixer && act.walk) this._ground(variant, holder, obj, mixer, act.walk);
 
     const z = {
       variant, holder, obj, mixer, act,
@@ -203,6 +229,38 @@ export class ZombieManager {
       lungeT: -1, homeY: 0, active: false
     };
     return z;
+  }
+
+  /**
+   * Put the feet on the road using the animated vertices (the bind pose can
+   * differ from the walk clip). Measured once per variant, then reused.
+   */
+  _ground(variant, holder, obj, mixer, walk) {
+    this._lift ??= {};
+    if (this._lift[variant] === undefined) {
+      const v = new THREE.Vector3();
+      const frames = 8;
+      let sum = 0;
+      walk.reset().play();
+      for (let f = 0; f < frames; f++) {
+        mixer.setTime(walk.getClip().duration * f / frames);
+        holder.updateMatrixWorld(true);
+        let low = Infinity;
+        obj.traverse((o) => {
+          if (!o.isMesh) return;
+          const n = o.geometry.attributes.position.count;
+          for (let i = 0; i < n; i += 3) {
+            o.getVertexPosition(i, v);
+            low = Math.min(low, o.localToWorld(v).y);
+          }
+        });
+        sum += low;
+      }
+      mixer.stopAllAction();
+      mixer.setTime(0);
+      this._lift[variant] = -sum / frames;
+    }
+    obj.position.y += this._lift[variant];
   }
 
   _makeHunter() {
@@ -272,6 +330,7 @@ export class ZombieManager {
     if (z.mixer) {
       for (const k in z.act) z.act[k].stop();
       z.act.walk?.reset().fadeIn(0.25).play();
+      z._cur = z.act.walk;
     }
   }
 
@@ -436,7 +495,6 @@ export class ZombieManager {
             if (k < 1) {
               const fwd = this._forwardOf(z);
               z.pos.addScaledVector(fwd, dt * 3.2 * Math.sin(Math.min(k, 1) * Math.PI));
-              z.holder.position.y = Math.sin(Math.min(k, 1) * Math.PI) * 0.12;
             } else {
               z.lungeT = -1;
               z.holder.position.y = 0;
