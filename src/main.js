@@ -10,6 +10,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { CONFIG } from './config.js';
 import { burnShared } from './world/burn.js';
 import { LockOn } from './player/lockon.js';
+import { Radar } from './ui/radar.js';
 import { Quality, createRenderer } from './core/renderer.js';
 import { AudioFX } from './core/audio.js';
 import { buildWorld } from './world/index.js';
@@ -214,6 +215,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   hud.onSound = (on) => { soundOn = on; applySound(); };
   soundOn = hud.menus.s.sound;
   controls.onInteract = () => tryInteract();
+  const radar = new Radar({ hud, game, camera });
   const lockon = new LockOn({ camera, controls, game, weapon, hud });
   controls.onLock = hud.onLock = () => { if (!game.paused && game.mode === 'walk' && !game.dead) lockon.toggle(); };
 
@@ -312,6 +314,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
       }
 
       zombieMgr.update(dt, game.playerPos, !game.dead);
+      radar.update(dt);
       pickups.update(dt, game.playerPos);
 
       // ambience: random groans from the horde
