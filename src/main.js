@@ -164,7 +164,31 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   weapon = weaponInst;
   game.weapon = weaponInst;
   await weapon.load(loader);
+  // compile every shader now, so the first zombie or gun swap doesn't freeze
+  hud.setProgress(0.95, 'warming up...');
+  const hidden = [];
+  for (const root of [scene, weapon.viewScene]) {
+    root.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  }
+  renderer.compile(scene, camera);
+  renderer.compile(weapon.viewScene, weapon.viewCamera);
+  hidden.forEach((o) => { o.visible = false; });
   hud.setProgress(1, 'ready');
+
+  // skip drawing zombies that are off screen
+  const frustum = new THREE.Frustum();
+  const viewProj = new THREE.Matrix4();
+  const bounds = new THREE.Sphere(new THREE.Vector3(), 2);
+  const cullZombies = () => {
+    camera.updateMatrixWorld();
+    viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(viewProj);
+    for (const z of zombieMgr.zombies) {
+      if (!z.active) continue;
+      bounds.center.set(z.pos.x, 1, z.pos.z);
+      z.obj.visible = frustum.intersectsSphere(bounds);
+    }
+  };
 
   // wire input events
   controls.onFire = () => { if (!game.paused) weapon.tryFire(); };
@@ -310,6 +334,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
       applyTier();
     }
 
+    cullZombies();
     renderer.render(scene, camera);
     weapon.render(renderer);
   });

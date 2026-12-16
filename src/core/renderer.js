@@ -36,9 +36,11 @@ export class Quality {
   }
 }
 
+export const PHONE = window.matchMedia('(pointer: coarse)').matches;
+
 export function createRenderer(container, quality) {
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    antialias: !PHONE,
     powerPreference: 'high-performance',
     stencil: false
   });
@@ -46,7 +48,7 @@ export function createRenderer(container, quality) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = CONFIG.mood.exposure;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !PHONE;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
 
@@ -63,10 +65,10 @@ export function createRenderer(container, quality) {
 
   function applyTier() {
     const t = quality.current;
-    const cap = CONFIG.quality.pixelRatioCap;
+    const cap = PHONE ? Math.min(1.35, CONFIG.quality.pixelRatioCap) : CONFIG.quality.pixelRatioCap;
     const dpr = Math.min(window.devicePixelRatio || 1, cap);
     renderer.setPixelRatio(dpr * CONFIG.quality.pixelRatioMul[t]);
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = !PHONE;
     if (renderer.shadowMap.type !== THREE.PCFSoftShadowMap) {
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.shadowMap.needsUpdate = true;

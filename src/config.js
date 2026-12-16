@@ -351,7 +351,7 @@ export const CONFIG = {
 
   /* ---------------------------------------------- zombie outbreak */
   zombies: {
-    cap: [10, 14, 20],             // active zombies per quality tier
+    cap: [8, 11, 15],             // active zombies per quality tier
     spawnInterval: 5.5,            // seconds between spawns
     hp: 110,
     damage: [7, 14],               // per-hit range
