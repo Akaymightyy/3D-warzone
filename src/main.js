@@ -260,6 +260,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     }
 
     renderer.render(scene, camera);
+    weapon.render(renderer);
   });
 })().catch((err) => {
   console.error(err);

@@ -217,7 +217,7 @@ export const CONFIG = {
       hipPosition: [0.22, -0.26, -0.42], adsPosition: [0.0, -0.16, -0.3],
       hipRotation: [0.02, -0.08, 0.02],
       recoilZ: 0.12, recoilX: 0.05, kickPitch: 0.04, kickYaw: 0.02,
-      flashSize: 0.5, sound: 'rpgLaunch', fitLength: 1.18
+      flashSize: 0.5, sound: 'rpgLaunch', fitLength: 0.8
     }
   ],
 

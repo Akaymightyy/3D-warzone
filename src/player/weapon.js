@@ -9,6 +9,8 @@
  */
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { loadArms } from './arms.js';
+import { buildPoses } from './animations.js';
 import { flashTexture, dustTexture, bulletHoleTexture } from '../world/textures.js';
 
 const MUZZLE_FLASH_TIME = 0.055;
@@ -57,33 +59,6 @@ export class Weapon {
 
   /* ----------------------------------------------------------- viewmodel */
   async load(loader) {
-    // arms first (shared across all weapons)
-    let arms = null;
-    try {
-      const armsGltf = await loader.loadAsync(`/models/${CONFIG.weapon.armsFile}`);
-      arms = armsGltf.scene;
-      const rot = CONFIG.weapon.armsRotation;
-      arms.rotation.set(rot[0], rot[1], rot[2]);
-      const abox = new THREE.Box3().setFromObject(arms);
-      const adims = new THREE.Vector3(); abox.getSize(adims);
-      const span = Math.max(adims.x, adims.y, adims.z);
-      arms.scale.setScalar(CONFIG.weapon.armsScale * (1.0 / span));
-      const apos = CONFIG.weapon.armsPosition;
-      arms.position.set(apos[0], apos[1], apos[2]);
-      arms.traverse((o) => {
-        if (o.isMesh) {
-          o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false;
-          if (o.material) {
-            o.material = o.material.clone();
-            o.material.roughness = Math.max(o.material.roughness ?? 1, 0.85);
-            if (o.material.color) o.material.color.multiplyScalar(0.88);
-          }
-        }
-      });
-    } catch (e) {
-      console.warn('arms.glb failed to load — weapon-only viewmodel', e);
-    }
-
     // all gun models
     this.models = [];
     for (const def of this.defs) {
@@ -103,19 +78,23 @@ export class Weapon {
       else model.rotation.set(0, 0, 0);
       model.updateMatrixWorld(true);
 
-      // center, butt slightly back
+      // normalize length first, then centre: centring before scaling threw
+      // the other guns out of view. The rifle stays unscaled for the hands.
       const box = new THREE.Box3().setFromObject(model);
+      const dims = new THREE.Vector3(); box.getSize(dims);
+      if (def.file !== 'rifle.glb') {
+        model.scale.multiplyScalar((def.fitLength ?? 1.05) / Math.max(dims.x, dims.y, dims.z));
+        model.updateMatrixWorld(true);
+        box.setFromObject(model);
+      }
       const center = new THREE.Vector3();
       box.getCenter(center);
       model.position.sub(center);
       model.position.z += 0.28;
+      if (def.projectile) { model.position.z -= 0.3; model.position.y -= 0.04; model.position.x += 0.05; }
+      model.updateMatrixWorld(true);
       box.setFromObject(model);
       const muzzleZ = box.min.z;
-
-      // normalize length so every gun reads the same in hand
-      const dims = new THREE.Vector3(); box.getSize(dims);
-      const fit = (def.fitLength ?? 1.05) / Math.max(dims.x, dims.y, dims.z);
-      model.scale.setScalar(fit);
 
       model.traverse((o) => {
         if (o.isMesh) {
@@ -123,6 +102,8 @@ export class Weapon {
           o.frustumCulled = false;
           if (o.material) {
             o.material = o.material.clone();
+            // the RPG model ships untextured (plain white)
+            if (def.projectile && !o.material.map) o.material.color.setHex(0x4b5337);
             o.material.metalness = Math.min(o.material.metalness ?? 1, 0.6);
             o.material.roughness = Math.max(o.material.roughness ?? 1, 0.45);
           }
@@ -143,17 +124,21 @@ export class Weapon {
     this.gun.add(this.modelObj);
     this.muzzleZ = m0.muzzleZ;
     this.boltNodes = m0.boltNodes;
-    if (arms) {
-      this.arms = arms;
-      this._armsBase = new THREE.Vector3(CONFIG.weapon.armsPosition[0], CONFIG.weapon.armsPosition[1], CONFIG.weapon.armsPosition[2]);
-      const ao = CONFIG.weapon.armsAdsOffset || [0, 0, 0];
-      this._armsAds = new THREE.Vector3(ao[0], ao[1], ao[2]);
-      this.gun.add(arms);
-    }
+    this.arms = await loadArms(loader);
+    const poses = buildPoses(this.arms);
+    this.arms.right.apply(poses.right.grip, poses.right.grip, 0);
+    this.arms.left.apply(poses.left.fore, poses.left.fore, 0);
+    this.gun.add(this.arms.right.group, this.arms.left.group);
 
-    this.gun.scale.setScalar(0.62);
+    this.gun.scale.setScalar(0.8);
     this.gun.traverse((o) => { o.frustumCulled = false; });
-    this.camera.add(this.gun);
+    // gun + hands have their own scene and lens, drawn over the world
+    this.viewScene = new THREE.Scene();
+    this.viewCamera = new THREE.PerspectiveCamera(58, this.camera.aspect, 0.02, 10);
+    this.viewScene.add(new THREE.HemisphereLight(0xcfd8e2, 0x4d4334, 2.1));
+    const key = new THREE.DirectionalLight(0xfff0d8, 2.0);
+    key.position.set(0.6, 1.2, 0.7);
+    this.viewScene.add(key, this.gun);
 
     // muzzle flash sprite + light
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -349,7 +334,7 @@ export class Weapon {
 
   _launchRocket() {
     const r = this.rockets.find((x) => !x.active) || this.rockets[0];
-    const start = this.gun.localToWorld(new THREE.Vector3(0, 0.02, this.muzzleZ * 0.62 - 0.15));
+    const start = this.camera.localToWorld(this.gun.localToWorld(new THREE.Vector3(0, 0.02, this.muzzleZ * 0.62 - 0.15)));
     const dir = new THREE.Vector3();
     this.camera.getWorldDirection(dir);
     r.obj.position.copy(start);
@@ -432,7 +417,7 @@ export class Weapon {
   /* -------------------------------------------------------------- fx */
   _spawnTracer(origin, dir, dist, hitPoint) {
     const end = hitPoint ? hitPoint.clone() : origin.clone().add(dir.clone().multiplyScalar(dist));
-    const start = this.gun.localToWorld(new THREE.Vector3(0, 0.02, this.muzzleZ * 0.62 - 0.1));
+    const start = this.camera.localToWorld(this.gun.localToWorld(new THREE.Vector3(0, 0.02, this.muzzleZ * 0.62 - 0.1)));
     const t = this.tracers.find((x) => x.life <= 0) || this.tracers[0];
     const len = start.distanceTo(end);
     t.mesh.scale.set(1, 1, Math.max(0.4, len));
@@ -479,23 +464,31 @@ export class Weapon {
     const def = this.def;
     const hr = def.hipRotation || CONFIG.weapon.hipRotation;
     const g = this.gun;
+    // pull the gun toward centre on narrow (portrait) screens
+    const narrow = THREE.MathUtils.clamp(this.camera.aspect / 1.7, 0.4, 1);
     g.position.set(
-      THREE.MathUtils.lerp(def.hipPosition[0], def.adsPosition[0], adsLerp),
-      THREE.MathUtils.lerp(def.hipPosition[1], def.adsPosition[1], adsLerp),
-      THREE.MathUtils.lerp(def.hipPosition[2], def.adsPosition[2], adsLerp)
+      THREE.MathUtils.lerp(0.14 * narrow, def.adsPosition[0], adsLerp),
+      THREE.MathUtils.lerp(-0.16, def.adsPosition[1], adsLerp),
+      THREE.MathUtils.lerp(-0.86, -0.62, adsLerp)
     );
     g.rotation.set(
       THREE.MathUtils.lerp(hr[0], 0, adsLerp),
       THREE.MathUtils.lerp(hr[1], 0, adsLerp),
       THREE.MathUtils.lerp(hr[2], 0, adsLerp)
     );
-    if (this.arms && this._armsBase) {
-      this.arms.position.set(
-        this._armsBase.x + this._armsAds.x * adsLerp,
-        this._armsBase.y + this._armsAds.y * adsLerp,
-        this._armsBase.z + this._armsAds.z * adsLerp
-      );
+  }
+
+  /** draw gun + hands on top of the world */
+  render(renderer) {
+    if (!this.gun.visible) return;
+    if (this.viewCamera.aspect !== this.camera.aspect) {
+      this.viewCamera.aspect = this.camera.aspect;
+      this.viewCamera.updateProjectionMatrix();
     }
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    renderer.render(this.viewScene, this.viewCamera);
+    renderer.autoClear = true;
   }
 
   update(dt, moveState) {
