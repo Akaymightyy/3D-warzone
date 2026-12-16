@@ -12,6 +12,7 @@ import { buildLighting } from './lighting.js';
 import { buildGround } from './ground.js';
 import { buildBuildings } from './buildings.js';
 import { buildVegetation } from './vegetation.js';
+import { makeBurnMaterial, burnShared } from './burn.js';
 import { buildVehicles } from './vehicles.js';
 import { buildProps } from './props.js';
 import { buildPowerLines } from './powerlines.js';
@@ -71,7 +72,7 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     'ammo_box.glb', 'barrel_rusty.glb', 'barrel_cap.glb',
     'brick_wall.glb', 'lantern.glb', 'marble_bust.glb',
     'quiver_tree.glb', 'maple.glb', 'rat.glb',
-    'jeep.glb', 'danfo.glb', 'sandbag_wall.glb', 'gloves.glb'
+    'jeep.glb', 'danfo.glb', 'ferrari.glb', 'sandbag_wall.glb', 'gloves.glb'
   ];
   let done = 0;
   for (const f of files) {
@@ -187,6 +188,55 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     });
     scene.add(grp);
     shootables.push(grp);
+  }
+
+  // Burnt-out Ferrari wreck: windows blown out, tyres burnt away, charred paint, embers.
+  {
+    const F = CONFIG.ferrari;
+    const tex = new THREE.TextureLoader().load('/textures/noise_drips.jpg');
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    burnShared.uNoise.value = tex;
+    const car = loaded['ferrari.glb'].clone(true);
+    const burnMats = new Map();
+    const hide = [];
+    car.traverse((n) => {
+      if (!n.isMesh) return;
+      if (!n.geometry.attributes.normal) n.geometry = n.geometry.clone(), n.geometry.computeVertexNormals();
+      if (n.name === 'glass' || n.name === 'tire') { hide.push(n); return; }
+      if (!burnMats.has(n.material)) {
+        burnMats.set(n.material, makeBurnMaterial(n.material, { burn: F.burn, rust: 0.7, ember: F.ember, height: 1.3 }));
+      }
+      n.material = burnMats.get(n.material);
+      n.castShadow = true; n.receiveShadow = true; n.userData.shootable = true;
+    });
+    hide.forEach((n) => n.parent.remove(n));
+    fitToSize(car, 4.5);
+    const grp = new THREE.Group();
+    car.rotation.y = Math.PI;                     // model front is -Z
+    grp.add(car);
+    const cb = new THREE.Box3().setFromObject(grp);
+    const cc = cb.getCenter(new THREE.Vector3());
+    car.position.set(car.position.x - cc.x, car.position.y - cb.min.y - 0.06, car.position.z - cc.z); // sits low, no tyres
+    grp.position.set(F.position[0], 0, F.position[2]);
+    grp.rotation.set(0.0, F.rotY, F.roll);
+    scene.add(grp);
+    shootables.push(grp);
+    obstacles.push({ x: F.position[0], z: F.position[2], r: 2.1 });
+
+    // bullet impacts: ray from outside toward the car, keep the surface hit points
+    grp.updateMatrixWorld(true);
+    const rc = new THREE.Raycaster();
+    const holes = [];
+    let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const target = new THREE.Vector3(F.position[0], 0.6, F.position[2]);
+    for (let k = 0; k < 60 && holes.length < 8; k++) {
+      const a = rnd() * Math.PI * 2;
+      const from = new THREE.Vector3(target.x + Math.cos(a) * 5, 0.35 + rnd() * 0.75, target.z + Math.sin(a) * 5);
+      rc.set(from, target.clone().setY(from.y).sub(from).normalize());
+      const hit = rc.intersectObject(car, true)[0];
+      if (hit) holes.push(new THREE.Vector4(hit.point.x, hit.point.y, hit.point.z, 0.05 + rnd() * 0.04));
+    }
+    burnMats.forEach((m) => holes.forEach((h, i) => m.userData.burn.uHoles.value[i].copy(h)));
   }
 
   // dropped gloves — storytelling detail on the checkpoint wall

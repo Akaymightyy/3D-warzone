@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { CONFIG } from './config.js';
+import { burnShared } from './world/burn.js';
 import { Quality, createRenderer } from './core/renderer.js';
 import { AudioFX } from './core/audio.js';
 import { buildWorld } from './world/index.js';
@@ -275,6 +276,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
 
     world.sky.update(dt);
     world.smoke.update(dt, t);
+    burnShared.uTime.value = t;
     effects.update(dt, t);
     world.lights.followPlayer(game.playerPos.x, game.playerPos.z);
     hud.setStats(game.kills, game.survived);

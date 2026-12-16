@@ -90,6 +90,7 @@ export const CONFIG = {
 
   // ------------------------------------------------------------- vehicles
   van:    { position: [-3.1, 0, 6.0],  rotY: 0.42, scale: 1.0 },
+  ferrari: { position: [3.4, 0, -20.5], rotY: 0.5, roll: 0.03, burn: 1.0, ember: 0.9 },
   car:    { position: [3.7, 0, -3.0],  rotY: -2.75, scale: 1.0 },
 
   // abandoned military jeeps (GLB hero props)
