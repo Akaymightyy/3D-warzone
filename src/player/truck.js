@@ -157,6 +157,47 @@ export class Truck {
     return !isWalkable(nx, nz) || !isWalkable(fx, fz);
   }
 
+  /** how far the body (centre + nose) overlaps solids or the map edge */
+  _depth(x, z, heading) {
+    const nose = [x + Math.sin(heading) * 1.7, z + Math.cos(heading) * 1.7];
+    let total = 0;
+    for (const [px, pz, pr] of [[x, z, 1.1], [nose[0], nose[1], 0.95]]) {
+      for (const o of this.game.obstacles) {
+        let d;
+        if (o.rect) {
+          const [x0, z0, x1, z1] = o.rect;
+          const ox = Math.max(x0 - px, 0, px - x1), oz = Math.max(z0 - pz, 0, pz - z1);
+          d = ox || oz
+            ? pr - Math.hypot(ox, oz)
+            : pr + Math.min(px - x0, x1 - px, pz - z0, z1 - pz);
+        } else {
+          d = o.r + pr - Math.hypot(px - o.x, pz - o.z);
+        }
+        if (d > 0) total += d;
+      }
+      if (!isWalkable(px, pz)) {
+        const b = CONFIG.nav.bounds;
+        total += 0.01 + Math.max(b.x0 - px, 0, px - b.x1) + Math.max(b.z0 - pz, 0, pz - b.z1);
+      }
+    }
+    return total;
+  }
+
+  _unstick() {
+    for (let r = 1; r <= 5; r += 0.5) {
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        const x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r;
+        if (this._depth(x, z, this.heading) === 0) {
+          this.pos.x = x;
+          this.pos.z = z;
+          this.speed = 0;
+          return;
+        }
+      }
+    }
+  }
+
   /**
    * @param dt delta
    * @param input { throttle -1..1, steer -1..1 }
@@ -182,23 +223,49 @@ export class Truck {
       this.steerSm = THREE.MathUtils.lerp(this.steerSm ?? 0, input.steer, 1 - Math.exp(-9 * dt));
       const speedK = Math.min(1, Math.abs(this.speed) / 5);
       const steerAuth = speedK * (1 - 0.4 * Math.abs(this.speed) / C.maxFwd);
-      this.heading -= this.steerSm * steerAuth * 2.0 * dt * Math.sign(this.speed || 1);
+      const oldHeading = this.heading;
+      const now = this._depth(this.pos.x, this.pos.z, oldHeading);
+      const heading = oldHeading - this.steerSm * steerAuth * 2.0 * dt * Math.sign(this.speed || 1);
 
-      // ---- integrate with front/rear axle probes (oriented body)
+      // ---- move, turning included, only if it doesn't push further into
+      // something. Otherwise drop the turn or slide along the wall, so the
+      // truck can never rotate itself into a trap.
+      this.heading = heading;
       this._forward(fwd);
-      const nx = this.pos.x + fwd.x * this.speed * dt;
-      const nz = this.pos.z + fwd.z * this.speed * dt;
-      const fx = nx + fwd.x * 1.7, fz = nz + fwd.z * 1.7;
+      const dx = fwd.x * this.speed * dt, dz = fwd.z * this.speed * dt;
+      const tries = [
+        [dx, dz, heading], [dx, dz, oldHeading],
+        [dx, 0, oldHeading], [0, dz, oldHeading]
+      ];
+      const move = tries.find(([mx, mz, h]) => {
+        if (Math.hypot(mx, mz) < Math.abs(this.speed) * dt * 0.35) return false;
+        const d = this._depth(this.pos.x + mx, this.pos.z + mz, h);
+        return d === 0 || d < now - 1e-4;
+      });
 
-      if (this._blocked(nx, nz, fx, fz)) {
+      if (move) {
+        this.pos.x += move[0];
+        this.pos.z += move[1];
+        this.heading = move[2];
+      } else {
+        this.heading = oldHeading;
         if (Math.abs(this.speed) > 6) {
           this.audio.crashThud();
           this._shake = 0.35;                       // camera kick on hard hits
         }
         this.speed *= -0.22;
-      } else {
-        this.pos.x = nx;
-        this.pos.z = nz;
+      }
+
+      // ---- last resort: pedal down but going nowhere, so hop to the
+      // nearest clear spot
+      this._mark ??= this.pos.clone();
+      this._stuckT = input.throttle !== 0 ? (this._stuckT ?? 0) + dt : 0;
+      if (this.pos.distanceTo(this._mark) > 0.8 || input.throttle === 0) {
+        this._mark.copy(this.pos);
+        this._stuckT = 0;
+      } else if (this._stuckT > 1.5) {
+        this._unstick();
+        this._stuckT = 0;
       }
 
       // ---- roadkill / zombie shove
