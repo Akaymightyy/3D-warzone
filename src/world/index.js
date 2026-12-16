@@ -63,7 +63,7 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
   const sky = tag(() => buildSky(scene, quality));
   const lights = buildLighting(scene);
   buildGround(scene, shootables);
-  buildBuildings(scene, shootables);
+  buildBuildings(scene, shootables, obstacles);
   buildVegetation(scene, quality);
   buildVehicles(scene, shootables);
   buildProps(scene, shootables);

@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { isRoad, isWalkable, circleRectOverlap } from '../world/nav.js';
+import { isWalkable, circleRectOverlap } from '../world/nav.js';
 
 export class Truck {
   /** @param ctx { scene, game, audio } */
@@ -153,8 +153,8 @@ export class Truck {
       r = o.r + 0.95;
       if (dx * dx + dz * dz < r * r) return true;
     }
-    // stay on the district road network (alleys are too narrow)
-    return !isRoad(nx, nz, 1.15) || !isRoad(fx, fz, 0.95);
+    // stay inside the map; buildings and props stop it via obstacles above
+    return !isWalkable(nx, nz) || !isWalkable(fx, fz);
   }
 
   /**

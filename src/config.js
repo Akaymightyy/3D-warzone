@@ -44,6 +44,10 @@ export const CONFIG = {
   // Walkable rectangles { x0, z0, x1, z1 } — union defines where the
   // player and zombies can stand (roads + alleys + open yards).
   nav: {
+    // everything you can see at ground level can be walked (and driven);
+    // only solid objects block, via their obstacle shapes
+    bounds: { x0: -74, z0: -98, x1: 74, z1: 40 },
+    // surfaces only (used to paint roads, alleys and yards)
     walk: [
       // roads
       { x0: -6.7,  z0: -86,  x1: 6.7,   z1: 34 },    // Main Ave (NS)

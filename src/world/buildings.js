@@ -25,7 +25,8 @@ const BRICK_PALETTES = [
   '#a9856a', '#9c7a63', '#b08d72', '#8e7461', '#a68e79', '#997e6c', '#b8997c', '#9d8268'
 ];
 
-export function buildBuildings(scene, shootables) {
+export function buildBuildings(scene, shootables, obstacles = []) {
+  const solid = (x, z, w, d) => obstacles.push({ rect: [x - w / 2, z - d / 2, x + w / 2, z + d / 2] });
   for (const b of CONFIG.buildings) {
     const rand = mulberry(b.seed);
     const g = new THREE.Group();
@@ -151,7 +152,9 @@ export function buildBuildings(scene, shootables) {
     const [x, z] = roofSpots[i];
     const w = 8 + rr() * 8, h = 14 + rr() * 12, d = 9 + rr() * 8;
     const g = new THREE.BoxGeometry(w, h, d);
-    g.translate(x + (rr() - 0.5) * 4, h / 2, z + (rr() - 0.5) * 4);
+    const px = x + (rr() - 0.5) * 4, pz = z + (rr() - 0.5) * 4;
+    g.translate(px, h / 2, pz);
+    solid(px, pz, w, d);
     roofGeos.push(g);
   }
   const roofscape = new THREE.Mesh(
@@ -177,6 +180,7 @@ export function buildBuildings(scene, shootables) {
     const g = new THREE.BoxGeometry(w, h, d);
     g.translate(x, h / 2, z);
     skGeos.push(g);
+    solid(x, z, w, d);
   }
   const skyline = new THREE.Mesh(
     mergeGeometries(skGeos),
@@ -192,6 +196,7 @@ export function buildBuildings(scene, shootables) {
   );
   tower.position.set(bt.position[0], bt.size[1] / 2, bt.position[2]);
   tower.rotation.z = bt.lean;
+  solid(bt.position[0], bt.position[2], bt.size[0] + 3, bt.size[2]);
   scene.add(tower);
 
   // snapped-off top slab

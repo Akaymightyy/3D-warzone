@@ -1,21 +1,17 @@
 /**
- * Navigation: walkable-rectangle queries shared by the player controller,
- * zombie AI and the truck. The map is a union of rectangles (roads,
- * alleys, open yards) from CONFIG.nav; obstacle rectangles (buildings,
+ * Navigation: map-bounds and road queries shared by the player controller,
+ * zombie AI and the truck. The whole map inside CONFIG.nav.bounds is
+ * open ground; obstacle rectangles (buildings,
  * containers) come in through game.obstacles as { rect: [x0,z0,x1,z1] }.
  */
 import { CONFIG } from '../config.js';
 
-const walk = CONFIG.nav.walk;
 const roads = CONFIG.nav.roads;
 
-/** is (x, z) inside any walkable rectangle? */
+/** is (x, z) inside the map? solid objects are handled by obstacles */
 export function isWalkable(x, z) {
-  for (let i = 0; i < walk.length; i++) {
-    const r = walk[i];
-    if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return true;
-  }
-  return false;
+  const b = CONFIG.nav.bounds;
+  return x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
 }
 
 /** is (x, z) on a vehicle road, shrunk by `margin` (truck radius)? */
