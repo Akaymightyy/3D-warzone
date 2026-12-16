@@ -239,7 +239,7 @@ export const CONFIG = {
 
   /* ---------------------------------------------- truck */
   truck: {
-    position: [1.6, 0, 27.0], rotY: -0.35, length: 5.1,
+    position: [1.6, 0, 27.0], rotY: 2.79, length: 5.1,   // angled, facing down-street
     maxFwd: 13, maxRev: 5, accel: 7.5
   },
 
