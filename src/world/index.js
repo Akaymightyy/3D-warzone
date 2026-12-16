@@ -61,7 +61,7 @@ export async function buildWorld(ctx, onProgress) {
   const files = [
     'rifle.glb', 'ammo_box.glb', 'barrel_rusty.glb', 'barrel_cap.glb',
     'brick_wall.glb', 'lantern.glb', 'marble_bust.glb',
-    'quiver_tree.glb', 'maple.glb', 'rat.glb', 'jeep.glb'
+    'quiver_tree.glb', 'maple.glb', 'rat.glb', 'jeep.glb', 'sandbags.glb'
   ];
   let done = 0;
   for (const f of files) {
@@ -108,6 +108,55 @@ export async function buildWorld(ctx, onProgress) {
     });
     scene.add(grp);
     shootables.push(grp);
+  }
+
+  // sandbag walls: one instanced mesh for every wall
+  {
+    const src = loaded['sandbags.glb'];
+    src.updateMatrixWorld(true);
+    let srcMesh = null;
+    src.traverse((n) => { if (n.isMesh && !srcMesh) srcMesh = n; });
+    const g = srcMesh.geometry.clone();
+    for (const name of Object.keys(g.attributes)) {   // de-quantise so baking is safe
+      const a = g.attributes[name];
+      if (a.array instanceof Float32Array) continue;
+      const f = new Float32Array(a.count * a.itemSize);
+      const get = ['getX', 'getY', 'getZ', 'getW'];
+      for (let k = 0; k < a.count; k++) for (let c = 0; c < a.itemSize; c++) f[k * a.itemSize + c] = a[get[c]](k);
+      g.setAttribute(name, new THREE.BufferAttribute(f, a.itemSize));
+    }
+    g.applyMatrix4(srcMesh.matrixWorld);
+    g.computeBoundingBox();
+    const bb = g.boundingBox;
+    g.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
+    const bagW = bb.max.x - bb.min.x;
+
+    const mats = [];
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
+    for (const w of CONFIG.sandbagWalls) {
+      const s = w.rows >= 3 ? 0.86 : 0.62;
+      const n = Math.ceil(w.length / (bagW * s));
+      const step = w.length / n;
+      const cy = Math.cos(w.rotY), sy = Math.sin(w.rotY);
+      for (let k = 0; k < n; k++) {
+        const lx = (k - (n - 1) / 2) * step;
+        const jit = ((k * 37 + w.rows * 11) % 7 - 3) * 0.012;
+        ps.set(w.position[0] + lx * cy, 0, w.position[2] - lx * sy + jit);
+        e.set(0, w.rotY + jit * 2 + (k % 2 ? Math.PI : 0), 0);
+        q.setFromEuler(e);
+        sc.set(s, s, s);
+        mats.push(m4.clone().compose(ps, q, sc));
+      }
+    }
+    const inst = new THREE.InstancedMesh(g, srcMesh.material, mats.length);
+    mats.forEach((m, k) => inst.setMatrixAt(k, m));
+    inst.instanceMatrix.needsUpdate = true;
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    inst.userData.shootable = true;
+    inst.frustumCulled = false;
+    scene.add(inst);
+    shootables.push(inst);
   }
 
   // trees

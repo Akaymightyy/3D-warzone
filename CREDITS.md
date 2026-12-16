@@ -7,3 +7,6 @@
 - **jeep** by mortalityrexotable (https://sketchfab.com/mortalityrexotable),
   licensed CC-BY-4.0. Source: https://sketchfab.com/3d-models/jeep-3216a810e6c94294a2c5207ea62e8d58
   Changes: textures converted to JPEG, meshopt-compressed, scaled and rotated at runtime.
+- **Sandbags / Sandbag Wall - Low Poly** by wallstreetgoat (https://sketchfab.com/wallstreetgoat),
+  licensed CC-BY-4.0. Source: https://sketchfab.com/3d-models/sandbags-sandbag-wall-low-poly-38f07ac2de9b484c952e72353c606b5d
+  Changes: textures converted to 1024px JPEG, meshopt-compressed, instanced and scaled at runtime.
