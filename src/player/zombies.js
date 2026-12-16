@@ -239,20 +239,26 @@ export class ZombieManager {
     const z = this.zombies.find((x) => !x.active);
     if (!z) return;
 
-    // pick a spawn point far enough from the player, rotate through them
-    const pts = this.spawnPoints;
+    // random point that is far from the player and clear of obstacles,
+    // the truck and other zombies. None free: try again shortly.
     const pp = this.game.playerPos;
-    let best = null;
-    for (let k = 0; k < 6; k++) {
-      const p = pts[this.spawnIdx++ % pts.length];
-      const d = p.distanceTo(pp);
-      if (d > 20 && d < 70) { best = p; break; }
-      best = best || p;
+    const truck = this.game.truckCollider;
+    const clear = (x, y) => {
+      if (Math.hypot(x - pp.x, y - pp.z) < 24) return false;
+      if (truck && Math.hypot(x - truck.x, y - truck.z) < truck.r + 2) return false;
+      if (this.game.obstacles.some((o) => Math.hypot(x - o.x, y - o.z) < o.r + 0.6)) return false;
+      return !this.zombies.some((o) => o.active && Math.hypot(x - o.pos.x, y - o.pos.z) < 2.5);
+    };
+    let spot = null;
+    for (let k = 0; k < 30 && !spot; k++) {
+      const p = this.spawnPoints[Math.floor(Math.random() * this.spawnPoints.length)];
+      const x = THREE.MathUtils.clamp(p.x + (Math.random() - 0.5) * 4, -6, 6);
+      const y = THREE.MathUtils.clamp(p.z + (Math.random() - 0.5) * 4, -54, 31);
+      if (clear(x, y)) spot = { x, y };
     }
+    if (!spot) return false;
 
-    z.pos.copy(best);
-    z.pos.x += (Math.random() - 0.5) * 3;
-    z.pos.z += (Math.random() - 0.5) * 3;
+    z.pos.set(spot.x, 0, spot.y);
     z.hp = z.maxHp = CONFIG.zombies.hp * (0.85 + Math.random() * 0.4);
     z.speed = CONFIG.zombies.chaseMin + Math.random() * (CONFIG.zombies.chaseMax - CONFIG.zombies.chaseMin);
     z.state = STATE.WANDER;
@@ -354,8 +360,8 @@ export class ZombieManager {
     const active = this.zombies.reduce((a, z) => a + (z.active && z.state !== STATE.DEAD ? 1 : 0), 0);
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && active < this.cap) {
-      this._spawnOne(this.time);
-      this.spawnTimer = cfg.spawnInterval * (0.7 + Math.random() * 0.6);
+      this.spawnTimer = this._spawnOne(this.time) === false
+        ? 1 : cfg.spawnInterval * (0.7 + Math.random() * 0.6);
     }
 
     const truck = this.game.truckCollider;   // {x, z, r} or null
