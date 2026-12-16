@@ -13,6 +13,7 @@ import { buildGround } from './ground.js';
 import { buildBuildings } from './buildings.js';
 import { buildVegetation } from './vegetation.js';
 import { makeBurnMaterial, battleDamage, burnShared } from './burn.js';
+import { buildWreckFx } from './wreckfx.js';
 import { buildVehicles } from './vehicles.js';
 import { buildProps } from './props.js';
 import { buildPowerLines } from './powerlines.js';
@@ -314,5 +315,14 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     obstacles.push({ x: w.position[0] + dx, z: w.position[2] + dz, r: 0.75 });
   }
 
-  return { shootables, obstacles, sky, smoke, lights };
+  // scorch, debris, smoke and embers around the burnt wrecks
+  const F2 = CONFIG.ferrari;
+  const wreckfx = buildWreckFx(scene, quality, [
+    { x: F2.position[0], z: F2.position[2], length: 4.5, heavy: true, smoke: true, ember: true, height: 1.0 },
+    { x: CONFIG.jeeps[1].position[0], z: CONFIG.jeeps[1].position[2], length: 4.7, heavy: true, smoke: true, ember: true, height: 1.1 },
+    { x: CONFIG.jeeps[2].position[0], z: CONFIG.jeeps[2].position[2], length: 4.7 },
+    { x: CONFIG.van.position[0], z: CONFIG.van.position[2], length: 4.8 }
+  ]);
+
+  return { shootables, obstacles, sky, smoke, lights, wreckfx };
 }

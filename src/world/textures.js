@@ -689,3 +689,40 @@ export function bloodTexture() {
   }
   return new THREE.CanvasTexture(c);
 }
+
+/* ------------------------------------------------------ scorch (ground) */
+export function scorchTexture() {
+  if (cache.has('scorch')) return cache.get('scorch');
+  const [c, ctx] = makeCanvas(256, 256);
+  const rand = mulberry(77);
+  ctx.clearRect(0, 0, 256, 256);
+  // irregular burn blotches, denser toward the centre
+  for (let i = 0; i < 90; i++) {
+    const a = rand() * Math.PI * 2;
+    const d = Math.pow(rand(), 0.8) * 92;
+    const x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d;
+    const r = 14 + rand() * 40 * (1 - d / 130);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const k = 0.10 + rand() * 0.16;
+    g.addColorStop(0, `rgba(12,10,8,${k.toFixed(3)})`);
+    g.addColorStop(1, 'rgba(12,10,8,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  // ash flecks
+  for (let i = 0; i < 160; i++) {
+    const a = rand() * Math.PI * 2, d = rand() * 112;
+    ctx.fillStyle = `rgba(${rand() < 0.5 ? '70,66,60' : '6,5,4'},${(0.12 + rand() * 0.25).toFixed(2)})`;
+    ctx.fillRect(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 1 + rand() * 3, 1 + rand() * 2);
+  }
+  // fade the edge to nothing so the decal has no hard outline
+  ctx.globalCompositeOperation = 'destination-in';
+  const m = ctx.createRadialGradient(128, 128, 20, 128, 128, 126);
+  m.addColorStop(0, 'rgba(0,0,0,1)');
+  m.addColorStop(0.65, 'rgba(0,0,0,0.8)');
+  m.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = m; ctx.fillRect(0, 0, 256, 256);
+  const tex = finish(c);
+  cache.set('scorch', tex);
+  return tex;
+}

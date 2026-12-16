@@ -277,6 +277,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     world.sky.update(dt);
     world.smoke.update(dt, t);
     burnShared.uTime.value = t;
+    world.wreckfx.update(dt, t);
     effects.update(dt, t);
     world.lights.followPlayer(game.playerPos.x, game.playerPos.z);
     hud.setStats(game.kills, game.survived);
