@@ -4,3 +4,6 @@
   licensed CC-BY-4.0. Source: https://sketchfab.com/3d-models/first-person-arm-hand-fingerless-gloves-1db487dc4cda4c2e93e79e7989eb587d
   Changes: textures resized to 1024px JPEG; rigged and sleeve lengthened at runtime.
 - **Bolt Action Rifle 7.62** by Mateusz Sadek, CC0 (Poly Haven).
+- **jeep** by mortalityrexotable (https://sketchfab.com/mortalityrexotable),
+  licensed CC-BY-4.0. Source: https://sketchfab.com/3d-models/jeep-3216a810e6c94294a2c5207ea62e8d58
+  Changes: textures converted to JPEG, meshopt-compressed, scaled and rotated at runtime.
