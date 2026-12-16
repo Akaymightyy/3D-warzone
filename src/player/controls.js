@@ -45,6 +45,7 @@ export class FPControls {
       this.keys[e.code] = true;
       if (e.code === 'KeyR' && this.onReload) this.onReload();
       if (e.code === 'KeyE' && this.onInteract) this.onInteract();
+      if (e.code === 'KeyQ' && this.onLock) this.onLock();
       if (/^Digit[1-9]$/.test(e.code) && this.onWeaponKey) {
         this.onWeaponKey(parseInt(e.code.slice(5), 10) - 1);
       }

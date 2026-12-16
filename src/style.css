@@ -253,3 +253,22 @@ html, body { position: fixed; inset: 0; overscroll-behavior: none; }
   .btn.fire, .btn.aim, .btn.reload, .btn.weapon, .btn.interact, .btn.sprint { margin-bottom: var(--sb); }
 }
 .rotate small { font-size: 11px; font-weight: 500; letter-spacing: .08em; color: #9aa2a8; padding: 0 28px; }
+
+/* ---------------- zombie lock-on ---------------- */
+.btn.lock { width: 54px; height: 54px; right: 200px; bottom: 130px; border-color: rgba(255,90,70,0.55); color: #ff9b8a; font-size: 10px; }
+.btn.lock.active { background: rgba(200,50,40,0.5); border-color: #ff5a46; color: #fff; }
+@media (pointer: coarse) and (orientation: landscape) {
+  .btn.lock { width: 54px; height: 54px; right: calc(208px + env(safe-area-inset-right)); bottom: 132px; }
+}
+.lockmark { position: fixed; left: 0; top: 0; width: 64px; height: 64px; pointer-events: none; z-index: 12; will-change: transform; }
+.lockmark.hidden { display: none; }
+.lockmark i { position: absolute; width: 14px; height: 14px; border: 2px solid #ff4a36; filter: drop-shadow(0 0 4px rgba(255,60,40,.8)); }
+.lockmark i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; }
+.lockmark i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; }
+.lockmark i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; }
+.lockmark i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; }
+.lockmark b { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 3px; font: 700 10px/1 system-ui, sans-serif; letter-spacing: .12em; color: #ffb2a6; text-shadow: 0 1px 4px #000; }
+.lockmark .lk-hp { position: absolute; left: 6px; right: 6px; top: -9px; height: 3px; background: rgba(0,0,0,.55); border-radius: 2px; overflow: hidden; }
+.lockmark .lk-hp u { display: block; height: 100%; width: 100%; background: #ff4a36; text-decoration: none; }
+.lockmark.edge { opacity: .75; animation: lkpulse .7s ease-in-out infinite alternate; }
+@keyframes lkpulse { to { opacity: .35; } }

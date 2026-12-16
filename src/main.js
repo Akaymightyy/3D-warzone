@@ -9,6 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { CONFIG } from './config.js';
 import { burnShared } from './world/burn.js';
+import { LockOn } from './player/lockon.js';
 import { Quality, createRenderer } from './core/renderer.js';
 import { AudioFX } from './core/audio.js';
 import { buildWorld } from './world/index.js';
@@ -213,6 +214,8 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   hud.onSound = (on) => { soundOn = on; applySound(); };
   soundOn = hud.menus.s.sound;
   controls.onInteract = () => tryInteract();
+  const lockon = new LockOn({ camera, controls, game, weapon, hud });
+  controls.onLock = hud.onLock = () => { if (!game.paused && game.mode === 'walk' && !game.dead) lockon.toggle(); };
 
   hud.onStart = () => { audio.init(); audio.ctx?.resume?.(); applySound(); controls.lock(); };
   hud.onResume = () => { game.paused = false; audio.ctx?.resume?.(); controls.lock(); };
@@ -291,9 +294,11 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
         if (controls.joy.active) { throttle += -controls.joy.y; steer += controls.joy.x; }
         throttle = THREE.MathUtils.clamp(throttle, -1, 1);
         steer = THREE.MathUtils.clamp(steer, -1, 1);
+        lockon.clear();
         truck.update(dt, { throttle, steer }, camera, controls.yaw);
         game.survived += dt;
       } else {
+        lockon.update(dt);
         controls.update(dt);
         weapon.update(dt, controls.moveState);
         game.survived += dt;

@@ -96,6 +96,7 @@ export class HUD {
           <div class="joybase" id="joybase"><div class="joystick" id="joystick"></div></div>
           <div class="btn fire" id="btnFire">FIRE</div>
           <div class="btn aim" id="btnAim">AIM</div>
+          <div class="btn lock" id="btnLock">LOCK</div>
           <div class="btn reload" id="btnReload">R</div>
           <div class="btn sprint" id="btnSprint">RUN</div>
           <div class="btn weapon" id="btnWeapon">SWAP</div>
@@ -185,6 +186,7 @@ export class HUD {
     const sprint = document.getElementById('btnSprint');
     const weapon = document.getElementById('btnWeapon');
     const interact = document.getElementById('btnInteract');
+    const lock = document.getElementById('btnLock');
 
     const press = (node, down, up) => {
       node.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); down(); }, { passive: false });
@@ -200,6 +202,7 @@ export class HUD {
     });
     press(weapon, () => this.onSwitch && this.onSwitch());
     press(interact, () => this.onInteract && this.onInteract());
+    press(lock, () => this.onLock && this.onLock());
   }
 
   setJoystick(joy) {
