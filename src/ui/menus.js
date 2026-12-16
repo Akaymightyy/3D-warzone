@@ -179,7 +179,10 @@ export class Menus {
     });
     o.querySelector('#resumebtn').addEventListener('click', () => this.hud.resumeFromPause());
     o.querySelector('#pmrestart').addEventListener('click', () => this.hud.restartFromPause());
-    o.querySelector('#pmmenu').addEventListener('click', () => { location.reload(); });
+    o.querySelector('#pmmenu').addEventListener('click', () => {
+      // soft return: reset the run and show the main menu without a page reload
+      this.hud.onMainMenu && this.hud.onMainMenu();
+    });
   }
 
   showPause(kills, seconds) {
@@ -192,8 +195,11 @@ export class Menus {
   }
 
   recordRun(kills, seconds) {
-    if (kills > this.s.bestKills) this.s.bestKills = kills;
-    if (seconds > this.s.bestTime) this.s.bestTime = seconds;
+    const newBestKills = kills > this.s.bestKills;
+    const newBestTime = seconds > this.s.bestTime;
+    if (newBestKills) this.s.bestKills = kills;
+    if (newBestTime) this.s.bestTime = seconds;
     this.persist(); this.refresh();
+    return { newBestKills, newBestTime };
   }
 }

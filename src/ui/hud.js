@@ -51,7 +51,9 @@ export class HUD {
         <div class="startbox">
           <div class="stitle small dead">K.I.A.</div>
           <div class="dstats" id="deathstats"></div>
+          <div class="newrec hidden" id="newrec">NEW RECORD</div>
           <div class="deploy" id="redeploybtn">REDEPLOY</div>
+          <div class="deploy ghost" id="deathmenu">MAIN MENU</div>
         </div>
       </div>`);
     this.root.appendChild(this.el.death);
@@ -166,6 +168,12 @@ export class HUD {
       this.el.hud.classList.remove('hidden');
       if (this.el.touch) this.el.touch.classList.remove('hidden');
       this.onRedeploy && this.onRedeploy();
+    });
+    document.getElementById('deathmenu').addEventListener('click', () => {
+      this.el.death.classList.add('hidden');
+      this.el.hud.classList.add('hidden');
+      if (this.el.touch) this.el.touch.classList.add('hidden');
+      this.onMainMenu && this.onMainMenu();
     });
   }
 
@@ -312,11 +320,15 @@ export class HUD {
   }
 
   die(kills, seconds) {
-    this.menus.recordRun(kills, seconds);
+    const rec = this.menus.recordRun(kills, seconds);
     const m = Math.floor(seconds / 60);
     const s = Math.floor(seconds % 60);
+    const bm = Math.floor(this.menus.s.bestTime / 60);
+    const bs = Math.floor(this.menus.s.bestTime % 60);
     const stats = document.getElementById('deathstats');
-    stats.innerHTML = `${kills} zombies eliminated &nbsp;&bull;&nbsp; survived ${m}m ${s}s`;
+    stats.innerHTML = `${kills} zombies eliminated &nbsp;&bull;&nbsp; survived ${m}m ${s}s`
+      + `<div class="bestline">best ${this.menus.s.bestKills} kills &bull; ${bm}m ${bs}s</div>`;
+    document.getElementById('newrec').classList.toggle('hidden', !(rec.newBestKills || rec.newBestTime));
     this.el.hud.classList.add('hidden');
     if (this.el.touch) this.el.touch.classList.add('hidden');
     this.el.death.classList.remove('hidden');

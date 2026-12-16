@@ -197,6 +197,21 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   hud.onInteract = () => tryInteract();
   hud.onRedeploy = () => { game.paused = false; audio.ctx?.resume?.(); respawnPlayer(); controls.lock(); };
 
+  // soft return to the main menu (from pause or the death screen):
+  // reset the run, keep every asset loaded, show the menu over the live world
+  const backToMenu = () => {
+    document.exitPointerLock?.();
+    game.paused = false;
+    audio.ctx?.resume?.();
+    respawnPlayer();
+    hud.el.pause.classList.add('hidden');
+    hud.el.death.classList.add('hidden');
+    hud.el.hud.classList.add('hidden');
+    if (hud.el.touch) hud.el.touch.classList.add('hidden');
+    hud.el.start.classList.remove('hidden');
+  };
+  hud.onMainMenu = backToMenu;
+
   setTimeout(() => hud.showStart(), 250);
 
   function tryInteract() {

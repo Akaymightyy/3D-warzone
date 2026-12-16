@@ -51,6 +51,23 @@ canvas { touch-action: none; }
 }
 .deploy:hover { background: rgba(216,210,198,0.12); }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } }
+/* death screen extras */
+.deploy.ghost {
+  margin-top: 12px; padding: 10px 30px; font-size: 13px;
+  color: #9aa0a6; border-color: rgba(216,210,198,0.22);
+  animation: none;
+}
+.newrec {
+  margin: 14px auto 0; width: max-content;
+  padding: 5px 16px; border-radius: 2px;
+  background: #b3541e; color: #ffe9d2;
+  font-size: 13px; font-weight: 800; letter-spacing: 0.3em;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.bestline {
+  margin-top: 8px; font-size: 12px; letter-spacing: 0.18em;
+  color: #7f8a80; text-transform: uppercase;
+}
 
 /* ---------------- hud layer ---------------- */
 .hudlayer { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
