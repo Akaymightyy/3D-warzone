@@ -49,6 +49,19 @@ function grime(ctx, w, h, rand, n, color, alphaMax) {
   }
 }
 
+/** shared roller-blind scan (from the supplied T_Blinds atlas), loaded once */
+let blindImg = null;
+const blindWaiters = [];
+function withBlind(cb) {
+  if (blindImg && blindImg.complete && blindImg.naturalWidth) return cb(blindImg);
+  blindWaiters.push(cb);
+  if (!blindImg) {
+    blindImg = new Image();
+    blindImg.onload = () => { for (const f of blindWaiters.splice(0)) f(blindImg); };
+    blindImg.src = '/textures/blind.jpg';
+  }
+}
+
 /* -------------------------------------------------------------- asphalt */
 export function asphaltTexture(repeatX = 4, repeatY = 30) {
   const key = `asphalt_${repeatX}_${repeatY}`;
@@ -229,6 +242,7 @@ export function facadeTexture({ floors = 4, cols = 4, seed = 1, brick = '#7a5a44
 
   // ---- windows
   const floorH = H / floors;
+  const blinds = [];
   const winW = Math.floor(W / cols * 0.54);
   const winH = Math.floor(floorH * 0.56);
   for (let f = 0; f < floors; f++) {
@@ -267,6 +281,8 @@ export function facadeTexture({ floors = 4, cols = 4, seed = 1, brick = '#7a5a44
         ctx.strokeRect(x, y + winH * 0.15, winW, winH * 0.28);
         ctx.strokeRect(x, y + winH * 0.55, winW, winH * 0.3);
       } else {
+        // half-drawn roller blind in some of the empty frames
+        if (roll > 0.78) blinds.push([x, y, winW, winH * (0.3 + rand() * 0.55), rand() < 0.5]);
         // empty frame with faint reflection
         ctx.fillStyle = 'rgba(140,150,158,0.13)';
         ctx.beginPath();
@@ -369,6 +385,29 @@ export function facadeTexture({ floors = 4, cols = 4, seed = 1, brick = '#7a5a44
   }
 
   const tex = finish(c);
+  if (blinds.length) {
+    withBlind((img) => {
+      for (const [x, y, w, drop, tilt] of blinds) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x + 1.5, y + 1.5, w - 3, drop); ctx.clip();
+        // top of the panel only (so every blind reads as hung from the lintel)
+        ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight * Math.min(1, drop / (w * 2.8)), x + 1.5, y + 1.5, w - 3, drop);
+        ctx.restore();
+        // dusty shade + torn lower edge
+        ctx.fillStyle = 'rgba(20,16,12,0.28)';
+        ctx.fillRect(x + 1.5, y + 1.5, w - 3, drop);
+        if (tilt) {
+          ctx.fillStyle = '#0d0f11';
+          ctx.beginPath();
+          ctx.moveTo(x + w * 0.5, y + drop); ctx.lineTo(x + w - 1.5, y + drop - 8); ctx.lineTo(x + w - 1.5, y + drop + 1);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.strokeStyle = 'rgba(30,26,22,0.9)'; ctx.lineWidth = 3;
+        ctx.strokeRect(x, y, w, drop + 1.5);
+      }
+      tex.needsUpdate = true;
+    });
+  }
   cache.set(key, tex);
   return tex;
 }
