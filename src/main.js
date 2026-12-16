@@ -20,6 +20,7 @@ import { ZombieManager } from './player/zombies.js';
 import { AmmoPickups } from './world/pickups.js';
 import { Truck } from './player/truck.js';
 import { HUD } from './ui/hud.js';
+import { setupPWA } from './pwa.js';
 import { districtAt, isWalkable, isRoad } from './world/nav.js';
 import { bloodTexture } from './world/textures.js';
 
@@ -237,6 +238,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   };
   hud.onMainMenu = backToMenu;
 
+  setupPWA();
   setTimeout(() => hud.showStart(), 250);
 
   function tryInteract() {

@@ -1,7 +1,33 @@
 import { defineConfig } from 'vite';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+/** write dist/sw.js with a hash of every built file */
+const serviceWorker = () => ({
+  name: 'service-worker',
+  apply: 'build',
+  closeBundle() {
+    const files = {};
+    const walk = (dir) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (name !== 'sw.js') {
+          files['/' + relative('dist', path).replaceAll('\\', '/')] =
+            createHash('sha1').update(readFileSync(path)).digest('hex').slice(0, 10);
+        }
+      }
+    };
+    walk('dist');
+    writeFileSync('dist/sw.js',
+      readFileSync('sw.template.js', 'utf8').replace('__FILES__', JSON.stringify(files)));
+  }
+});
 
 export default defineConfig({
   base: './',
+  plugins: [serviceWorker()],
   server: {
     host: '0.0.0.0',
     port: 3000,

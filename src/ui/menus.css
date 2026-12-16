@@ -111,3 +111,6 @@
   .st { margin: 5px 0; }
 }
 @media (orientation: portrait) { .mm-right { display: none; } .mm-left { flex-basis: 100%; } .pm-box { flex-direction: column; } }
+.mm-install { margin-top: 8px; padding: 8px 14px; background: none; color: #fff; border: 1px solid var(--line);
+  border-radius: 2px; font: 700 11px/1.4 inherit; letter-spacing: .2em; cursor: pointer; pointer-events: auto; }
+.mm-install[hidden] { display: none; }
