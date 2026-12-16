@@ -164,6 +164,8 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
   // abandoned military jeeps — rusted grime pass
   for (const J of CONFIG.jeeps) {
     const jeep = make('jeep.glb', { size: J.length, pos: [J.position[0], 0, J.position[2]], rotY: J.rotY });
+    // the model's origin is mid-body: lift it so the tyres sit on the road
+    jeep.position.y -= new THREE.Box3().setFromObject(jeep).min.y;
     battleDamage(jeep, { burn: J.burn ?? 0.5, rust: J.rust ?? 0.7, ember: J.ember ?? 0, holes: J.holes ?? 6, height: 2.0, seed: 3 + Math.round(J.position[0]) });
     obstacles.push({ x: J.position[0], z: J.position[2], r: 1.9 });
   }
