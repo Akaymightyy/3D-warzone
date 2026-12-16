@@ -548,6 +548,12 @@ export class Weapon {
       this.camera.updateProjectionMatrix();
     }
 
+    // reload by itself once the last round is out (after the bolt finishes)
+    const cur = this.state;
+    if (cur.mag <= 0 && cur.reserve > 0 && !cur.reloading && this.boltAnim < 0 && this.switching < 0) {
+      this.reload();
+    }
+
     // automatic fire while the trigger is held
     if (this.def.auto && this.fireHeld) this.tryFire();
 
