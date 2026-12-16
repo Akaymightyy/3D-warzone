@@ -115,3 +115,21 @@ canvas { touch-action: none; }
 .btn.reload { width: 52px; height: 52px; right: 40px; bottom: 200px; }
 .btn.sprint { width: 52px; height: 52px; left: 30px; bottom: 190px; }
 .btn.active { background: rgba(120,160,90,0.5); border-color: #93b06f; }
+
+/* ---------------- sniper scope ---------------- */
+.scope { position: absolute; inset: 0; display: none; }
+.reticle {
+  position: absolute; left: 50%; top: 50%; width: 86vmin; height: 86vmin;
+  transform: translate(-50%, -50%); border-radius: 50%;
+  box-shadow: 0 0 0 200vmax #050607, inset 0 0 6vmin 2vmin rgba(0,0,0,0.85);
+  border: 3px solid #0b0d0e;
+}
+.reticle::before, .reticle::after { content: ''; position: absolute; background: rgba(8,8,8,0.9); }
+.reticle::before { left: 0; right: 0; top: calc(50% - 0.75px); height: 1.5px; }
+.reticle::after { top: 0; bottom: 0; left: calc(50% - 0.75px); width: 1.5px; }
+.scoped .scope { display: block; }
+.scoped .crosshair { display: none; }
+.scoped .vitals { display: none; }
+
+/* keep the ammo counter clear of the touch buttons */
+.hudlayer.touch .ammo { right: 16px; top: 54px; bottom: auto; }

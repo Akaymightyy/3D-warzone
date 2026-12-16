@@ -80,6 +80,7 @@ export class FPControls {
             this.joy.id = t.identifier;
             this.joy.ox = t.clientX; this.joy.oy = t.clientY;
             this.joy.x = 0; this.joy.y = 0;
+            this.hud.setJoystick(this.joy);
           } else if (this.look.id === -1) {
             this.look.id = t.identifier;
             this.look.lx = t.clientX; this.look.ly = t.clientY;
@@ -97,6 +98,7 @@ export class FPControls {
             const k = Math.min(1, len / max);
             this.joy.x = (dx / len) * k;
             this.joy.y = (dy / len) * k;
+            this.hud.setJoystick(this.joy);
           } else if (t.identifier === this.look.id) {
             this._lookDelta((t.clientX - this.look.lx) * LOOK_SENS_TOUCH,
               (t.clientY - this.look.ly) * LOOK_SENS_TOUCH);

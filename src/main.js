@@ -86,6 +86,7 @@ hud.onQuality = (idx) => {
     }
 
     renderer.render(scene, camera);
+    weapon.renderViewmodel(renderer);
   });
 })().catch((err) => {
   console.error(err);

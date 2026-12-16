@@ -1,0 +1,6 @@
+# Asset credits
+
+- **First-Person Arm & Hand - Fingerless Gloves** by Exactly (https://sketchfab.com/txyrm70),
+  licensed CC-BY-4.0. Source: https://sketchfab.com/3d-models/first-person-arm-hand-fingerless-gloves-1db487dc4cda4c2e93e79e7989eb587d
+  Changes: textures resized to 1024px JPEG; rigged and sleeve lengthened at runtime.
+- **Bolt Action Rifle 7.62** by Mateusz Sadek, CC0 (Poly Haven).

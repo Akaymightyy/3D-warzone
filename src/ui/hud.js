@@ -56,12 +56,13 @@ export class HUD {
 
     // crosshair + hitmarker
     this.el.hud = el(`
-      <div class="hudlayer hidden" id="hud">
+      <div class="hudlayer hidden ${this.isTouch ? 'touch' : ''}" id="hud">
         <div class="crosshair">
           <span class="ch ch-u"></span><span class="ch ch-d"></span>
           <span class="ch ch-l"></span><span class="ch ch-r"></span>
           <span class="dot"></span>
         </div>
+        <div class="scope"><div class="reticle"></div></div>
         <div class="hitmarker"><span></span><span></span><span></span><span></span></div>
         <div class="ammo">
           <div class="mag" id="ammoMag">5</div>
@@ -140,7 +141,12 @@ export class HUD {
       node.addEventListener('touchend', (e) => { e.preventDefault(); e.stopPropagation(); up && up(); }, { passive: false });
     };
     press(fire, () => this.onFire && this.onFire());
-    press(aim, () => this.onAds && this.onAds(true), () => this.onAds && this.onAds(false));
+    // tap to toggle the scope, so the right thumb stays free to look and fire
+    press(aim, () => {
+      this.aimOn = !this.aimOn;
+      aim.classList.toggle('active', this.aimOn);
+      this.onAds && this.onAds(this.aimOn);
+    });
     press(reload, () => this.onReload && this.onReload());
     press(sprint, () => {
       this.sprintToggle = !this.sprintToggle;
@@ -177,6 +183,10 @@ export class HUD {
     this.ammoMag.textContent = mag;
     this.ammoRes.textContent = `/ ${res}`;
     this.ammoMag.classList.toggle('low', mag === 0);
+  }
+
+  setScope(on) {
+    this.el.hud.classList.toggle('scoped', on);
   }
 
   flashCrosshair() {

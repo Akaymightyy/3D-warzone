@@ -159,15 +159,17 @@ export const CONFIG = {
   // ------------------------------------------------------------- weapon
   weapon: {
     file: 'rifle.glb',
-    hipPosition: [0.26, -0.24, -0.5],
-    hipRotation: [0.02, -0.10, 0.02],
-    adsPosition: [0.0, -0.128, -0.34],
-    adsFov: 50,
+    viewFov: 58,            // lens used only for gun + hands
+    viewScale: 0.8,
+    hipPosition: [0.14, -0.16, -0.86],
+    hipRotation: [0.015, 0.07, 0.0],
+    adsPosition: [0.0, -0.07, -0.62],
+    adsFov: 28,             // scope zoom
     hipFov: 75,
     magSize: 5,
     reserveAmmo: 45,
     fireCooldown: 1.15,     // bolt-action rhythm
-    reloadTime: 2.1,
+    reloadTime: 2.9,
     damageRange: 120
   },
 
