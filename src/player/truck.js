@@ -71,6 +71,20 @@ export class Truck {
     return !this.driver && playerPos.distanceTo(this.pos) < 3.4;
   }
 
+  /** remember the parking spot, and put the truck back there */
+  saveHome() {
+    this.home = { pos: this.pos.clone(), heading: this.heading, obj: this.obj.position.clone(), rot: this.obj.quaternion.clone() };
+  }
+
+  reset() {
+    this.driver = false;
+    this.speed = 0;
+    this.pos.copy(this.home.pos);
+    this.heading = this.home.heading;
+    this.obj.position.copy(this.home.obj);
+    this.obj.quaternion.copy(this.home.rot);
+  }
+
   enter() {
     this.driver = true;
     this.speed = 0;

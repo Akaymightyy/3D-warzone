@@ -269,6 +269,13 @@ export class ZombieManager {
     }
   }
 
+  /** fresh run: clear the street and restart the spawner */
+  reset() {
+    for (const z of this.zombies) { z.state = STATE.DEAD; this._recycle(z); }
+    this.spawnTimer = 0.5;
+    this.spawnIdx = 0;
+  }
+
   /** gunfire alerts nearby zombies */
   alert(pos) {
     for (const z of this.zombies) {

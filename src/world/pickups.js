@@ -87,6 +87,10 @@ export class AmmoPickups {
     }
   }
 
+  reset() {
+    for (const it of this.items) { it.available = true; it.holder.visible = true; }
+  }
+
   update(dt, playerPos) {
     this.time += dt;
     for (const it of this.items) {

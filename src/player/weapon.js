@@ -405,6 +405,28 @@ export class Weapon {
     this.camera.userData.ads = v;
   }
 
+  /** fresh run: full ammo, rifle in hand */
+  reset() {
+    for (const def of this.defs) {
+      Object.assign(def._st, { mag: def.magSize, reserve: def.reserve, reloading: false, reloadT: 0 });
+    }
+    this.gun.remove(this.modelObj);
+    const m = this.models[0];
+    this.cur = 0;
+    this.modelObj = m.model;
+    this.muzzleZ = m.muzzleZ;
+    this.boltNodes = m.boltNodes;
+    this.gun.add(this.modelObj);
+    this.flash.position.z = this.muzzleZ * 0.62 - 0.05;
+    this.switching = this.pendingSwitch = this.boltAnim = -1;
+    this.cooldown = 0;
+    this.fireHeld = false;
+    this.setAds(false);
+    for (const b of this.boltNodes) b.position.set(0, 0, 0);
+    this.hud.setWeapon(this.def.name);
+    this.hud.setAmmo(this.mag, this.reserve);
+  }
+
   /** ammunition gained from pickups */
   addAmmo(amount) {
     const st = this.state;

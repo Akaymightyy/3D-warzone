@@ -102,6 +102,12 @@ function killPlayer() {
 function respawnPlayer() {
   game.dead = false;
   game.health = 100;
+  game.kills = 0;
+  game.survived = 0;
+  zombieMgr.reset();
+  weapon.reset();
+  pickups.reset();
+  truck.reset();
   game.mode = 'walk';
   hud.setHealth(100);
   controls.respawn();
@@ -130,6 +136,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   hud.setProgress(0.56, 'parking the pickup...');
   truck = new Truck({ scene, game, audio });
   await truck.load(loader);
+  truck.saveHome();
   game.truck = truck;
 
   hud.setProgress(0.62, 'staging ammunition...');
