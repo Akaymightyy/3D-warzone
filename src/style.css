@@ -238,3 +238,18 @@ canvas { touch-action: none; }
 @keyframes turn { 0%, 20% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
 
 .pausebtn { right: 128px !important; min-width: 38px; }
+
+/* ---------------- notch, rounded corners and home bar ---------------- */
+:root {
+  --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
+  --st: env(safe-area-inset-top, 0px);  --sb: env(safe-area-inset-bottom, 0px);
+}
+html, body { position: fixed; inset: 0; overscroll-behavior: none; }
+.vitals { margin-left: var(--sl); margin-top: var(--st); }
+.qbtn { margin-right: var(--sr); margin-top: var(--st); }
+.stats { margin-right: var(--sr); margin-top: var(--st); }
+@media (pointer: coarse) and (orientation: landscape) {
+  .health, .ammo { margin-bottom: var(--sb); }
+  .btn.fire, .btn.aim, .btn.reload, .btn.weapon, .btn.interact, .btn.sprint { margin-bottom: var(--sb); }
+}
+.rotate small { font-size: 11px; font-weight: 500; letter-spacing: .08em; color: #9aa2a8; padding: 0 28px; }

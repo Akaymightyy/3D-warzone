@@ -88,12 +88,18 @@ export function createRenderer(container, quality) {
   quality.applyTier = applyTier;
   applyTier();
 
-  window.addEventListener('resize', () => {
+  const resize = () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
     applyTier();
-  });
+  };
+  window.addEventListener('resize', resize);
+  window.visualViewport?.addEventListener('resize', resize);
+  // iPhones report the new size late after turning, so measure again
+  window.addEventListener('orientationchange', () => [100, 400, 900].forEach((ms) => setTimeout(resize, ms)));
+  // stop pinch-zoom in Safari, which ignores the viewport setting
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
 
   return { renderer, scene, camera, applyTier };
 }
