@@ -71,7 +71,7 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     'ammo_box.glb', 'barrel_rusty.glb', 'barrel_cap.glb',
     'brick_wall.glb', 'lantern.glb', 'marble_bust.glb',
     'quiver_tree.glb', 'maple.glb', 'rat.glb',
-    'jeep.glb', 'sandbag_wall.glb', 'gloves.glb'
+    'jeep.glb', 'danfo.glb', 'sandbag_wall.glb', 'gloves.glb'
   ];
   let done = 0;
   for (const f of files) {
@@ -167,6 +167,26 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
       }
     });
     obstacles.push({ x: J.position[0], z: J.position[2], r: 1.9 });
+  }
+
+  // Lagos Danfo bus (replaces the box van). Model front is -X, so +90deg to face +Z.
+  {
+    const V = CONFIG.van;
+    const bus = loaded['danfo.glb'].clone(true);
+    fitToSize(bus, 4.8);
+    const grp = new THREE.Group();
+    bus.rotation.y = Math.PI / 2;
+    grp.add(bus);
+    const bb = new THREE.Box3().setFromObject(grp);   // re-rest on ground and centre after rotating
+    const bc = bb.getCenter(new THREE.Vector3());
+    bus.position.set(bus.position.x - bc.x, bus.position.y - bb.min.y, bus.position.z - bc.z);
+    grp.position.set(V.position[0], 0, V.position[2]);
+    grp.rotation.y = V.rotY;
+    bus.traverse((n) => {
+      if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; n.userData.shootable = true; }
+    });
+    scene.add(grp);
+    shootables.push(grp);
   }
 
   // dropped gloves — storytelling detail on the checkpoint wall
