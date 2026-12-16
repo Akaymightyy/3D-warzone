@@ -382,7 +382,7 @@ export const CONFIG = {
     {
       file: 'rifle.glb', name: '7.62 BOLT-ACTION',
       auto: false, bolt: true, cooldown: 1.15, magSize: 5, reserve: 45, reserveMax: 90,
-      reloadTime: 2.1, damage: 130, adsFov: 50,
+      reloadTime: 2.1, damage: 130, adsFov: 50, scope: true, scopeFov: 14,
       hipPosition: [0.26, -0.24, -0.5], adsPosition: [0.0, -0.128, -0.34],
       hipRotation: [0.02, -0.10, 0.02],
       recoilZ: 0.09, recoilX: 0.035, kickPitch: 0.028, kickYaw: 0.014,

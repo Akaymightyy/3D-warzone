@@ -502,7 +502,7 @@ export class Weapon {
 
   /** draw gun + hands on top of the world */
   render(renderer) {
-    if (!this.gun.visible) return;
+    if (!this.gun.visible || this.scoped) return;
     if (this.viewCamera.aspect !== this.camera.aspect) {
       this.viewCamera.aspect = this.camera.aspect;
       this.viewCamera.updateProjectionMatrix();
@@ -542,7 +542,11 @@ export class Weapon {
     // ADS blend + fov
     const target = this.ads && !this.state.reloading ? 1 : 0;
     this.adsLerp = THREE.MathUtils.lerp(this.adsLerp, target, 1 - Math.exp(-14 * dt));
-    const wantFov = THREE.MathUtils.lerp(CONFIG.weapon.hipFov, this.def.adsFov, this.adsLerp);
+    // sniper: real scope (strong zoom + scope overlay, gun hidden while looking through it)
+    const aimFov = this.def.scope ? this.def.scopeFov : this.def.adsFov;
+    const wantFov = THREE.MathUtils.lerp(CONFIG.weapon.hipFov, aimFov, this.adsLerp);
+    this.scoped = !!this.def.scope && this.adsLerp > 0.82;
+    this.hud.setScope && this.hud.setScope(this.def.scope ? Math.max(0, (this.adsLerp - 0.7) / 0.3) : 0);
     if (Math.abs(this.camera.fov - wantFov) > 0.01) {
       this.camera.fov = wantFov;
       this.camera.updateProjectionMatrix();

@@ -34,6 +34,7 @@ export class FPControls {
     // touch state
     this.joy = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 };
     this.look = { id: -1, lx: 0, ly: 0 };
+    this.sensScale = 1;
 
     camera.rotation.order = 'YXZ';
     this._bind();
@@ -130,6 +131,7 @@ export class FPControls {
   }
 
   _lookDelta(dx, dy) {
+    dx *= this.sensScale; dy *= this.sensScale;   // slower look while zoomed
     this.yaw -= dx;
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy, -PITCH_MAX, PITCH_MAX);
   }

@@ -299,6 +299,13 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
         game.survived += dt;
       } else {
         lockon.update(dt);
+        // zoomed in = slower look + a little breathing sway through the scope
+        controls.sensScale = Math.max(0.22, camera.fov / CONFIG.weapon.hipFov);
+        if (weapon.scoped) {
+          const t = game.survived;
+          controls.yaw += Math.sin(t * 1.1) * 0.00018;
+          controls.pitch += Math.sin(t * 0.8 + 1) * 0.00014;
+        }
         controls.update(dt);
         weapon.update(dt, controls.moveState);
         game.survived += dt;

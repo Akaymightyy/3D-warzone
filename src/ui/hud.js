@@ -66,6 +66,7 @@ export class HUD {
           <span class="ch ch-l"></span><span class="ch ch-r"></span>
           <span class="dot"></span>
         </div>
+        <div class="scope" id="scope"><i></i></div>
         <div class="hitmarker"><span></span><span></span><span></span><span></span></div>
         <div class="ammo">
           <div class="mag" id="ammoMag">5</div>
@@ -287,6 +288,15 @@ export class HUD {
     const ch = this.el.hud.querySelector('.crosshair');
     ch.classList.add('flash');
     setTimeout(() => ch.classList.remove('flash'), 120);
+  }
+
+  /** 0..1 how far into the sniper scope we are */
+  setScope(a) {
+    if (a === this._scopeA) return;
+    this._scopeA = a;
+    const s = document.getElementById('scope');
+    if (s) s.style.opacity = a;
+    this.el.hud.classList.toggle('scoped', a > 0.5);
   }
 
   hitMarker(kill = false) {
