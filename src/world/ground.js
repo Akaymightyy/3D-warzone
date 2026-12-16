@@ -30,6 +30,60 @@ function isRoadRect(r) {
     o.x0 === r.x0 && o.x1 === r.x1 && o.z0 === r.z0 && o.z1 === r.z1);
 }
 
+/** manhole covers + drain grates (real scans), 2 instanced draw calls */
+function roadFurniture(scene, roads) {
+  const loader = new THREE.TextureLoader();
+  const load = (url, alpha) => {
+    const t = loader.load('/' + url);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  };
+  const inOther = (r, x, z) => roads.some((o) => o !== r &&
+    x > o.x0 - 3 && x < o.x1 + 3 && z > o.z0 - 3 && z < o.z1 + 3);
+  const holes = [], grates = [];
+  let k = 0;
+  for (const r of roads) {
+    const ns = (r.x1 - r.x0) < (r.z1 - r.z0);
+    const a0 = (ns ? r.z0 : r.x0) + 6, a1 = (ns ? r.z1 : r.x1) - 6;
+    const cc = ns ? (r.x0 + r.x1) / 2 : (r.z0 + r.z1) / 2;
+    const hw = ns ? (r.x1 - r.x0) / 2 : (r.z1 - r.z0) / 2;
+    for (let a = a0 + 3; a < a1; a += 17, k++) {
+      const lane = (k % 2 ? 1 : -1) * hw * 0.38;
+      const x = ns ? cc + lane : a, z = ns ? a : cc + lane;
+      if (!inOther(r, x, z)) holes.push([x, z, (k * 2.3) % 6.28]);
+    }
+    for (let a = a0 + 9; a < a1; a += 23, k++) {
+      const side = k % 2 ? 1 : -1;
+      const e = cc + side * (hw - 0.55);
+      const x = ns ? e : a, z = ns ? a : e;
+      if (!inOther(r, x, z)) grates.push([x, z, ns ? Math.PI / 2 : 0]);
+    }
+  }
+  const make = (list, map, w, d, rough) => {
+    if (!list.length) return;
+    const geo = new THREE.PlaneGeometry(w, d);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshStandardMaterial({
+      map, roughness: rough, metalness: 0.25, transparent: !!map.userData.alpha,
+      alphaTest: map.userData.alpha ? 0.5 : 0,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+    });
+    const im = new THREE.InstancedMesh(geo, mat, list.length);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    list.forEach(([x, z, ry], i) => {
+      q.setFromAxisAngle(up, ry);
+      m.compose(new THREE.Vector3(x, 0.012, z), q, new THREE.Vector3(1, 1, 1));
+      im.setMatrixAt(i, m);
+    });
+    im.receiveShadow = true;
+    scene.add(im);
+  };
+  const mh = load('textures/manhole.png'); mh.userData.alpha = true;
+  make(holes, mh, 1.15, 1.15, 0.7);
+  make(grates, load('textures/grate.jpg'), 0.95, 0.65, 0.65);
+}
+
 export function buildGround(scene, shootables) {
   const roads = CONFIG.nav.roads;
   const walk = CONFIG.nav.walk;
@@ -40,6 +94,8 @@ export function buildGround(scene, shootables) {
   const dirtTex = dirtTexture();
   const lotTex = concreteTexture('#84817a', 9);
   const dangerTex = asphaltTexture(1, 1);
+
+  roadFurniture(scene, roads);
 
   // ------------------------------------------------------- base terrain
   const base = new THREE.Mesh(
