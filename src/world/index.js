@@ -12,7 +12,7 @@ import { buildLighting } from './lighting.js';
 import { buildGround } from './ground.js';
 import { buildBuildings } from './buildings.js';
 import { buildVegetation } from './vegetation.js';
-import { makeBurnMaterial, burnShared } from './burn.js';
+import { makeBurnMaterial, battleDamage, burnShared } from './burn.js';
 import { buildVehicles } from './vehicles.js';
 import { buildProps } from './props.js';
 import { buildPowerLines } from './powerlines.js';
@@ -157,16 +157,7 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
   // abandoned military jeeps — rusted grime pass
   for (const J of CONFIG.jeeps) {
     const jeep = make('jeep.glb', { size: J.length, pos: [J.position[0], 0, J.position[2]], rotY: J.rotY });
-    jeep.traverse((n) => {
-      if (n.isMesh && n.material) {
-        n.material = n.material.clone();
-        const textured = n.material.map != null;
-        n.material.metalness = textured ? 0.25 : 0.35;
-        n.material.roughness = textured ? 0.8 : 0.72;
-        if (n.material.color && !textured) n.material.color.multiplyScalar(0.62); // grime the raw-gray mats
-        else if (n.material.color) n.material.color.multiplyScalar(0.8);          // fade the body paint
-      }
-    });
+    battleDamage(jeep, { burn: J.burn ?? 0.5, rust: J.rust ?? 0.7, ember: J.ember ?? 0, holes: J.holes ?? 6, height: 2.0, seed: 3 + Math.round(J.position[0]) });
     obstacles.push({ x: J.position[0], z: J.position[2], r: 1.9 });
   }
 
@@ -188,6 +179,7 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     });
     scene.add(grp);
     shootables.push(grp);
+    battleDamage(grp, { burn: 0.45, rust: 0.9, ember: 0, holes: 7, height: 2.0, seed: 21 });
   }
 
   // Burnt-out Ferrari wreck: windows blown out, tyres burnt away, charred paint, embers.

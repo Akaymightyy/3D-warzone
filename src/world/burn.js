@@ -113,3 +113,36 @@ export function makeBurnMaterial(src, o = {}) {
   mat.customProgramCacheKey = () => 'battleburn';
   return mat;
 }
+
+/**
+ * Swap every material under `root` for the battle-damage version and scatter
+ * bullet impacts on the real surface (raycast from outside). `root` must already
+ * be in the scene (world transform final) because holes are stored in world space.
+ */
+export function battleDamage(root, o = {}) {
+  const mats = new Map();
+  root.traverse((n) => {
+    if (!n.isMesh) return;
+    if (!mats.has(n.material)) mats.set(n.material, makeBurnMaterial(n.material, { ...o, holes: [] }));
+    n.material = mats.get(n.material);
+  });
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const c = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const R = Math.max(size.x, size.z) * 0.5 + 3;
+  const rc = new THREE.Raycaster();
+  const holes = [];
+  let seed = o.seed || 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const want = Math.min(8, o.holes ?? 6);
+  for (let k = 0; k < 80 && holes.length < want; k++) {
+    const a = rnd() * Math.PI * 2;
+    const y = box.min.y + size.y * (0.2 + rnd() * 0.55);
+    const from = new THREE.Vector3(c.x + Math.cos(a) * R, y, c.z + Math.sin(a) * R);
+    rc.set(from, new THREE.Vector3(c.x, y, c.z).sub(from).normalize());
+    const hit = rc.intersectObject(root, true)[0];
+    if (hit) holes.push(new THREE.Vector4(hit.point.x, hit.point.y, hit.point.z, 0.05 + rnd() * 0.04));
+  }
+  mats.forEach((m) => holes.forEach((h, i) => m.userData.burn.uHoles.value[i].copy(h)));
+}

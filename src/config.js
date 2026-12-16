@@ -95,9 +95,9 @@ export const CONFIG = {
 
   // abandoned military jeeps (GLB hero props)
   jeeps: [
-    { position: [-4.35, 0, -30.5], rotY: 0.32, length: 4.7 },   // city checkpoint
-    { position: [-55.0, 0, 9.5],   rotY: -0.5, length: 4.7 },  // military yard
-    { position: [-63.0, 0, -14.0], rotY: 0.9,  length: 4.7 }   // military south
+    { position: [-4.35, 0, -30.5], rotY: 0.32, length: 4.7, burn: 0.35, rust: 0.85, holes: 7 },   // city checkpoint
+    { position: [-55.0, 0, 9.5],   rotY: -0.5, length: 4.7, burn: 0.95, rust: 0.6, ember: 0.7, holes: 8 },  // military yard
+    { position: [-63.0, 0, -14.0], rotY: 0.9,  length: 4.7, burn: 0.6, rust: 0.7, holes: 6 }   // military south
   ],
 
   // -------------------------------------------------------- street pieces
