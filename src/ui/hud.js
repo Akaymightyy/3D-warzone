@@ -4,6 +4,8 @@
  * damage vignette, death screen, mobile buttons (fire / aim / reload /
  * sprint / weapon switch / interact), quality selector.
  */
+import { Menus } from './menus.js';
+
 export class HUD {
   constructor(root) {
     this.root = root;
@@ -35,26 +37,13 @@ export class HUD {
     this.root.appendChild(this.el.loading);
 
     // start / deploy
-    this.el.start = el(`
-      <div class="ov overlay hidden" id="start">
-        <div class="startbox">
-          <div class="stitle">OVERGROWN</div>
-          <div class="ssub">outbreak zone &mdash; sector 7</div>
-          <div class="hints" id="hints"></div>
-          <div class="deploy" id="deploybtn">TAP TO DEPLOY</div>
-        </div>
-      </div>`);
+    this.el.start = el(`<div class="ov overlay hidden" id="start"></div>`);
     this.root.appendChild(this.el.start);
 
     // pause
-    this.el.pause = el(`
-      <div class="ov overlay hidden" id="pause">
-        <div class="startbox">
-          <div class="stitle small">PAUSED</div>
-          <div class="deploy" id="resumebtn">CLICK TO RESUME</div>
-        </div>
-      </div>`);
+    this.el.pause = el(`<div class="ov overlay hidden" id="pause"></div>`);
     this.root.appendChild(this.el.pause);
+    this.menus = new Menus(this);
 
     // death screen
     this.el.death = el(`
@@ -94,6 +83,7 @@ export class HUD {
         <div class="driveprompt hidden" id="driveprompt">PRESS <b>E</b> — DRIVE</div>
         <div class="vignette" id="vignette"></div>
         <button class="qbtn" id="qbtn">GFX: AUTO</button>
+        <button class="qbtn pausebtn" id="pausebtn">II</button>
       </div>`);
     this.root.appendChild(this.el.hud);
 
@@ -140,6 +130,7 @@ export class HUD {
       e.stopPropagation();
       this.qIdx = (this.qIdx + 1) % this.qLevels.length;
       qbtn.textContent = `GFX: ${this.qLevels[this.qIdx]}`;
+      this.menus.s.quality = this.qIdx; this.menus.persist();
       this.onQuality && this.onQuality(this.qIdx);
     });
 
@@ -153,6 +144,8 @@ export class HUD {
       this.el.start.classList.add('hidden');
       this.el.hud.classList.remove('hidden');
       if (this.el.touch) this.el.touch.classList.remove('hidden');
+      if (this.menus.s.quality) this.setQuality(this.menus.s.quality);
+      this.onLoadoutPick && this.onLoadoutPick(this.menus.s.weapon);
       this.onStart && this.onStart();
       // best effort: fullscreen + landscape lock (not every browser allows it)
       if (this.isTouch) {
@@ -161,11 +154,12 @@ export class HUD {
           .catch(() => {});
       }
     };
-    this.el.start.addEventListener('click', deploy);
-    this.el.start.addEventListener('touchend', (e) => { e.preventDefault(); deploy(); }, { passive: false });
-    this.el.pause.addEventListener('click', () => {
-      this.el.pause.classList.add('hidden');
-      this.onResume && this.onResume();
+    const dbtn = document.getElementById('deploybtn');
+    dbtn.addEventListener('click', deploy);
+    dbtn.addEventListener('touchend', (e) => { e.preventDefault(); deploy(); }, { passive: false });
+    document.getElementById('pausebtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onPauseBtn && this.onPauseBtn();
     });
     document.getElementById('redeploybtn').addEventListener('click', () => {
       this.el.death.classList.add('hidden');
@@ -293,11 +287,32 @@ export class HUD {
     }, kill ? 260 : 140);
   }
 
-  showPause() {
+  showPause(kills = 0, seconds = 0) {
+    this.menus.showPause(kills, seconds);
     this.el.pause.classList.remove('hidden');
   }
 
+  resumeFromPause() {
+    this.el.pause.classList.add('hidden');
+    this.onResume && this.onResume();
+  }
+
+  restartFromPause() {
+    this.el.pause.classList.add('hidden');
+    this.el.hud.classList.remove('hidden');
+    if (this.el.touch) this.el.touch.classList.remove('hidden');
+    this.onRedeploy && this.onRedeploy();
+  }
+
+  /** set graphics tier from a menu (keeps the in-game GFX button in sync) */
+  setQuality(idx) {
+    this.qIdx = idx;
+    document.getElementById('qbtn').textContent = `GFX: ${this.qLevels[idx]}`;
+    this.onQuality && this.onQuality(idx);
+  }
+
   die(kills, seconds) {
+    this.menus.recordRun(kills, seconds);
     const m = Math.floor(seconds / 60);
     const s = Math.floor(seconds % 60);
     const stats = document.getElementById('deathstats');

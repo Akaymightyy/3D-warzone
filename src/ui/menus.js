@@ -1,0 +1,199 @@
+/**
+ * Main menu + pause menu (DOM). Look: dark teal tactical UI with orange accents.
+ * Owns no game state: it calls back into the HUD (onStart, onResume, onRedeploy,
+ * onLoadoutPick, onSound, setQuality).
+ */
+import './menus.css';
+import { CONFIG } from '../config.js';
+
+const LS = 'wz_menu_v1';
+const load = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } };
+const save = (o) => { try { localStorage.setItem(LS, JSON.stringify(o)); } catch { /* private mode */ } };
+
+const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+export class Menus {
+  constructor(hud) {
+    this.hud = hud;
+    this.s = Object.assign({ weapon: 0, sound: true, quality: 0, bestKills: 0, bestTime: 0 }, load());
+    this.defs = CONFIG.weapons;
+    this.sel = Math.min(this.s.weapon, this.defs.length - 1);
+    this._buildMain();
+    this._buildPause();
+  }
+
+  persist() { save(this.s); }
+
+  /* ------------------------------------------------------------- main */
+  _buildMain() {
+    const o = this.hud.el.start;
+    o.classList.add('mmov');
+    o.innerHTML = `
+      <div class="mm">
+        <div class="mm-fog"></div>
+        <header class="mm-top">
+          <div class="mm-brand">OVER<b>GROWN</b></div>
+          <nav class="mm-tabs">
+            <button data-tab="home" class="on">HOME</button>
+            <button data-tab="loadout">LOADOUT</button>
+            <button data-tab="settings">SETTINGS</button>
+            <button data-tab="credits">CREDITS</button>
+          </nav>
+          <div class="mm-ver">SECTOR 7</div>
+        </header>
+        <main class="mm-main">
+          <div class="mm-left">
+            <section class="mm-panel" data-pane="home">
+              <h3 class="mm-h">BRIEFING</h3>
+              <p class="mm-p">The outbreak has taken the city. Hold the districts, loot ammo, find the truck, and stay alive as long as you can.</p>
+              <h3 class="mm-h">CONTROLS</h3>
+              <div class="hints" id="hints"></div>
+            </section>
+            <section class="mm-panel" data-pane="loadout" hidden></section>
+            <section class="mm-panel" data-pane="settings" hidden></section>
+            <section class="mm-panel" data-pane="credits" hidden>
+              <h3 class="mm-h">CREDITS</h3>
+              <p class="mm-p">Game by Awwal Abdulhakeem &mdash; Akay Mighty Concept.<br>Built with Three.js.</p>
+              <p class="mm-p">3D models: jeep (mortalityrexotable), sandbag wall (wallstreetgoat), Lagos Danfo bus (Iam_thearchitect), all CC-BY-4.0 via Sketchfab. Full list in CREDITS.md.</p>
+            </section>
+          </div>
+          <div class="mm-right">
+            <div class="mm-title">OVERGROWN</div>
+            <div class="mm-sub">ZOMBIE WARZONE</div>
+            <div class="mm-eq">PRIMARY &nbsp;<b id="mmeq"></b></div>
+            <button class="mm-deploy" id="deploybtn">DEPLOY</button>
+          </div>
+        </main>
+        <footer class="mm-bot">
+          <span>BEST KILLS &nbsp;<b id="mmbk">0</b></span>
+          <span>BEST SURVIVAL &nbsp;<b id="mmbt">0:00</b></span>
+        </footer>
+      </div>`;
+    this.main = o;
+    o.querySelectorAll('.mm-tabs button').forEach((b) =>
+      b.addEventListener('click', () => this._tab(b.dataset.tab)));
+    this._renderLoadout();
+    this._renderSettings(o.querySelector('[data-pane="settings"]'));
+    this.refresh();
+  }
+
+  _tab(name) {
+    this.main.querySelectorAll('.mm-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+    this.main.querySelectorAll('.mm-panel').forEach((p) => { p.hidden = p.dataset.pane !== name; });
+  }
+
+  refresh() {
+    this.main.querySelector('#mmeq').textContent = this.defs[this.s.weapon].name;
+    this.main.querySelector('#mmbk').textContent = this.s.bestKills;
+    this.main.querySelector('#mmbt').textContent = fmtTime(this.s.bestTime);
+  }
+
+  _renderLoadout() {
+    const pane = this.main.querySelector('[data-pane="loadout"]');
+    const D = this.defs;
+    const maxDmg = Math.max(...D.map((d) => d.damage));
+    const rpm = (d) => Math.round(60 / d.cooldown);
+    const maxRpm = Math.max(...D.map(rpm));
+    const maxMag = Math.max(...D.map((d) => d.magSize));
+    const draw = () => {
+      const d = D[this.sel];
+      const bar = (label, v, max, txt) =>
+        `<div class="st">${label}<i><u style="width:${Math.max(6, (v / max) * 100)}%"></u></i><span>${txt}</span></div>`;
+      pane.innerHTML = `
+        <h3 class="mm-h">PRIMARY WEAPON</h3>
+        <div class="lo">
+          <div class="lo-list">${D.map((w, i) => `
+            <button class="lo-card ${i === this.sel ? 'on' : ''}" data-i="${i}">
+              <div class="n">${w.name}</div>
+              <div class="s">${w.auto ? 'AUTO' : w.bolt ? 'BOLT' : 'SEMI'} &middot; MAG ${w.magSize}</div>
+            </button>`).join('')}</div>
+          <div class="lo-det">
+            <h4>${d.name}</h4>
+            ${bar('DAMAGE', d.damage, maxDmg, d.damage)}
+            ${bar('RATE', rpm(d), maxRpm, rpm(d))}
+            ${bar('MAGAZINE', d.magSize, maxMag, d.magSize)}
+            ${bar('RESERVE', d.reserve, 210, d.reserve)}
+            <button class="lo-btn ${this.sel === this.s.weapon ? 'done' : ''}" id="loeq">${this.sel === this.s.weapon ? 'EQUIPPED' : 'EQUIP'}</button>
+          </div>
+        </div>`;
+      pane.querySelectorAll('.lo-card').forEach((c) =>
+        c.addEventListener('click', () => { this.sel = +c.dataset.i; draw(); }));
+      pane.querySelector('#loeq').addEventListener('click', () => {
+        this.s.weapon = this.sel; this.persist(); this.refresh(); draw();
+      });
+    };
+    draw();
+  }
+
+  /** graphics + sound rows (used by both the main menu and pause) */
+  _renderSettings(host) {
+    const Q = ['AUTO', 'LOW', 'MED', 'HIGH'];
+    const draw = () => {
+      host.innerHTML = `
+        <h3 class="mm-h">SETTINGS</h3>
+        <div class="row">GRAPHICS<div class="seg" data-k="q">${Q.map((q, i) => `<button data-v="${i}" class="${i === this.s.quality ? 'on' : ''}">${q}</button>`).join('')}</div></div>
+        <div class="row">SOUND<div class="seg" data-k="s"><button data-v="1" class="${this.s.sound ? 'on' : ''}">ON</button><button data-v="0" class="${this.s.sound ? '' : 'on'}">OFF</button></div></div>`;
+      host.querySelectorAll('[data-k="q"] button').forEach((b) => b.addEventListener('click', () => {
+        this.s.quality = +b.dataset.v; this.persist(); this.hud.setQuality(this.s.quality); redrawAll();
+      }));
+      host.querySelectorAll('[data-k="s"] button').forEach((b) => b.addEventListener('click', () => {
+        this.s.sound = b.dataset.v === '1'; this.persist();
+        this.hud.onSound && this.hud.onSound(this.s.sound); redrawAll();
+      }));
+    };
+    (this._setHosts ||= []).push(draw);
+    const redrawAll = () => this._setHosts.forEach((f) => f());
+    draw();
+  }
+
+  /* ------------------------------------------------------------ pause */
+  _buildPause() {
+    const o = this.hud.el.pause;
+    o.classList.add('pmov');
+    o.innerHTML = `
+      <div class="pm">
+        <div class="pm-box">
+          <div class="pm-col">
+            <h2 class="pm-title">PAUSED</h2>
+            <div class="pm-sub">OVERGROWN &middot; SECTOR 7</div>
+            <div class="pm-run"><div>KILLS<b id="pmk">0</b></div><div>SURVIVED<b id="pmt">0:00</b></div></div>
+            <button class="pm-btn main" id="resumebtn">RESUME</button>
+            <button class="pm-btn" id="pmrestart">RESTART RUN</button>
+            <button class="pm-btn" id="pmset">SETTINGS</button>
+            <button class="pm-btn" id="pmmenu">MAIN MENU</button>
+          </div>
+          <div class="pm-col" id="pmright">
+            <h3 class="mm-h">CONTROLS</h3>
+            <div class="mm-keys" id="pmkeys"></div>
+            <div class="pm-set" id="pmsettings" hidden></div>
+          </div>
+        </div>
+      </div>`;
+    this.pause = o;
+    this._renderSettings(o.querySelector('#pmsettings'));
+    o.querySelector('#pmset').addEventListener('click', () => {
+      const st = o.querySelector('#pmsettings');
+      st.hidden = !st.hidden;
+      o.querySelector('#pmkeys').previousElementSibling.hidden = !st.hidden;
+      o.querySelector('#pmkeys').hidden = !st.hidden;
+    });
+    o.querySelector('#resumebtn').addEventListener('click', () => this.hud.resumeFromPause());
+    o.querySelector('#pmrestart').addEventListener('click', () => this.hud.restartFromPause());
+    o.querySelector('#pmmenu').addEventListener('click', () => { location.reload(); });
+  }
+
+  showPause(kills, seconds) {
+    this.pause.querySelector('#pmk').textContent = kills;
+    this.pause.querySelector('#pmt').textContent = fmtTime(seconds);
+    const keys = this.hud.isTouch
+      ? 'LEFT STICK <b>MOVE</b><br>RIGHT SIDE <b>LOOK</b><br>FIRE / AIM / R<br>SWAP <b>WEAPON</b> &middot; USE <b>VEHICLE</b>'
+      : 'WASD <b>MOVE</b> &middot; MOUSE <b>LOOK</b><br>LMB <b>FIRE</b> &middot; RMB <b>AIM</b><br>R <b>RELOAD</b> &middot; 1-4 <b>WEAPONS</b><br>E <b>DRIVE TRUCK</b> &middot; SHIFT <b>SPRINT</b>';
+    this.pause.querySelector('#pmkeys').innerHTML = keys;
+  }
+
+  recordRun(kills, seconds) {
+    if (kills > this.s.bestKills) this.s.bestKills = kills;
+    if (seconds > this.s.bestTime) this.s.bestTime = seconds;
+    this.persist(); this.refresh();
+  }
+}

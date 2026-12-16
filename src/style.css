@@ -219,3 +219,5 @@ canvas { touch-action: none; }
   }
 }
 @keyframes turn { 0%, 20% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+
+.pausebtn { right: 128px !important; min-width: 38px; }

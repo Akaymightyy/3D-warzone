@@ -43,6 +43,7 @@ const game = {
   kills: 0,
   survived: 0,                  // seconds
   dead: false,
+  paused: false,
   playerPos: controls_pos(),
   obstacles: [],                // world obstacles + effects (shared with AI)
   shootables: [],               // set by buildWorld
@@ -161,22 +162,35 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   hud.setProgress(1, 'ready');
 
   // wire input events
-  controls.onFire = () => weapon.tryFire();
+  controls.onFire = () => { if (!game.paused) weapon.tryFire(); };
   controls.onFireHeld = (v) => weapon.setFireHeld(v);
   controls.onAds = (v) => weapon.setAds(v);
   controls.onReload = () => weapon.reload();
   controls.onWeaponKey = (idx) => weapon.switchTo(idx);
-  controls.onPause = () => hud.showPause();
+  const doPause = () => {
+    if (game.dead || game.paused || !hud.el.start.classList.contains('hidden')) return;
+    game.paused = true;
+    weapon.setFireHeld(false);
+    audio.ctx?.suspend?.();
+    hud.showPause(game.kills, game.survived);
+  };
+  controls.onPause = doPause;
+  hud.onPauseBtn = () => { document.exitPointerLock?.(); doPause(); };
+  hud.onLoadoutPick = (i) => weapon.switchTo(i);
+  let soundOn = true;
+  const applySound = () => { if (audio.master) audio.master.gain.value = soundOn ? 0.85 : 0; };
+  hud.onSound = (on) => { soundOn = on; applySound(); };
+  soundOn = hud.menus.s.sound;
   controls.onInteract = () => tryInteract();
 
-  hud.onStart = () => { audio.init(); controls.lock(); };
-  hud.onResume = () => controls.lock();
-  hud.onFire = () => weapon.tryFire();
+  hud.onStart = () => { audio.init(); applySound(); controls.lock(); };
+  hud.onResume = () => { game.paused = false; audio.ctx?.resume?.(); controls.lock(); };
+  hud.onFire = () => { if (!game.paused) weapon.tryFire(); };
   hud.onFireHeld = (v) => weapon.setFireHeld(v);
   hud.onReload = () => weapon.reload();
   hud.onSwitch = () => weapon.cycleWeapon(1);
   hud.onInteract = () => tryInteract();
-  hud.onRedeploy = () => { respawnPlayer(); controls.lock(); };
+  hud.onRedeploy = () => { game.paused = false; audio.ctx?.resume?.(); respawnPlayer(); controls.lock(); };
 
   setTimeout(() => hud.showStart(), 250);
 
@@ -217,7 +231,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     const sideways = !portraitPhone.matches;
     if (!sideways) weapon.setFireHeld(false);
 
-    if (!game.dead && sideways) {
+    if (!game.dead && sideways && !game.paused) {
       if (game.mode === 'drive') {
         // driving input from keys/joystick
         const k = controls.keys;
