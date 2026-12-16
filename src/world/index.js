@@ -61,7 +61,7 @@ export async function buildWorld(ctx, onProgress) {
   const files = [
     'rifle.glb', 'ammo_box.glb', 'barrel_rusty.glb', 'barrel_cap.glb',
     'brick_wall.glb', 'lantern.glb', 'marble_bust.glb',
-    'quiver_tree.glb', 'maple.glb', 'rat.glb', 'jeep.glb', 'sandbags.glb'
+    'quiver_tree.glb', 'maple.glb', 'rat.glb', 'jeep.glb', 'danfo.glb', 'sandbags.glb'
   ];
   let done = 0;
   for (const f of files) {
@@ -88,27 +88,27 @@ export async function buildWorld(ctx, onProgress) {
     return o;
   };
 
-  // abandoned jeep (replaces the old box sedan; model front is -X, so +90deg)
-  {
-    const jp = CONFIG.car.position;
-    const jeep = loaded['jeep.glb'].clone(true);
-    fitToSize(jeep, 4.9);
+  // GLB vehicles. fwd = rotation that turns the model's front toward +Z.
+  const placeVehicle = (file, { length, fwd, pos, rotY }) => {
+    const v = loaded[file].clone(true);
+    fitToSize(v, length);
     const grp = new THREE.Group();
-    jeep.rotation.y = Math.PI / 2;
-    grp.add(jeep);
-    // re-rest on ground after rotation
-    const jb = new THREE.Box3().setFromObject(grp);
-    jeep.position.y -= jb.min.y;
-    const jc = jb.getCenter(new THREE.Vector3());
-    jeep.position.x -= jc.x; jeep.position.z -= jc.z;
-    grp.position.set(jp[0], 0, jp[2]);
-    grp.rotation.y = CONFIG.car.rotY;
-    jeep.traverse((n) => {
+    v.rotation.y = fwd;
+    grp.add(v);
+    const vb = new THREE.Box3().setFromObject(grp);   // re-rest on ground, centre it
+    const vc = vb.getCenter(new THREE.Vector3());
+    v.position.set(v.position.x - vc.x, v.position.y - vb.min.y, v.position.z - vc.z);
+    grp.position.set(pos[0], 0, pos[2]);
+    grp.rotation.y = rotY;
+    v.traverse((n) => {
       if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; n.userData.shootable = true; }
     });
     scene.add(grp);
     shootables.push(grp);
-  }
+    return grp;
+  };
+  placeVehicle('jeep.glb', { length: 4.9, fwd: Math.PI / 2, pos: CONFIG.car.position, rotY: CONFIG.car.rotY });
+  placeVehicle('danfo.glb', { length: 4.8, fwd: Math.PI / 2, pos: CONFIG.van.position, rotY: CONFIG.van.rotY });
 
   // sandbag walls: one instanced mesh for every wall
   {

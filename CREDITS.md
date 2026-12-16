@@ -10,3 +10,6 @@
 - **Sandbags / Sandbag Wall - Low Poly** by wallstreetgoat (https://sketchfab.com/wallstreetgoat),
   licensed CC-BY-4.0. Source: https://sketchfab.com/3d-models/sandbags-sandbag-wall-low-poly-38f07ac2de9b484c952e72353c606b5d
   Changes: textures converted to 1024px JPEG, meshopt-compressed, instanced and scaled at runtime.
+- **Lagos Danfo Bus** by Iam_thearchitect (https://sketchfab.com/arcoma330),
+  licensed CC-BY-4.0. Source: https://sketchfab.com/3d-models/lagos-danfo-bus-41b71827dcc94339b627fb79d9a7adb7
+  Changes: simplified to ~18k triangles, textures converted to 1024px JPEG, meshopt-compressed.
