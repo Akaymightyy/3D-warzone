@@ -22,6 +22,9 @@ export class Truck {
     this._camPos = new THREE.Vector3();
     this._v = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
+    this._v3 = new THREE.Vector3();
+    this.steerSm = 0;
+    this._shake = 0;
   }
 
   async load(loader) {
@@ -96,6 +99,8 @@ export class Truck {
   exit(playerPos) {
     this.driver = false;
     this.audio.engineStop();
+    // keep rolling: update() coasts the truck to a halt after the driver
+    // hops out, so speed is intentionally NOT zeroed here
     // drop the player on walkable ground beside the truck — never inside
     // a wall or off the nav network. Try both sides, then behind/front,
     // then a ring of angles; fall back to the truck position.
@@ -129,6 +134,30 @@ export class Truck {
   }
 
   /**
+   * Solid-body probe: is the truck blocked at a candidate center + front
+   * axle point? Checks obstacle circles/rects and the road network.
+   */
+  _blocked(nx, nz, fx, fz) {
+    const obs = this.game.obstacles;
+    for (let i = 0; i < obs.length; i++) {
+      const o = obs[i];
+      if (o.rect) {
+        if (circleRectOverlap(nx, nz, 1.1, o.rect)) return true;
+        if (circleRectOverlap(fx, fz, 0.95, o.rect)) return true;
+        continue;
+      }
+      let dx = nx - o.x, dz = nz - o.z;
+      let r = o.r + 1.1;
+      if (dx * dx + dz * dz < r * r) return true;
+      dx = fx - o.x; dz = fz - o.z;
+      r = o.r + 0.95;
+      if (dx * dx + dz * dz < r * r) return true;
+    }
+    // stay on the district road network (alleys are too narrow)
+    return !isRoad(nx, nz, 1.15) || !isRoad(fx, fz, 0.95);
+  }
+
+  /**
    * @param dt delta
    * @param input { throttle -1..1, steer -1..1 }
    * @param camera the camera (chase mode while driving)
@@ -136,6 +165,7 @@ export class Truck {
   update(dt, input, camera, yaw) {
     if (!this.obj) return;
     const C = CONFIG.truck;
+    const fwd = this._forward(this._v3);
 
     if (this.driver) {
       // ---- arcade drive
@@ -147,32 +177,24 @@ export class Truck {
       }
       this.speed = THREE.MathUtils.clamp(this.speed, -C.maxRev, C.maxFwd);
 
-      // steering scales down at standstill, inverts in reverse
-      const steerAuth = THREE.MathUtils.clamp(Math.abs(this.speed) / 4, 0, 1);
-      this.heading -= input.steer * steerAuth * 1.5 * dt * Math.sign(this.speed || 1);
+      // ---- steering: smoothed input, authority ramps in then eases off
+      // near top speed so the truck feels planted, inverts in reverse
+      this.steerSm = THREE.MathUtils.lerp(this.steerSm ?? 0, input.steer, 1 - Math.exp(-9 * dt));
+      const speedK = Math.min(1, Math.abs(this.speed) / 5);
+      const steerAuth = speedK * (1 - 0.4 * Math.abs(this.speed) / C.maxFwd);
+      this.heading -= this.steerSm * steerAuth * 2.0 * dt * Math.sign(this.speed || 1);
 
-      // integrate
-      const fwd = this._forward(this._v);
+      // ---- integrate with front/rear axle probes (oriented body)
+      this._forward(fwd);
       const nx = this.pos.x + fwd.x * this.speed * dt;
       const nz = this.pos.z + fwd.z * this.speed * dt;
+      const fx = nx + fwd.x * 1.7, fz = nz + fwd.z * 1.7;
 
-      // ---- collisions with world obstacles
-      let blocked = false;
-      for (const o of this.game.obstacles) {
-        if (o.rect) {
-          if (circleRectOverlap(nx, nz, 1.6, o.rect)) { blocked = true; break; }
-          continue;
+      if (this._blocked(nx, nz, fx, fz)) {
+        if (Math.abs(this.speed) > 6) {
+          this.audio.crashThud();
+          this._shake = 0.35;                       // camera kick on hard hits
         }
-        const dx = nx - o.x, dz = nz - o.z;
-        const d2 = dx * dx + dz * dz;
-        const r = o.r + 1.6;
-        if (d2 < r * r && d2 > 1e-6) { blocked = true; break; }
-      }
-      // stay on the district road network (alleys are too narrow)
-      if (!blocked && !isRoad(nx, nz)) blocked = true;
-
-      if (blocked) {
-        if (Math.abs(this.speed) > 6) this.audio.crashThud();
         this.speed *= -0.22;
       } else {
         this.pos.x = nx;
@@ -194,8 +216,11 @@ export class Truck {
         }
       }
 
-      // ---- chase camera
-      const camDist = 7.6, camH = 3.3;
+      // ---- chase camera: speed look-ahead, pulls back and widens FOV
+      // with velocity, banks gently into steering
+      const k = Math.abs(this.speed) / C.maxFwd;
+      const camDist = 7.2 + k * 1.6;
+      const camH = 3.1 + k * 0.5;
       const back = this._forward(this._v).multiplyScalar(-camDist);
       const orbit = new THREE.Vector3(
         Math.sin(yaw + this.heading) * 2.0, 0, Math.cos(yaw + this.heading) * 2.0);
@@ -205,12 +230,41 @@ export class Truck {
         this.pos.z + back.z + orbit.z * 0.6
       );
       camera.position.lerp(this._camPos, 1 - Math.exp(-5 * dt));
-      camera.lookAt(this.pos.x, 1.4, this.pos.z);
+      camera.lookAt(
+        this.pos.x + fwd.x * (1.6 + this.speed * 0.30),
+        1.4,
+        this.pos.z + fwd.z * (1.6 + this.speed * 0.30)
+      );
+      // bank + crash shake
+      camera.rotation.z += this.steerSm * 0.035 * k * (this.speed < 0 ? -1 : 1);
+      if (this._shake > 0) {
+        this._shake = Math.max(0, this._shake - dt * 1.6);
+        camera.position.y += (Math.random() - 0.5) * 0.14 * this._shake;
+        camera.position.x += (Math.random() - 0.5) * 0.14 * this._shake;
+      }
+      const wantFov = 62 + k * 10;
+      if (Math.abs(camera.fov - wantFov) > 0.05) {
+        camera.fov = wantFov;
+        camera.updateProjectionMatrix();
+      }
       // keep the FP gun out of sight while driving
       this.game.hideViewmodel(true);
 
       // engine pitch follows speed
       this.audio.engineSpeed(Math.abs(this.speed) / C.maxFwd);
+
+    } else if (Math.abs(this.speed) > 0.02) {
+      // ---- coasting to a stop after the driver hopped out mid-run
+      this.speed = THREE.MathUtils.lerp(this.speed, 0, 1 - Math.exp(-1.5 * dt));
+      const nx = this.pos.x + fwd.x * this.speed * dt;
+      const nz = this.pos.z + fwd.z * this.speed * dt;
+      const fx = nx + fwd.x * 1.7, fz = nz + fwd.z * 1.7;
+      if (this._blocked(nx, nz, fx, fz)) {
+        this.speed = 0;
+      } else {
+        this.pos.x = nx;
+        this.pos.z = nz;
+      }
     }
 
     // write transform (also while parked)
