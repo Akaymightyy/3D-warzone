@@ -49,11 +49,12 @@ export class Menus {
         <img class="mm-soldier" src="/ui/soldier.svg" alt="" draggable="false">
         <div class="mm-vig"></div>
         <header class="mm-head">
-          <div class="mm-title">OVER<b>GROWN</b></div>
-          <div class="mm-sub">ZOMBIE WARZONE</div>
+          <div class="mm-title">3D WAR<b>ZONE</b><span class="mm-ob">OUTBREAK</span></div>
+          <div class="mm-sub">SURVIVE THE OUTBREAK.</div>
         </header>
         <main class="mm-menu">
-          <button class="mm-play" id="deploybtn">PLAY</button>
+          <button class="mm-play" id="deploybtn">FREE ROAM</button>
+          <button class="mm-eq" data-tab="campaign">CAMPAIGN &nbsp;&#9656;</button>
           <button class="mm-eq" data-tab="loadout">PRIMARY &nbsp;<b id="mmeq"></b> &nbsp;&#9656;</button>
           <nav class="mm-links">
             <button data-tab="settings">SETTINGS</button>
@@ -67,6 +68,16 @@ export class Menus {
             <h3 class="mm-h">HOW TO PLAY</h3>
             <p class="mm-p">The outbreak has taken the city. Loot ammo and medkits, survive each wave, find the truck.</p>
             <div class="hints" id="hints"></div>
+          </div>
+          <div class="mm-panel" data-pane="campaign" hidden>
+            <h3 class="mm-h">CAMPAIGN</h3>
+            <p class="mm-p">Story operations deploy with the next update. FREE ROAM survival is live now.</p>
+            <div class="cmp">
+              <div class="cmp-m locked"><b>M01</b><span>THE RESCUE OPERATION</span><i>LOCKED</i></div>
+              <div class="cmp-m locked"><b>M02</b><span>SUPPLY RUN</span><i>LOCKED</i></div>
+              <div class="cmp-m locked"><b>M03</b><span>THE LOST SQUAD</span><i>LOCKED</i></div>
+              <div class="cmp-m locked"><b>M04</b><span>NIGHTFALL</span><i>LOCKED</i></div>
+            </div>
           </div>
           <div class="mm-panel" data-pane="loadout" hidden></div>
           <div class="mm-panel" data-pane="settings" hidden></div>
@@ -170,7 +181,7 @@ export class Menus {
         <div class="pm-box">
           <div class="pm-col">
             <h2 class="pm-title">PAUSED</h2>
-            <div class="pm-sub">OVERGROWN &middot; SECTOR 7</div>
+            <div class="pm-sub">OUTBREAK &middot; SECTOR 7</div>
             <div class="pm-run"><div>KILLS<b id="pmk">0</b></div><div>SURVIVED<b id="pmt">0:00</b></div></div>
             <button class="pm-btn main" id="resumebtn">RESUME</button>
             <button class="pm-btn" id="pmrestart">RESTART RUN</button>
