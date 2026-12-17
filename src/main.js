@@ -266,7 +266,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   game.tryInteract = tryInteract;
 
   // debug hook
-  window.__WZ__ = { scene, camera, renderer, quality, world, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, THREE, nav: { isWalkable, isRoad, districtAt } };
+  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, THREE, nav: { isWalkable, isRoad, districtAt } };
 
   /* ----------------------------------------------------------- loop */
   const clock = new THREE.Clock();
@@ -326,7 +326,25 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
           const near = zs.reduce((a, z) =>
             z.pos.distanceTo(game.playerPos) < a.pos.distanceTo(game.playerPos) ? z : a);
           const d = near.pos.distanceTo(game.playerPos);
-          if (d < 30) audio.zombieGroan(Math.max(0.06, 0.55 - d * 0.017), 0.85 + Math.random() * 0.4);
+          if (d < 30) {
+            // pan toward the side the zombie is on (camera right vector)
+            const e = camera.matrixWorld.elements;
+            const dx = near.pos.x - game.playerPos.x, dz = near.pos.z - game.playerPos.z;
+            const pan = (dx * e[0] + dz * e[2]) / (d || 1);
+            audio.zombieGroan(Math.max(0.06, 0.55 - d * 0.017), 0.85 + Math.random() * 0.4, pan);
+          }
+        }
+      }
+
+      // footsteps (one per head-bob step) + heartbeat when hurt badly
+      if (game.mode === 'walk' && !game.dead) {
+        const ms = controls.moveState;
+        const step = Math.floor(ms.bobPhase / Math.PI);
+        if (ms.moving && step !== game._lastStep) audio.footstep(ms.sprinting);
+        game._lastStep = step;
+        if (game.health < 35) {
+          game._beat = (game._beat || 0) - dt;
+          if (game._beat <= 0) { audio.heartbeat(); game._beat = 0.45 + game.health / 35 * 0.7; }
         }
       }
 

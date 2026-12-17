@@ -125,7 +125,7 @@ export class AudioFX {
 
   hitFlesh() { this._noiseBurst({ dur: 0.14, freq: 300, gain: 0.5, type: 'lowpass' }); }
 
-  zombieGroan(gain = 0.5, pitch = 1.0) {
+  zombieGroan(gain = 0.5, pitch = 1.0, pan = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
@@ -146,9 +146,48 @@ export class AudioFX {
     const lg = this.ctx.createGain();
     lg.gain.value = 9;
     lfo.connect(lg); lg.connect(osc.frequency);
-    osc.connect(f); f.connect(g); g.connect(this.master);
+    osc.connect(f); f.connect(g);
+    if (pan && this.ctx.createStereoPanner) {
+      const sp = this.ctx.createStereoPanner();
+      sp.pan.value = Math.max(-1, Math.min(1, pan));
+      g.connect(sp); sp.connect(this.master);
+    } else g.connect(this.master);
     osc.start(t); lfo.start(t);
     osc.stop(t + 1); lfo.stop(t + 1);
+  }
+
+  /** soft footstep: dull noise tap (run = harder, brighter) */
+  footstep(run = false) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = (run ? 260 : 190) * (0.9 + Math.random() * 0.25); f.Q.value = 0.9;
+    const g = this.ctx.createGain();
+    const v = run ? 0.32 : 0.2;
+    g.gain.setValueAtTime(v, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(t, Math.random() * 0.8); src.stop(t + 0.12);
+  }
+
+  /** low-health heartbeat: lub-dub */
+  heartbeat() {
+    if (!this.ctx) return;
+    const beat = (delay, gain) => {
+      const t = this.ctx.currentTime + delay;
+      const o = this.ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(70, t);
+      o.frequency.exponentialRampToValueAtTime(38, t + 0.13);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(gain, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      o.connect(g); g.connect(this.master);
+      o.start(t); o.stop(t + 0.2);
+    };
+    beat(0, 0.55); beat(0.2, 0.4);
   }
 
   zombieDeath() { this.zombieGroan(0.55, 0.72); }
