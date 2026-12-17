@@ -47,7 +47,19 @@ export const MISSIONS = [
       { id: 'extract', type: 'escort',  text: 'ESCORT THE SURVIVOR TO EXTRACTION',   pos: [0, -4],    radius: 8, survivorAt: [-61.5, -12.5], enter: ['success', 'SURVIVOR FOUND — GET TO EXTRACTION'] }
     ]
   },
-  { id: 'm04', name: 'NIGHTFALL',      brief: 'Restore power to the industrial facility under heavy infestation, then get out before the horde closes in.', reward: 300, locked: true, objectives: [] }
+  {
+    id: 'm04',
+    name: 'NIGHTFALL',
+    brief: 'Restore power to the industrial facility under heavy infestation, then get out before the horde closes in.',
+    reward: 300,
+    startGuards: false, survivor: false,
+    objectives: [
+      { id: 'reach',  type: 'goto', text: 'REACH THE DOCKS SWITCHYARD',                pos: [-57, -66], radius: 9,  enter: ['objective', 'NEW OBJECTIVE: REACH THE DOCKS SWITCHYARD'] },
+      { id: 'purge',  type: 'kill', text: 'PURGE THE INFESTATION',                     pos: [-57, -66], count: 6, spawn: 6, enter: ['warning', 'WARNING: HEAVY INFESTATION'] },
+      { id: 'power',  type: 'hold', text: 'RESTORE THE POWER — STAY IN THE YARD',   pos: [-57, -66], radius: 6, time: 12, enter: ['objective', 'HOLD THE SWITCHYARD — RESTORING POWER'] },
+      { id: 'escape', type: 'goto', text: 'GET OUT BEFORE THE HORDE CLOSES IN',        pos: [0, -4],    radius: 8, spawn: 8, enter: ['warning', 'POWER RESTORED — THE HORDE IS COMING'] }
+    ]
+  }
 ];
 
 const LS = 'wz_menu_v1';
@@ -71,6 +83,7 @@ export class Missions {
     this._v = new THREE.Vector3();
 
     this.collected = 0;
+    this.holdT = 0;
     this._buildBeacon();
     this._buildSurvivor();
     this._buildCrates();
@@ -221,6 +234,19 @@ export class Missions {
       }
       const spin = this.game.survived * 2.6;
       for (const c of this.cratePool) if (c.userData.on) c.userData.mark.rotation.y = spin;
+    } else if (o.type === 'hold') {
+      const [tx, tz] = o.pos;
+      const dist = Math.hypot(p.x - tx, p.z - tz);
+      // power builds while the player stays in the yard, drains when they leave
+      if (dist < o.radius) this.holdT += dt;
+      else this.holdT = Math.max(0, this.holdT - dt * 0.6);
+      const pct = Math.min(100, Math.round((this.holdT / o.time) * 100));
+      this.hud.setObjective(`${o.text} — ${pct}%`, dist);
+      this._marker(tx, 1.6, tz);
+      const col = pct >= 100 ? 0x59c46a : pct > 50 ? 0xe8a13a : 0x39d6c8;
+      this.beaconCol.material.color.setHex(col);
+      this.beaconRing.material.color.setHex(col);
+      if (this.holdT >= o.time) { this.hud.notify('POWER RESTORED'); this._advance(); return; }
     }
   }
 
@@ -295,6 +321,7 @@ export class Missions {
     if (this.idx >= m.objectives.length) { this._complete(); return; }
     this.cur = m.objectives[this.idx];
     this.kills = 0;
+    this.holdT = 0;
     this._hideCrates();
     if (this.cur.type === 'collect') {
       this.collected = 0;
@@ -315,7 +342,7 @@ export class Missions {
         this.survivor.visible = true;
       }
     }
-    if (this.cur.type === 'kill' && this.cur.spawn) {
+    if (this.cur.spawn && (this.cur.type === 'kill' || this.cur.type === 'goto')) {
       const [bx, bz] = this.cur.pos || m.objectives[0].pos;
       this._spawnParty(bx, bz, this.cur.spawn);
     }
@@ -331,6 +358,7 @@ export class Missions {
     this.hud.setObjective(
       this.cur.type === 'kill' ? `${this.cur.text} — ${this.cur.count} LEFT`
       : this.cur.type === 'collect' ? `${this.cur.text} — 0/${this.cur.count}`
+      : this.cur.type === 'hold' ? `${this.cur.text} — 0%`
       : this.cur.text, null);
   }
 
