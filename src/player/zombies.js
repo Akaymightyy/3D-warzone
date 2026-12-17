@@ -35,6 +35,7 @@ export class ZombieManager {
     this.zombies = [];
     this.spawnIdx = 0;
     this.spawnTimer = 0.5;      // first zombie arrives almost immediately
+    this._resetWaves();
     this.time = 0;
     this._puffPool = [];
 
@@ -296,7 +297,7 @@ export class ZombieManager {
   /* ------------------------------------------------------------ spawn */
   _spawnOne(now) {
     const z = this.zombies.find((x) => !x.active);
-    if (!z) return;
+    if (!z) return false;
 
     // random point that is far from the player and clear of obstacles,
     // the truck and other zombies. None free: try again shortly.
@@ -325,9 +326,15 @@ export class ZombieManager {
     if (!spot) return false;
 
     z.pos.set(spot.x, 0, spot.y);
-    z.hp = z.maxHp = CONFIG.zombies.hp * (0.85 + Math.random() * 0.4);
-    z.speed = CONFIG.zombies.chaseMin + Math.random() * (CONFIG.zombies.chaseMax - CONFIG.zombies.chaseMin);
-    z.state = STATE.WANDER;
+    // wave scaling + special types: runners (fast, frail), tanks (big, slow, tough)
+    const w = Math.max(1, this.wave);
+    let hpm = 1 + 0.1 * (w - 1), spm = Math.min(1.35, 1 + 0.03 * (w - 1)), sc = 1;
+    if (w % 3 === 0 && this.tanksLeft > 0) { this.tanksLeft--; hpm *= 4; spm *= 0.7; sc = 1.25; }
+    else if (w >= 2 && Math.random() < Math.min(0.35, 0.1 + 0.05 * w)) { hpm *= 0.6; spm *= 1.45; }
+    z.hp = z.maxHp = CONFIG.zombies.hp * (0.85 + Math.random() * 0.4) * hpm;
+    z.speed = (CONFIG.zombies.chaseMin + Math.random() * (CONFIG.zombies.chaseMax - CONFIG.zombies.chaseMin)) * spm;
+    z.holder.scale.setScalar(sc);
+    z.state = (w >= 3 && Math.random() < 0.5) ? STATE.CHASE : STATE.WANDER;
     z.active = true;
     z.deadT = 0; z.staggerT = 0; z.attackCd = 0; z.lungeT = -1;
     z.holder.visible = true;
@@ -340,6 +347,29 @@ export class ZombieManager {
       z.act.walk?.reset().fadeIn(0.25).play();
       z._cur = z.act.walk;
     }
+    return true;
+  }
+
+  /* ------------------------------------------------------------ waves */
+  _resetWaves() {
+    this.wave = 0; this.wState = 'rest'; this.restT = 3;
+    this.toSpawn = 0; this.tanksLeft = 0; this._lastLeft = -1;
+  }
+
+  _startWave() {
+    this.wave++;
+    const w = this.wave;
+    this.toSpawn = 6 + 3 * w;
+    this.tanksLeft = w % 3 === 0 ? 1 + Math.floor(w / 6) : 0;
+    this.wState = 'run';
+    this.spawnTimer = 0.3;
+    this.game.onWave?.({ type: 'start', wave: w, total: this.toSpawn, tanks: this.tanksLeft });
+  }
+
+  _endWave() {
+    this.wState = 'rest';
+    this.restT = 9;
+    this.game.onWave?.({ type: 'clear', wave: this.wave });
   }
 
   /** fresh run: clear the street and restart the spawner */
@@ -347,6 +377,7 @@ export class ZombieManager {
     for (const z of this.zombies) { z.state = STATE.DEAD; this._recycle(z); }
     this.spawnTimer = 0.5;
     this.spawnIdx = 0;
+    this._resetWaves();
   }
 
   /** gunfire alerts nearby zombies */
@@ -425,10 +456,22 @@ export class ZombieManager {
 
     // spawner — keep the streets populated
     const active = this.zombies.reduce((a, z) => a + (z.active && z.state !== STATE.DEAD ? 1 : 0), 0);
-    this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0 && active < this.cap) {
-      this.spawnTimer = this._spawnOne(this.time) === false
-        ? 1 : cfg.spawnInterval * (0.7 + Math.random() * 0.6);
+    if (this.wState === 'rest') {
+      if (playerAlive) { this.restT -= dt; if (this.restT <= 0) this._startWave(); }
+    } else {
+      this.spawnTimer -= dt;
+      if (this.toSpawn > 0 && this.spawnTimer <= 0 && active < this.cap) {
+        const ok = this._spawnOne(this.time) !== false;
+        if (ok) this.toSpawn--;
+        const gap = Math.max(1.4, cfg.spawnInterval - 0.45 * this.wave);
+        this.spawnTimer = ok ? gap * (0.7 + Math.random() * 0.6) : 1;
+      }
+      if (this.toSpawn === 0 && active === 0) this._endWave();
+    }
+    const left = this.toSpawn + active;
+    if (left !== this._lastLeft) {
+      this._lastLeft = left;
+      this.game.onWaveCount?.(this.wave, left, this.wState);
     }
 
     const truck = this.game.truckCollider;   // {x, z, r} or null

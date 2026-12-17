@@ -11,6 +11,7 @@ import { CONFIG } from './config.js';
 import { burnShared } from './world/burn.js';
 import { LockOn } from './player/lockon.js';
 import { Radar } from './ui/radar.js';
+import { WaveUI } from './ui/wave.js';
 import { Quality, createRenderer } from './core/renderer.js';
 import { AudioFX } from './core/audio.js';
 import { buildWorld } from './world/index.js';
@@ -28,6 +29,7 @@ import { bloodTexture } from './world/textures.js';
 
 const container = document.getElementById('app');
 const hud = new HUD(document.body);
+const waveUI = new WaveUI(hud);
 const quality = new Quality();
 const audio = new AudioFX();
 
@@ -67,6 +69,16 @@ const game = {
   zombieDamage(z, amount, point) {
     return this.zombieMgr ? this.zombieMgr.damage(z, amount, point) : false;
   },
+  onWave(e) {
+    waveUI.event(e);
+    if (e.type === 'clear') {
+      weapon.addAmmo(20);
+      this.health = Math.min(100, this.health + 25);
+      hud.setHealth(this.health);
+      audio.pickupBlip();
+    }
+  },
+  onWaveCount(w, left, st) { waveUI.setCount(w, left, st); },
   onZombieKilled() {
     this.kills++;
     hud.notify('ZOMBIE DOWN');
@@ -113,6 +125,7 @@ function respawnPlayer() {
   game.survived = 0;
   audio.engineStop();
   zombieMgr.reset();
+  waveUI.reset();
   weapon.reset();
   pickups.reset();
   truck.reset();
