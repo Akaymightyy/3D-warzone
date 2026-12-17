@@ -7,6 +7,8 @@ import './menus.css';
 import { CONFIG } from '../config.js';
 import { MISSIONS } from '../missions/missions.js';
 import * as Account from '../backend/auth.js';
+import './home.css';
+import { OPERATORS, loadOpState, createOpView, OP_EVENT } from './opview.js';
 
 const LS = 'wz_menu_v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } };
@@ -48,28 +50,60 @@ export class Menus {
     const o = this.hud.el.start;
     o.classList.add('mmov');
     o.innerHTML = `
-      <div class="mm">
+      <div class="mm hm">
         <div class="mm-bg"></div>
-        <div class="mm-smoke s1"></div><div class="mm-smoke s2"></div><div class="mm-smoke s3"></div>
-        <div class="mm-embers"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <img class="mm-soldier" src="/ui/soldier.svg" alt="" draggable="false">
+        <div class="mm-smoke s1"></div><div class="mm-smoke s2"></div>
+        <div class="mm-embers"><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="mm-vig"></div>
-        <header class="mm-head">
-          <div class="mm-title">3D WAR<b>ZONE</b><span class="mm-ob">OUTBREAK</span></div>
-          <div class="mm-sub">SURVIVE THE OUTBREAK.</div>
-        </header>
-        <main class="mm-menu">
-          <button class="mm-play" id="deploybtn">FREE ROAM</button>
-          <button class="mm-eq" data-tab="campaign">CAMPAIGN &nbsp;&#9656;</button>
-          <button class="mm-eq" data-tab="loadout">PRIMARY &nbsp;<b id="mmeq"></b> &nbsp;&#9656;</button>
-          <nav class="mm-links">
-            <button data-tab="account">ACCOUNT</button>
-            <button data-tab="ranks">RANKS</button>
-            <button data-tab="settings">SETTINGS</button>
-            <button data-tab="howto">HOW TO PLAY</button>
-            <button data-tab="credits">CREDITS</button>
+
+        <header class="hm-top">
+          <nav class="hm-tabs">
+            <button class="on" data-home>PLAY</button>
+            <button data-tab="loadout">WEAPONS</button>
+            <button data-proxy="OPERATORS">OPERATORS</button>
+            <button data-tab="battlepass">BATTLE PASS</button>
+            <button data-tab="barracks">BARRACKS</button>
+            <button data-proxy="ARMOURY">STORE</button>
           </nav>
-        </main>
+          <div class="hm-cur">
+            <span class="hm-chip"><i class="coin"></i><b id="hmcred">0</b></span>
+            <button class="hm-gear" data-tab="settings" aria-label="Settings">&#9881;</button>
+          </div>
+        </header>
+
+        <div class="hm-hero"><canvas id="hmcv"></canvas><div class="hm-msg" id="hmmsg"></div></div>
+        <div class="hm-who"><b id="hmop">RECRUIT</b><span id="hmtag">STANDARD ISSUE</span></div>
+
+        <aside class="hm-left">
+          <div class="hm-quick">
+            <div class="hm-qt"><b>QUICK PLAY</b><span>Free roam &middot; endless waves</span></div>
+            <div class="hm-qbar">
+              <button id="deploybtn" class="hm-play"><i>&#9654;</i> PLAY</button>
+              <button class="hm-filter" data-tab="loadout"><i>&#9881;</i> LOADOUT</button>
+            </div>
+          </div>
+          <button class="hm-card" data-tab="campaign"><b>CAMPAIGN</b><span>Operations M01&ndash;M04</span></button>
+          <button class="hm-card" data-tab="loadout"><b>PRIMARY</b><span id="mmeq">&mdash;</span></button>
+          <button class="hm-card" data-tab="ranks"><b>ZONE RANKS</b><span>Global leaderboard</span></button>
+          <button class="hm-card" data-tab="howto"><b>HOW TO PLAY</b><span>Controls &amp; tips</span></button>
+        </aside>
+
+        <aside class="hm-right">
+          <div class="hm-box" id="hmchal"></div>
+          <div class="hm-box hm-motd">
+            <h4>MESSAGE OF THE DAY</h4>
+            <p>The outbreak has taken Sector 7. Clear waves, rescue survivors and earn credits to unlock new operators.</p>
+          </div>
+        </aside>
+
+        <nav class="mm-links" hidden>
+          <button data-tab="account">ACCOUNT</button>
+          <button data-tab="ranks">RANKS</button>
+          <button data-tab="settings">SETTINGS</button>
+          <button data-tab="howto">HOW TO PLAY</button>
+          <button data-tab="credits">CREDITS</button>
+        </nav>
+
         <section class="mm-sheet" hidden>
           <button class="mm-close" aria-label="Close">&times;</button>
           <div class="mm-panel" data-pane="howto" hidden>
@@ -78,6 +112,17 @@ export class Menus {
             <div class="hints" id="hints"></div>
           </div>
           <div class="mm-panel" data-pane="campaign" hidden></div>
+          <div class="mm-panel" data-pane="battlepass" hidden></div>
+          <div class="mm-panel" data-pane="barracks" hidden>
+            <h3 class="mm-h">BARRACKS</h3>
+            <div class="hm-grid">
+              <button class="lo-card" data-tab="account"><div class="n">ACCOUNT</div><div class="s">Sign in &middot; cloud saves</div></button>
+              <button class="lo-card" data-tab="ranks"><div class="n">ZONE RANKS</div><div class="s">Leaderboard</div></button>
+              <button class="lo-card" data-tab="settings"><div class="n">SETTINGS</div><div class="s">Graphics &middot; sound</div></button>
+              <button class="lo-card" data-tab="howto"><div class="n">HOW TO PLAY</div><div class="s">Controls</div></button>
+              <button class="lo-card" data-tab="credits"><div class="n">CREDITS</div><div class="s">Models &amp; sounds</div></button>
+            </div>
+          </div>
           <div class="mm-panel" data-pane="loadout" hidden></div>
           <div class="mm-panel" data-pane="ranks" hidden></div>
           <div class="mm-panel" data-pane="account" hidden></div>
@@ -99,6 +144,13 @@ export class Menus {
     o.querySelectorAll('[data-tab]').forEach((b) =>
       b.addEventListener('click', () => this._tab(b.dataset.tab)));
     o.querySelector('.mm-close').addEventListener('click', () => this._tab(null));
+    o.querySelector('[data-home]').addEventListener('click', () => this._tab(null));
+    // STORE / OPERATORS live in modules that add their own hidden link — proxy to it
+    o.querySelectorAll('[data-proxy]').forEach((b) => b.addEventListener('click', () => {
+      const t = b.dataset.proxy;
+      [...o.querySelectorAll('.mm-links button')].find((x) => x.textContent === t)?.click();
+    }));
+    this._startHero();
     this._renderLoadout();
     this._renderCampaign();
     this._renderSettings(o.querySelector('[data-pane="settings"]'));
@@ -145,7 +197,36 @@ export class Menus {
     this._renderCampaign();
   }
 
+  /** big 3D operator in the middle of the home screen (equipped skin) */
+  _startHero() {
+    const o = this.main;
+    const cv = o.querySelector('#hmcv');
+    const msg = o.querySelector('#hmmsg');
+    const view = createOpView(cv, msg, {
+      spin: 0, sway: 0.35, cam: [1.0, 6.4, 0.9],
+      pauseWhen: () => o.classList.contains('hidden') || o.querySelector('.mm').classList.contains('sheet-open')
+    });
+    const apply = () => {
+      const st = loadOpState();
+      const op = OPERATORS.find((x) => x.id === st.equipped) || OPERATORS[0];
+      o.querySelector('#hmop').textContent = op.name;
+      o.querySelector('#hmtag').textContent = op.tag;
+      view.show(op);
+    };
+    addEventListener(OP_EVENT, apply);
+    apply();
+  }
+
+  setCredits(n) {
+    const el = this.main?.querySelector('#hmcred');
+    if (el) el.textContent = n;
+  }
+
   _tab(name) {
+    const map = { loadout: 'WEAPONS', operators: 'OPERATORS', battlepass: 'BATTLE PASS', barracks: 'BARRACKS', shop: 'STORE' };
+    this.main.querySelectorAll('.hm-tabs button').forEach((b) => {
+      b.classList.toggle('on', name ? b.textContent === map[name] : b.hasAttribute('data-home'));
+    });
     this.main.querySelectorAll('.mm-panel').forEach((p) => { p.hidden = p.dataset.pane !== name; });
     this.main.querySelector('.mm-sheet').hidden = !name;
     this.main.querySelector('.mm').classList.toggle('sheet-open', !!name);

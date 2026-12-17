@@ -10,7 +10,7 @@ const COOLDOWN = 8;
 export function createSupplies({ game, hud, audio, menus }) {
   let s = { credits: 200, basic: 1, advanced: 0, emergency: 0 };
   try { s = { ...s, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* first run */ }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ } menus.setCredits?.(s.credits); };
   let using = null, cool = 0;
 
   const btn = document.createElement('div');
@@ -64,6 +64,7 @@ export function createSupplies({ game, hud, audio, menus }) {
   btn.addEventListener('mousedown', press);
   addEventListener('keydown', (e) => { if (e.code === 'KeyH' && !e.repeat) use(); });
   draw();
+  menus.setCredits?.(s.credits);
 
   return {
     update(dt) {
