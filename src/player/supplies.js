@@ -15,7 +15,8 @@ export function createSupplies({ game, hud, audio, menus }) {
 
   const btn = document.createElement('div');
   btn.className = 'btn medkit';
-  document.getElementById('btnFire').parentElement.appendChild(btn);
+  const fireBtn = document.getElementById('btnFire');
+  if (fireBtn) fireBtn.parentElement.appendChild(btn); // touch UI only; desktop uses the key
 
   const shop = document.createElement('div');
   shop.className = 'mm-panel';
