@@ -280,3 +280,34 @@
 .rk span { margin-left: auto; font-size: 9px; letter-spacing: .16em; color: var(--dim); text-align: right; }
 .rk.top { border-color: var(--acc); background: rgba(232,86,26,.12); }
 .rk.top i { color: var(--acc); }
+
+/* account: sign-in methods + signed-in identity */
+.ac-btn { display: block; width: 100%; margin: 6px 0 0; padding: 10px 12px; background: rgba(255,255,255,.05);
+  border: 1px solid var(--line); border-radius: 2px; color: var(--txt); font: inherit; font-weight: 800;
+  letter-spacing: .22em; font-size: 11px; cursor: pointer; text-align: center; }
+.ac-btn:hover, .ac-btn:active { border-color: var(--acc); background: rgba(232,86,26,.12); }
+.ac-btn:disabled { opacity: .45; cursor: wait; }
+.ac-btn.main { background: linear-gradient(90deg, rgba(232,86,26,.95), rgba(190,60,14,.75));
+  border-color: transparent; color: #fff; letter-spacing: .3em; padding: 12px; }
+.ac-btn.main:hover, .ac-btn.main:active { filter: brightness(1.12); }
+.ac-btn.ghost { background: transparent; }
+.ac-box { margin-top: 10px; border: 1px solid var(--line); border-radius: 2px; padding: 10px 12px 12px;
+  background: rgba(255,255,255,.03); }
+.ac-sub { margin: 0 0 8px; font-size: 9px; letter-spacing: .26em; color: var(--acc2); font-weight: 800; }
+.ac-in { display: block; width: 100%; margin: 6px 0; box-sizing: border-box; background: rgba(0,0,0,.35);
+  border: 1px solid var(--line); border-radius: 2px; color: var(--txt); font: inherit; font-weight: 600;
+  letter-spacing: .08em; font-size: 12px; padding: 9px 10px; }
+.ac-in:focus { outline: none; border-color: var(--acc); }
+.ac-in::placeholder { color: var(--dim); letter-spacing: .14em; font-size: 10px; }
+.ac-row { display: flex; gap: 8px; }
+.ac-row .ac-btn { flex: 1; }
+.ac-link { background: none; border: 0; color: var(--dim); font: inherit; font-size: 9px; letter-spacing: .22em;
+  cursor: pointer; padding: 6px 0 0; text-decoration: underline dotted; }
+.ac-link:hover { color: var(--acc2); }
+.ac-err { margin-top: 10px; font-size: 10px; letter-spacing: .12em; color: #ff9a7a; line-height: 1.6; }
+.ac-id { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+.ac-id b { display: block; font-size: 14px; letter-spacing: .14em; color: #fff; }
+.ac-id span { display: block; font-size: 10px; letter-spacing: .1em; color: var(--dim); }
+.ac-badge { font-style: normal; font-weight: 900; font-size: 9px; letter-spacing: .2em; color: #0c1512;
+  background: var(--acc); border-radius: 2px; padding: 5px 8px; flex: 0 0 auto; }
+#ac-recaptcha { height: 0; overflow: hidden; }

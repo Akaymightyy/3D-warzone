@@ -30,6 +30,7 @@ import { districtAt, isWalkable, isRoad } from './world/nav.js';
 import { bloodTexture } from './world/textures.js';
 import { initBackend } from './backend/index.js';
 import * as Save from './backend/save.js';
+import { initAccounts, onAccount } from './backend/auth.js';
 import { joinNet, netTick, leaveNet, onRemoteUpdate, onPresence } from './backend/net.js';
 import { RemoteAvatars } from './backend/avatars.js';
 
@@ -331,8 +332,29 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     Save.submitRun(r);
     Save.saveProfile(cloudProfile(), true);
   };
+  // account sign-in / sign-out: adopt the provider name, re-merge the cloud
+  // profile under the new uid and rejoin the co-op room with that identity
+  let st0 = { mode: 'local' };
+  let netJoined = false;
+  onAccount(async (acc) => {
+    if (!acc.signedIn) return;                   // transient signed-out event
+    if (acc.signedIn && !acc.isGuest && !hud.menus.s.name && acc.name) {
+      hud.menus.s.name = acc.name.slice(0, 14).toUpperCase();
+      hud.menus.persist();
+    }
+    if (st0.mode === 'cloud') {
+      hud.menus.syncFromCloud(await Save.loadProfile());
+      Save.saveProfile(cloudProfile(), true);
+      if (netJoined) { leaveNet(); joinNet(hud.menus.s.name); }
+    }
+    if (acc.signedIn && !acc.isGuest && acc.provider !== 'guest') {
+      hud.notify(`SIGNED IN — ${acc.name || acc.email || acc.phone || 'ACCOUNT'}`);
+    }
+  });
   initBackend().then(async (st) => {
+    st0 = st;
     hud.menus.setNetStatus(st.reason, st.mode === 'cloud');
+    initAccounts();                    // identity watcher (no-op when offline)
     if (st.mode !== 'cloud') return;   // game stays fully playable offline
     hud.menus.fetchRanks = () => Save.fetchLeaderboard(10);
     hud.menus.syncFromCloud(await Save.loadProfile());
@@ -345,6 +367,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
       if (p.left) hud.notify(`${p.left} LEFT THE ZONE`);
     });
     joinNet(hud.menus.s.name);
+    netJoined = true;
     window.addEventListener('pagehide', () => {
       leaveNet();
       Save.saveProfile(cloudProfile(), true);

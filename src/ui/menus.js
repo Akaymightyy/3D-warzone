@@ -6,6 +6,7 @@
 import './menus.css';
 import { CONFIG } from '../config.js';
 import { MISSIONS } from '../missions/missions.js';
+import * as Account from '../backend/auth.js';
 
 const LS = 'wz_menu_v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } };
@@ -37,6 +38,7 @@ export class Menus {
     this.fetchRanks = null;          // injected by main.js when cloud is up
     this._buildMain();
     this._buildPause();
+    Account.onAccount(() => this._renderAccount());   // live account state
   }
 
   persist() { save(this.s); }
@@ -61,6 +63,7 @@ export class Menus {
           <button class="mm-eq" data-tab="campaign">CAMPAIGN &nbsp;&#9656;</button>
           <button class="mm-eq" data-tab="loadout">PRIMARY &nbsp;<b id="mmeq"></b> &nbsp;&#9656;</button>
           <nav class="mm-links">
+            <button data-tab="account">ACCOUNT</button>
             <button data-tab="ranks">RANKS</button>
             <button data-tab="settings">SETTINGS</button>
             <button data-tab="howto">HOW TO PLAY</button>
@@ -77,6 +80,7 @@ export class Menus {
           <div class="mm-panel" data-pane="campaign" hidden></div>
           <div class="mm-panel" data-pane="loadout" hidden></div>
           <div class="mm-panel" data-pane="ranks" hidden></div>
+          <div class="mm-panel" data-pane="account" hidden></div>
           <div class="mm-panel" data-pane="settings" hidden></div>
           <div class="mm-panel" data-pane="credits" hidden>
             <h3 class="mm-h">CREDITS</h3>
@@ -142,10 +146,11 @@ export class Menus {
   }
 
   _tab(name) {
-    if (name === 'ranks') this._loadRanks();
     this.main.querySelectorAll('.mm-panel').forEach((p) => { p.hidden = p.dataset.pane !== name; });
     this.main.querySelector('.mm-sheet').hidden = !name;
     this.main.querySelector('.mm').classList.toggle('sheet-open', !!name);
+    if (name === 'ranks') this._loadRanks();
+    if (name === 'account') this._renderAccount();
   }
 
   refresh() {
@@ -205,6 +210,129 @@ export class Menus {
       return;
     }
     draw(rows);
+  }
+
+  /** Account pane: guest notice + Google / email / phone sign-in + status. */
+  _renderAccount() {
+    const pane = this.main?.querySelector('[data-pane="account"]');
+    if (!pane || pane.hidden) return;      // identity may change while closed
+    const acc = Account.currentAccount();
+    const err = (msg) => {
+      const e = pane.querySelector('#acerr');
+      if (!e) return;
+      if (msg) { e.textContent = msg; e.hidden = false; } else e.hidden = true;
+    };
+
+    if (acc.signedIn && !acc.isGuest) {
+      const badge = acc.provider === 'google.com' ? 'GOOGLE'
+        : acc.provider === 'password' ? 'EMAIL'
+        : acc.provider === 'phone' ? 'PHONE' : 'ACCOUNT';
+      pane.innerHTML = `
+        <h3 class="mm-h">ACCOUNT</h3>
+        <div class="ac-id">
+          <i class="ac-badge">${badge}</i>
+          <div><b>${escAttr(acc.name || 'OPERATOR')}</b>
+            <span>${escAttr(acc.email || acc.phone || acc.uid.slice(0, 12))}</span></div>
+        </div>
+        <p class="mm-p">Progress, bests and campaign completions are saved to this account and sync to any device you sign in from.</p>
+        <button class="ac-btn" id="acsignout">SIGN OUT</button>
+        <div class="ac-err" id="acerr" hidden></div>`;
+      pane.querySelector('#acsignout').addEventListener('click', async (e) => {
+        e.currentTarget.disabled = true;
+        const r = await Account.signOutUser();
+        if (!r.ok) err(r.error);
+      });
+      return;
+    }
+
+    pane.innerHTML = `
+      <h3 class="mm-h">ACCOUNT</h3>
+      <p class="mm-p">${acc.signedIn
+        ? 'Guest mode — progress lives on this device only. Sign in to keep it forever and post to Zone Ranks from any device.'
+        : 'Sign in to unlock cloud saves, Zone Ranks and cross-device progress. Guest progress is kept when you sign in.'}</p>
+      <button class="ac-btn main" id="acgoogle">CONTINUE WITH GOOGLE</button>
+      <div class="ac-box">
+        <h4 class="ac-sub">EMAIL / PASSWORD</h4>
+        <input class="ac-in" id="acemail" type="email" autocomplete="email" placeholder="you@example.com">
+        <input class="ac-in" id="acpass" type="password" autocomplete="current-password" placeholder="password (min 6 chars)">
+        <div class="ac-row">
+          <button class="ac-btn" id="aclogin">SIGN IN</button>
+          <button class="ac-btn ghost" id="acsignup">CREATE ACCOUNT</button>
+        </div>
+        <button class="ac-link" id="acforgot">FORGOT PASSWORD?</button>
+      </div>
+      <div class="ac-box">
+        <h4 class="ac-sub">PHONE (SMS CODE)</h4>
+        <input class="ac-in" id="acphone" type="tel" inputmode="tel" placeholder="+234 801 234 5678" value="${escAttr(this.s.phoneHint || '+234')}">
+        <button class="ac-btn" id="acsendcode">SEND CODE</button>
+        <input class="ac-in" id="accode" inputmode="numeric" maxlength="8" placeholder="6-digit code" hidden>
+        <button class="ac-btn" id="acverify" hidden>VERIFY &amp; SIGN IN</button>
+      </div>
+      <div class="ac-err" id="acerr" hidden></div>
+      <div id="ac-recaptcha"></div>`;
+
+    const val = (id) => (pane.querySelector(id)?.value || '').trim();
+    // Account.* methods never throw — they resolve { ok, error }; the
+    // onAccount listener re-renders this pane when the identity changes.
+    const withBusy = async (btn, fn) => {
+      btn.disabled = true;
+      const r = await fn().catch((e) => ({ ok: false, error: String(e?.message || e) }));
+      btn.disabled = false;
+      err(r.ok ? null : (r.error || 'Sign-in failed'));
+      return r;
+    };
+
+    pane.querySelector('#acgoogle').addEventListener('click', (e) =>
+      withBusy(e.currentTarget, () => Account.signInGoogle()));
+
+    pane.querySelector('#aclogin').addEventListener('click', (e) =>
+      withBusy(e.currentTarget, async () => {
+        const em = val('#acemail'), pw = val('#acpass');
+        if (!em || !pw) return { ok: false, error: 'Enter your email and password' };
+        return Account.signInEmail(em, pw);
+      }));
+
+    pane.querySelector('#acsignup').addEventListener('click', (e) =>
+      withBusy(e.currentTarget, async () => {
+        const em = val('#acemail'), pw = val('#acpass');
+        if (!em || pw.length < 6) return { ok: false, error: 'Email + a password of at least 6 characters' };
+        return Account.signUpEmail(em, pw, this.s.name || '');
+      }));
+
+    pane.querySelector('#acforgot').addEventListener('click', (e) =>
+      withBusy(e.currentTarget, async () => {
+        const em = val('#acemail');
+        if (!em) return { ok: false, error: 'Type your email above first' };
+        const r = await Account.resetPassword(em);
+        if (r.ok) err('RESET LINK SENT — CHECK YOUR INBOX');
+        return r;
+      }));
+
+    pane.querySelector('#acsendcode').addEventListener('click', (e) => {
+      const phone = val('#acphone').replace(/\s+/g, '');
+      if (!/^\+\d{8,15}$/.test(phone)) {
+        err('Use the full number with country code, e.g. +2348012345678');
+        return;
+      }
+      this.s.phoneHint = phone; this.persist();
+      withBusy(e.currentTarget, async () => {
+        const r = await Account.startPhone(phone);
+        if (r.ok) {
+          pane.querySelector('#accode').hidden = false;
+          pane.querySelector('#acverify').hidden = false;
+          e.currentTarget.textContent = 'RESEND CODE';
+          err('CODE SENT — CHECK YOUR SMS');
+        }
+        return r;
+      });
+    });
+
+    pane.querySelector('#acverify').addEventListener('click', (e) =>
+      withBusy(e.currentTarget, async () => {
+        const code = val('#accode');
+        if (!code) return { ok: false, error: 'Enter the SMS code' };
+        return Account.confirmPhone(code);
+      }));
   }
 
   _renderLoadout() {
