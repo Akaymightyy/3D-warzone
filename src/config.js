@@ -420,8 +420,18 @@ export const CONFIG = {
   /* ---------------------------------------------- ammo pickups */
   ammoPickups: {
     amount: 30,
+    healAmount: 40,
     respawnDelay: 30,
     points: [
+      // medkits
+      { x: 1.2,   z: 20.5,  type: 'medkit', size: 0.5 },
+      { x: -4.2,  z: -14.0, type: 'medkit', size: 0.5 },
+      { x: 18,    z: -31.7, type: 'medkit', size: 0.5 },
+      { x: -39.3, z: 4,     type: 'medkit', size: 0.5 },
+      { x: 39.3,  z: -14,   type: 'medkit', size: 0.5 },
+      { x: -52.0, z: 4,     type: 'medkit', size: 0.5 },
+      { x: 4.5,   z: -44,   type: 'medkit', size: 0.5 },
+      { x: 0,     z: -66,   type: 'medkit', size: 0.5 },
       // city core
       { x: 3.0,  z: -7.4,  type: 'ammo', size: 0.55 },
       { x: -3.1, z: 13.1,  type: 'mags', size: 0.42 },

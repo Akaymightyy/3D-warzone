@@ -94,7 +94,7 @@ export class HUD {
     if (this.isTouch) {
       this.el.touch = el(`
         <div class="touchlayer hidden" id="touch">
-          <div class="joybase" id="joybase"><div class="joystick" id="joystick"></div></div>
+          <div class="joybase rest" id="joybase"><div class="joystick" id="joystick"></div></div>
           <div class="btn fire" id="btnFire">FIRE</div>
           <div class="btn aim" id="btnAim">AIM</div>
           <div class="btn lock" id="btnLock">LOCK</div>
@@ -209,12 +209,15 @@ export class HUD {
     const base = document.getElementById('joybase');
     const stick = document.getElementById('joystick');
     if (joy.active) {
+      base.classList.remove('rest');
       base.style.left = `${joy.ox - 60}px`;
       base.style.top = `${joy.oy - 60}px`;
-      base.style.opacity = '0.8';
+      base.style.opacity = '0.9';
       stick.style.transform = `translate(${joy.x * 34}px, ${joy.y * 34}px)`;
     } else {
-      base.style.opacity = '0';
+      // always visible: park the stick bottom-left when not touched
+      base.classList.add('rest');
+      base.style.left = ''; base.style.top = ''; base.style.opacity = '';
       stick.style.transform = 'translate(0px, 0px)';
     }
   }

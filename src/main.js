@@ -83,6 +83,12 @@ const game = {
     this.kills++;
     hud.notify('ZOMBIE DOWN');
   },
+  heal(amount) {
+    if (this.dead) return;
+    this.health = Math.min(100, this.health + amount);
+    hud.setHealth(this.health);
+    hud.notify(`+${amount} HEALTH`);
+  },
   addAmmo(amount) {
     weapon?.addAmmo(amount);
     hud.notify(`+${amount} AMMO`);
