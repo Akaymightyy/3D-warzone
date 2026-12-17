@@ -88,7 +88,16 @@ function authReady() {
 
 /** Async wrapper: turn Firebase throws into { ok, error } results. */
 async function attempt(label, fn) {
-  try { await fn(); return { ok: true, label }; }
+  try {
+    await fn();
+    // Linking a guest to Google/email keeps the same uid, so Firebase does NOT
+    // fire onAuthStateChanged — refresh the snapshot ourselves.
+    try {
+      const u = getAuth()?.currentUser;
+      if (u) { try { await u.reload(); } catch { /* offline */ } emit(getAuth().currentUser); }
+    } catch { /* ignore */ }
+    return { ok: true, label };
+  }
   catch (err) {
     console.warn(`[auth] ${label}`, err?.code || err);
     return { ok: false, error: friendly(err), code: err?.code };
