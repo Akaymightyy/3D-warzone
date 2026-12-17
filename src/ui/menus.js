@@ -102,12 +102,17 @@ export class Menus {
     pane.innerHTML = `
       <h3 class="mm-h">CAMPAIGN</h3>
       <p class="mm-p">Pick an operation. Rewards land in your Warzone Credits.</p>
-      <div class="cmp">${MISSIONS.map((m) => {
+      <div class="cmp">${MISSIONS.map((m, i) => {
         const isDone = done.has(m.id);
-        const live = !m.locked;
+        // sequential unlock: live content behind a completed previous mission
+        const live = !m.locked && (i === 0 || done.has(MISSIONS[i - 1].id));
+        const tag = isDone ? 'COMPLETED &#10003;'
+          : live ? 'DEPLOY &#9656;'
+          : m.locked ? 'COMING SOON'
+          : `FINISH ${MISSIONS[i - 1].id.toUpperCase()} FIRST`;
         return `<button class="cmp-m ${live ? '' : 'locked'} ${isDone ? 'done' : ''}" data-mission="${m.id}" ${live ? '' : 'disabled'}>
           <b>${m.id.toUpperCase()}</b><span>${m.name}</span>
-          <i>${isDone ? 'COMPLETED &#10003;' : live ? 'DEPLOY &#9656;' : 'LOCKED'}</i>
+          <i>${tag}</i>
         </button>`;
       }).join('')}</div>`;
     pane.querySelectorAll('[data-mission]:not(.locked)').forEach((b) =>

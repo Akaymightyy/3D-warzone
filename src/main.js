@@ -253,7 +253,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   const radar = new Radar({ hud, game, camera });
   const lockon = new LockOn({ camera, controls, game, weapon, hud });
   const missions = new Missions({
-    scene, game, hud, zombieMgr, camera,
+    scene, game, hud, zombieMgr, camera, audio,
     nav: { isWalkable },
     onDone: (id) => hud.menus.markMissionDone(id)
   });

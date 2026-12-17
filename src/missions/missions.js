@@ -21,7 +21,19 @@ export const MISSIONS = [
       { id: 'extract', type: 'escort', text: 'ESCORT THE SURVIVOR TO EXTRACTION',   pos: [0, -4],   radius: 8,   enter: ['success',   'EXTRACTION POINT UNLOCKED'] }
     ]
   },
-  { id: 'm02', name: 'SUPPLY RUN',     brief: 'Reach the military depot, pull ammo and medical supplies, survive the ambush on the way back.', reward: 200, locked: true, objectives: [] },
+  {
+    id: 'm02',
+    name: 'SUPPLY RUN',
+    brief: 'Reach the military depot, pull ammo and medical supplies, survive the ambush on the way back.',
+    reward: 200,
+    startGuards: false, survivor: false,
+    objectives: [
+      { id: 'reach',   type: 'goto',    text: 'REACH THE MILITARY DEPOT',           pos: [-58, 8],  radius: 9,   enter: ['objective', 'NEW OBJECTIVE: REACH THE MILITARY DEPOT'] },
+      { id: 'collect', type: 'collect', text: 'RECOVER THE SUPPLY CRATES',          pos: [-58, 8],  count: 3,    enter: ['objective', 'SUPPLIES MARKED — GRAB THE CRATES'] },
+      { id: 'ambush',  type: 'kill',    text: 'SURVIVE THE AMBUSH',                 pos: [-58, 8],  count: 5, spawn: 5, enter: ['warning', 'WARNING: AMBUSH — HOSTILES INBOUND'] },
+      { id: 'return',  type: 'goto',    text: 'HAUL THE SUPPLIES TO THE SAFE ZONE', pos: [0, -4],   radius: 8,   enter: ['success', 'SUPPLIES SECURED — RETURN TO EXTRACTION'] }
+    ]
+  },
   { id: 'm03', name: 'THE LOST SQUAD', brief: 'Check the last known position of the lost squad. Investigate the abandoned vehicles and extract any survivors.', reward: 250, locked: true, objectives: [] },
   { id: 'm04', name: 'NIGHTFALL',      brief: 'Restore power to the industrial facility under heavy infestation, then get out before the horde closes in.', reward: 300, locked: true, objectives: [] }
 ];
@@ -31,7 +43,7 @@ const loadLS = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; 
 
 /* ------------------------------------------------------------ manager */
 export class Missions {
-  constructor({ scene, game, hud, zombieMgr, camera, nav, onDone }) {
+  constructor({ scene, game, hud, zombieMgr, camera, nav, audio, onDone }) {
     this.scene = scene;
     this.game = game;
     this.hud = hud;
@@ -46,8 +58,10 @@ export class Missions {
     this.survivor = null;
     this._v = new THREE.Vector3();
 
+    this.collected = 0;
     this._buildBeacon();
     this._buildSurvivor();
+    this._buildCrates();
   }
 
   /* --- reusable beacon: light column + ground ring, moved per objective --- */
@@ -91,9 +105,16 @@ export class Missions {
   /* ------------------------------------------------------------- api */
   isDone(id) { return this.done.has(id); }
 
+  /** sequential unlock: a mission needs the previous one completed */
+  isUnlocked(id) {
+    const i = MISSIONS.findIndex((x) => x.id === id);
+    if (i <= 0) return true;
+    return this.done.has(MISSIONS[i - 1].id);
+  }
+
   start(id) {
     const m = MISSIONS.find((x) => x.id === id);
-    if (!m || m.locked) return false;
+    if (!m || m.locked || !this.isUnlocked(id)) return false;
     this.abort();
     this.active = m;
     this.idx = -1;
@@ -104,15 +125,18 @@ export class Missions {
     }
     // house guards, placed around the rescue house (wander until spotted)
     const [hx, hz] = m.objectives[0].pos;
-    this.guards = [];
-    for (const [dx, dz] of [[3, 2], [-3, 2.5], [2, -3], [-2.5, -2]]) {
-      const z = this.zombies.spawnAt(hx + dx, hz + dz, { state: 0, hp: CONFIG.zombies.hp * 1.1 });
-      if (z) this.guards.push(z);
+    this.guards = null;
+    if (m.startGuards !== false) {
+      this.guards = [];
+      for (const [dx, dz] of [[3, 2], [-3, 2.5], [2, -3], [-2.5, -2]]) {
+        const z = this.zombies.spawnAt(hx + dx, hz + dz, { state: 0, hp: CONFIG.zombies.hp * 1.1 });
+        if (z) this.guards.push(z);
+      }
     }
-    // survivor waits at the house
+    // survivor waits at the house (rescue missions only)
     this.survivorPos.set(hx + 1.2, 0, hz + 1.4);
     this.survivor.position.copy(this.survivorPos);
-    this.survivor.visible = true;
+    this.survivor.visible = m.survivor !== false;
     this.hud.banner('mission', m.name, m.brief);
     this._advance();
     return true;
@@ -123,6 +147,7 @@ export class Missions {
     this.active = null;
     this.idx = -1;
     this.guards = null;
+    this._hideCrates();
     this.survivor.visible = false;
     this.beacon.visible = false;
     this.zombies.wavesEnabled = true;
@@ -159,9 +184,72 @@ export class Missions {
       const alive = this.guards ? this.guards.filter((g) => g.active && g.state !== 3).length : 0;
       const left = Math.max(0, o.count - this.kills);
       this.hud.setObjective(`${o.text} — ${left} LEFT`, null);
-      const [hx, hz] = m.objectives[0].pos;
+      const [hx, hz] = o.pos || m.objectives[0].pos;
       this._marker(hx, 1.6, hz);
       if (left <= 0 || (alive === 0 && this.kills > 0)) this._advance();
+    } else if (o.type === 'collect') {
+      let near = null, nd = Infinity;
+      for (const c of this.cratePool) {
+        if (!c.userData.on) continue;
+        const d = Math.hypot(p.x - c.position.x, p.z - c.position.z);
+        if (d < nd) { nd = d; near = c; }
+      }
+      this.hud.setObjective(`${o.text} — ${this.collected}/${o.count}`, nd === Infinity ? null : nd);
+      if (near) {
+        if (nd < 1.7) {
+          near.userData.on = false;
+          near.visible = false;
+          this.collected++;
+          this.audio?.pickupBlip?.();
+          if (this.collected >= o.count) { this._advance(); return; }
+          this.hud.notify(`SUPPLY RECOVERED — ${this.collected}/${o.count}`);
+        }
+        this._marker(near.position.x, 1.25, near.position.z);
+      }
+      const spin = this.game.survived * 2.6;
+      for (const c of this.cratePool) if (c.userData.on) c.userData.mark.rotation.y = spin;
+    }
+  }
+
+  /* supply crates: pooled military boxes with a floating pickup marker */
+  _buildCrates() {
+    const mat = (c) => new THREE.MeshLambertMaterial({ color: c });
+    this.cratePool = [];
+    for (let i = 0; i < 4; i++) {
+      const g = new THREE.Group();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.5, 0.62), mat(0x4a5a3a));
+      box.position.y = 0.25; box.castShadow = true;
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.08, 0.66), mat(0x31402a));
+      lid.position.y = 0.52;
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.02), mat(0xd8d2b8));
+      plate.position.set(0, 0.28, 0.32);
+      const mark = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.2),
+        new THREE.MeshBasicMaterial({ color: 0x39d6c8, transparent: true, opacity: 0.85,
+          blending: THREE.AdditiveBlending, depthWrite: false }));
+      mark.position.y = 1.15;
+      g.add(box, lid, plate, mark);
+      g.userData.mark = mark;
+      g.visible = false;
+      this.cratePool.push(g);
+      this.scene.add(g);
+    }
+  }
+
+  _hideCrates() {
+    for (const c of this.cratePool || []) { c.visible = false; c.userData.on = false; }
+    this.collected = 0;
+  }
+
+  /** ambush party: chase-mode zombies ringing the objective position */
+  _spawnParty(bx, bz, n) {
+    const ring = [[12, 0], [-11, 6], [6, -11], [-7, -8], [1, 13], [-13, -3], [10, 9]];
+    this.guards = [];
+    for (let i = 0; i < n; i++) {
+      const [dx, dz] = ring[i % ring.length];
+      const jx = dx + (Math.random() - 0.5) * 3, jz = dz + (Math.random() * 2 - 1);
+      const z = this.zombies.spawnAt(bx + jx, bz + jz, { state: 1, hp: CONFIG.zombies.hp });
+      if (z) this.guards.push(z);
     }
   }
 
@@ -186,6 +274,23 @@ export class Missions {
     if (this.idx >= m.objectives.length) { this._complete(); return; }
     this.cur = m.objectives[this.idx];
     this.kills = 0;
+    this._hideCrates();
+    if (this.cur.type === 'collect') {
+      this.collected = 0;
+      const [bx, bz] = this.cur.pos;
+      const spots = [[2.2, 1.2], [-2.6, 0.4], [0.8, -2.4]];
+      for (let i = 0; i < this.cur.count && i < this.cratePool.length; i++) {
+        const c = this.cratePool[i];
+        c.position.set(bx + spots[i][0], 0, bz + spots[i][1]);
+        c.rotation.y = Math.random() * Math.PI * 2;
+        c.userData.on = true;
+        c.visible = true;
+      }
+    }
+    if (this.cur.type === 'kill' && this.cur.spawn) {
+      const [bx, bz] = this.cur.pos || m.objectives[0].pos;
+      this._spawnParty(bx, bz, this.cur.spawn);
+    }
     const [kind, text] = this.cur.enter || ['objective', this.cur.text];
     this.hud.banner(kind, text, this.cur.text);
     const col = kind === 'warning' ? 0xe8a13a : kind === 'success' ? 0x59c46a : 0x39d6c8;
@@ -196,7 +301,9 @@ export class Missions {
     this.beacon.visible = true;
     // objective chip must not show the stale previous objective for a frame
     this.hud.setObjective(
-      this.cur.type === 'kill' ? `${this.cur.text} — ${this.cur.count} LEFT` : this.cur.text, null);
+      this.cur.type === 'kill' ? `${this.cur.text} — ${this.cur.count} LEFT`
+      : this.cur.type === 'collect' ? `${this.cur.text} — 0/${this.cur.count}`
+      : this.cur.text, null);
   }
 
   _complete() {
@@ -211,6 +318,7 @@ export class Missions {
     this.onDone?.(m.id);
     this.active = null;
     this.idx = -1;
+    this._hideCrates();
     this.survivor.visible = false;
     this.beacon.visible = false;
     this.zombies.wavesEnabled = true;
