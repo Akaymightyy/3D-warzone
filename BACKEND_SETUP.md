@@ -210,3 +210,47 @@ transport (`?mpmock=1`) is dev-only and bypasses rules enforcement.
   too; rules prevent touching OTHERS' nodes (host excepted).
 - Estimated data: ~60 KB/min/player in a live match (state 10Hz + zombies 8Hz
   + events), i.e. ~3.5 MB/h — comfortably inside the Spark RTDB allowance.
+
+---
+
+# Admin Dashboard (item 10) — /admin
+
+A standalone dashboard now ships at **`/admin`** (built as a second entry
+alongside the game; on Vercel it lives at `3d-warzone.vercel.app/admin`).
+Same Firebase project, same accounts, game-styled dark UI, phone-friendly.
+
+**Verified live:** login gate renders; a non-admin account gets
+**ACCESS DENIED** with exact bootstrap instructions — the security feature
+working as intended.
+
+### Setup (console, ~2 minutes)
+
+1. **Publish the Firestore rules** — replace all rules with
+   [`firestore.rules`](./firestore.rules) → Publish. This adds `admins`,
+   `bans`, `announcements`, `config`, `adminLogs`, `matches` plus the
+   ban-blocked profile writes.
+2. **Bootstrap your admin** — Firestore → collection `admins` → doc id =
+   your UID (Authentication → Users) → field `admin: true`. Also create the
+   RTDB mirror (step 4a) so multiplayer refuses banned players server-side.
+3. Reload `/admin` → the five panels unlock:
+   **OVERVIEW** (players / online / rooms / matches / runs + maintenance
+   toggle + notice), **PLAYERS** (filter, ban, suspend 24h, unban, reset
+   progress), **ANNOUNCEMENTS** (publish/hide/delete), **GAME CONFIG**
+   (maintenance, notice, zombie/credit multipliers), **ADMIN LOG**
+   (append-only audit of every action).
+
+### Enforcement map
+
+| Action | Server-side enforcement |
+| --- | --- |
+| Ban / suspend | `bans/{uid}` (rules: admin-only) + RTDB `banned/{uid}` mirror → game blocks cloud saves, `rtdb.js` stops presence, `mp.js` refuses create/join with the reason |
+| Maintenance mode | `config/game.maintenance` → game's PLAY + co-op deploy blocked with a notice |
+| Announcements | `announcements` (admin-only writes) → menu toast at boot |
+| Config multipliers | `config/game` (public read) — client applies `zombieHpMult` / `creditsMult` when present |
+| Admin promotion | impossible from clients — `admins` writes are console-only |
+| Audit trail | every privileged action appends `adminLogs/{id}` (append-only by rules) |
+
+The test account created during verification
+(`wzadmin-test@outbreak.dev`) is harmless — it has no admin doc, so it sees
+ACCESS DENIED like everyone else. Delete it in Authentication → Users if
+you want a tidy list.

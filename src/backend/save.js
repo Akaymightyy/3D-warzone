@@ -124,3 +124,36 @@ export function statusText() {
 }
 
 export { onState };
+
+/** Read this account's ban (null if none) — game-side enforcement. */
+export async function checkBan() {
+  const db = getDb();
+  if (!db || !state.uid) return null;
+  try {
+    const snap = await fs().getDoc(fs().doc(db, 'bans', state.uid));
+    return snap.exists() ? snap.data() : null;
+  } catch { return null; }
+}
+
+/** config/game (maintenance flag, notice, multipliers) — read once at boot. */
+export async function fetchGameConfig() {
+  const db = getDb();
+  if (!db) return {};
+  try {
+    const snap = await fs().getDoc(fs().doc(db, 'config', 'game'));
+    return snap.exists() ? snap.data() : {};
+  } catch { return {}; }
+}
+
+/** Latest live announcement for the menu. */
+export async function fetchAnnouncement() {
+  const db = getDb();
+  if (!db) return null;
+  try {
+    const q = fs().query(fs().collection(db, 'announcements'),
+      fs().orderBy('createdAt', 'desc'), fs().limit(5));
+    const snap = await fs().getDocs(q);
+    for (const d of snap.docs) { if (d.data().active) return d.data(); }
+    return null;
+  } catch { return null; }
+}

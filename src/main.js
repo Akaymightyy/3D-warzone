@@ -191,10 +191,11 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   game.truck = truck;
   game.supplies = createSupplies({ game, hud, audio, menus: hud.menus });
   game.operators = createOperators({ game, audio, menus: hud.menus });
-  hud.menus.addCredits = (n) => game.supplies?.earn(n);   // battle pass + daily payouts
+  hud.menus.addCredits = (n) => game.supplies?.earn(Math.round(n * (gameCfg?.creditsMult || 1)));   // battle pass + daily payouts
   // co-op room helpers (multiplayer lobby lives in the menu sheet)
   hud.inCoopRun = () => hud.el.start.classList.contains('hidden') && !game.dead;
   hud.onCoopStart = () => {
+    if (gameCfg?.maintenance) { hud.notify('MAINTENANCE MODE — BACK SOON'); return; }
     // co-op deploy: clients render the host's zombie simulation
     const snap = window.__mp?.snapshot?.();
     if (MP.inRoom() && snap?.meta.state === 'playing') zombieMgr.setRemote(!MP.amHost());
@@ -424,6 +425,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   controls.onLock = hud.onLock = () => { if (!game.paused && game.mode === 'walk' && !game.dead) lockon.toggle(); };
 
   hud.onStart = () => {
+    if (gameCfg?.maintenance) { hud.notify('MAINTENANCE MODE — BACK SOON'); return; }
     audio.init(); audio.ctx?.resume?.(); applySound();
     const mission = hud.missionToStart;
     hud.missionToStart = null;
@@ -491,6 +493,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   // account sign-in / sign-out: adopt the provider name, re-merge the cloud
   // profile under the new uid and rejoin the co-op room with that identity
   let st0 = { mode: 'local' };
+  let gameCfg = {};   // config/game (maintenance, notice)
   let netJoined = false;
   onAccount(async (acc) => {
     if (!acc.signedIn) return;                   // transient signed-out event
@@ -516,12 +519,23 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     avatars = new RemoteAvatars(scene);
     onRemoteUpdate((list) => { if (!MP.inRoom()) avatars.sync(list); });
     startPresence(st.uid);             // RTDB online flag (admin dashboard + co-op counts)
+    // admin-driven: maintenance flag + notice (config/game) + live announcement
+    Save.fetchGameConfig().then((cfg) => {
+      gameCfg = cfg || {};
+      if (gameCfg.notice) hud.notify(`NOTICE: ${String(gameCfg.notice).slice(0, 60)}`);
+      if (gameCfg.zombieHpMult != null) zombieMgr.setHpMult(gameCfg.zombieHpMult);
+    });
+    Save.fetchAnnouncement().then((a) => {
+      if (a) hud.notify(`NEWS: ${String(a.title).slice(0, 50)}`);
+    });
 
     /* ---- Firestore slow lane: cloud saves, zone ranks, global presence ---- */
     if (st.mode !== 'cloud') return;   // game stays fully playable offline
     hud.menus.fetchRanks = () => Save.fetchLeaderboard(10);
     hud.menus.syncFromCloud(await Save.loadProfile());
-    Save.saveProfile(cloudProfile(), true);   // push the merged profile up
+    const ban = await Save.checkBan();
+    if (ban?.banned) hud.notify(`ACCOUNT BANNED — ${String(ban.reason || 'rule violation').slice(0, 40)}`);
+    else Save.saveProfile(cloudProfile(), true);   // push the merged profile up
     onPresence((p) => {
       hud.menus.setNetStatus(`${p.count} ONLINE`, true);
       if (p.joined) hud.notify(`${p.joined} JOINED THE ZONE`);

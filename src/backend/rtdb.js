@@ -127,6 +127,8 @@ export function rtOnDisconnectRemove(path) {
 export async function startPresence(uid) {
   const db = await getRtdbAsync();
   if (!db || !uid) return;
+  const banned = await rtGet(`banned/${uid}`);
+  if (banned) { rtdbState.reason = 'BANNED'; return; }   // no presence while banned
   if (presenceUid === uid) return;
   if (presenceUid) await rtRemove(`presence/${presenceUid}`);   // identity switch
   presenceUid = uid;

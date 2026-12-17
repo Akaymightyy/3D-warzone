@@ -115,6 +115,8 @@ export async function createRoom({ name, zone = 'sector-7', isPublic = true, max
   if (mpUid().startsWith('loc-')) {
     return { ok: false, error: 'Still connecting — try again in a second' };
   }
+  const banned = await rtGet(`banned/${mpUid()}`);
+  if (banned) return { ok: false, error: `You are banned: ${String(banned).slice(0, 80)}` };
   await leaveRoom();
   const code = code6();
   joinedAt = now();
@@ -153,6 +155,8 @@ export async function joinRoom(code, name) {
   if (mpUid().startsWith('loc-')) {
     return { ok: false, error: 'Still connecting — try again in a second' };
   }
+  const banned = await rtGet(`banned/${mpUid()}`);
+  if (banned) return { ok: false, error: `You are banned: ${String(banned).slice(0, 80)}` };
   await leaveRoom();
   const m = await rtGet(`rooms/${clean}/meta`);
   if (!m) return { ok: false, error: 'No room with that code' };

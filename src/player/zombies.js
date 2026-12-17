@@ -36,6 +36,7 @@ export class ZombieManager {
 
     this.zombies = [];
     this.wavesEnabled = true;   // campaign missions freeze the street waves
+    this.hpMult = 1;            // admin config/game.zombieHpMult (item 10)
     this.spawnIdx = 0;
     this.spawnTimer = 0.5;      // first zombie arrives almost immediately
     this._resetWaves();
@@ -497,7 +498,7 @@ export class ZombieManager {
     let hpm = 1 + 0.1 * (w - 1), spm = Math.min(1.35, 1 + 0.03 * (w - 1)), sc = 1;
     if (w % 3 === 0 && this.tanksLeft > 0) { this.tanksLeft--; hpm *= 4; spm *= 0.7; sc = 1.25; }
     else if (w >= 2 && Math.random() < Math.min(0.35, 0.1 + 0.05 * w)) { hpm *= 0.6; spm *= 1.45; }
-    z.hp = z.maxHp = CONFIG.zombies.hp * (0.85 + Math.random() * 0.4) * hpm;
+    z.hp = z.maxHp = CONFIG.zombies.hp * (0.85 + Math.random() * 0.4) * hpm * this.hpMult;
     z.speed = (CONFIG.zombies.chaseMin + Math.random() * (CONFIG.zombies.chaseMax - CONFIG.zombies.chaseMin)) * spm;
     z.holder.scale.setScalar(sc);
     z.state = (w >= 3 && Math.random() < 0.5) ? STATE.CHASE : STATE.WANDER;
@@ -560,6 +561,9 @@ export class ZombieManager {
 
   /* ------------------------------------------ networked co-op (item 11) */
   /** Remote mode: the room host runs the simulation, clients render only. */
+  /** Admin multiplier (config/game.zombieHpMult, clamped 0.5-3). */
+  setHpMult(m) { this.hpMult = Math.min(3, Math.max(0.5, +m || 1)); }
+
   setRemote(on) {
     this.remote = !!on;
     if (on) { this.wavesEnabled = false; this.wState = 'rest'; this.restT = 1e9; }
