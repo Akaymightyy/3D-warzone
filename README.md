@@ -1,10 +1,11 @@
-# Overgrown Warzone — Zombie Apocalypse FPS (Three.js)
+# 3D WARZONE: OUTBREAK — Zombie Apocalypse FPS (Three.js)
 
 An AAA-style, post-apocalyptic **zombie outbreak warzone** for first-person
 survival combat, in the visual spirit of *The Last of Us* meets *Warface/Tarkov*:
 ivy-choked buildings, abandoned vehicles, sandbag checkpoints, sagging power
 lines, fire-lit wreckage — all under an overcast storm sky, now overrun by
-animated zombies.
+animated zombies across five districts (City Core, Military Zone, Industrial
+Docks, Residential, Danger Zone).
 
 Everything is self-contained: textures are procedurally generated at runtime,
 audio is synthesized with WebAudio, and all 24 GLB props (10 environment,
@@ -29,15 +30,39 @@ Requires Node 18+. Click **TAP TO DEPLOY** and survive.
 
 | Action | Desktop | Mobile |
 |---|---|---|
-| Move | `W A S D` | left virtual joystick |
+| Move | `W A S D` | left virtual joystick (always visible) |
 | Look | mouse | drag right half of screen |
 | Sprint | `Shift` | RUN button |
 | Fire | Left click (hold = auto) | FIRE button |
 | Aim (ADS) | Right click (hold) | AIM button |
 | Reload | `R` | R button |
 | Switch weapon | `1 2 3 4` | SWAP button |
+| Lock-on toggle | `Q` / LOCK button | LOCK button |
 | Enter / exit truck | `E` near the truck | USE button |
-| Pause | `Esc` | — |
+| Drive / reverse | `W` / `S` | DRIVE / REVERSE pedals |
+| Medkit | `H` | MED button |
+| Pause | `Esc` | ⏸ button |
+
+---
+
+## Campaign (SECTOR 7)
+
+Data-driven missions with objective banners, world beacons and a screen-space
+marker. Sequential unlocks; rewards land in **Warzone Credits** for the armoury.
+Clearing the whole campaign pays a **+500 bonus** and pins a gold strip in the
+CAMPAIGN pane.
+
+| # | Operation | Flow | Reward |
+|---|---|---|---|
+| M01 | **THE RESCUE OPERATION** | reach the rescue house → clear 4 house guards → rescue the survivor → escort to extraction | 150 |
+| M02 | **SUPPLY RUN** | reach the military depot → recover 3 supply crates → survive a 5-zombie ambush → haul to the safe zone | 200 |
+| M03 | **THE LOST SQUAD** | find the squad's last known position at the burnt jeep → purge 4 infected scavengers → recover 2 gear caches → escort the survivor from the wreck | 250 |
+| M04 | **NIGHTFALL** | reach the docks switchyard → purge 6 infected → hold the yard to restore power (progress %, drains if you leave) → escape an 8-zombie horde | 300 |
+
+Objective types: `goto` (beacon), `kill` (counted, can spawn its own party),
+`collect` (pooled military crates with glowing pickup markers), `escort`
+(follower NPC, `survivorAt` reveal), `hold` (stay-in-zone timer).
+New missions = new entries in `MISSIONS` (`src/missions/missions.js`) — no game rewrite.
 
 ---
 
@@ -52,6 +77,7 @@ Requires Node 18+. Click **TAP TO DEPLOY** and survive.
 - Wander → detect (22 m) → chase (varied speeds 2.0–3.4) → attack → death
 - Gunshots attract every zombie within 45 m; corpses linger ~12 s, then sink
 - Spawn points spread across the whole street; pool size scales with quality tier
+- Campaign spawn slots reuse corpse slots, so back-to-back missions never lose spawns
 - Zombies collide with the world, each other, and the truck — no clipping
 
 **Arsenal (weapon switching, `1-4` / SWAP)**
@@ -63,27 +89,36 @@ Requires Node 18+. Click **TAP TO DEPLOY** and survive.
   tracers, sparks, dust, bullet decals, reload, synthesized SFX
 - Zombie hit detection uses an analytic ray-capsule test (cheap on mobile)
 
-**Ammunition pickups**
-- `pickup_ammo.glb` / `pickup_mags.glb` at 8 map locations
-- Bobbing + spinning + amber ground glow so they read as pickups
-- Walk within 1.7 m to collect: **+30 AMMO** toast + blip
-- 30 s respawn delay per pickup — ammo stays finite
+**Lock-on targeting**
+- LOCK button / `Q`: snaps aim assist to the nearest target in view;
+  aim direction tracks the locked zombie until you toggle off
 
-**Drivable zombie pickup truck**
+**Drivable zombie pickup truck + roof gun**
 - `zombie_pickup_truck.glb` parked near spawn — battle-worn grime pass
 - `E` to enter, arcade drive (accel / brake / reverse / steering), chase camera
+- Mobile gets dedicated **DRIVE / REVERSE** pedals while driving
+- **Roof turret**: while driving, fire a mounted machine gun (tap-fire on mobile,
+  ∞ ammo HUD, "ROOF GUN — TAP FIRE" label) — ray-casts skip the truck body so it
+  never blocks its own shots
 - **Roadkill**: hit zombies above 3.5 m/s to flatten them; slow pushes shove them
 - The truck is a solid obstacle — zombies grind against it, player collides when
   on foot; `E` again to exit
 
+**Warzone Credits, medkits & armoury**
+- Kills and missions earn credits; spend them in the armoury (medkits, supplies)
+- MED button uses a medkit for **+HEALTH**; loadout pane shows per-weapon stats
+
 **Survival HUD**
 - Health bar (+ damage vignette + grunt), ammunition, weapon name
+- Persistent objective chip with live distance + world-space marker diamond
 - Zombie kill counter + survival timer; **K.I.A. screen** with stats + REDEPLOY
-- Mobile buttons: FIRE / AIM / R / RUN / SWAP / USE
+- Radar sweep, cinematic banner queue (mission / objective / warning / success)
+- Mobile buttons: FIRE / AIM / R / RUN / SWAP / USE / LOCK / MED / DRIVE / REVERSE
 
 **Apocalypse dressing**
 - Fire effects at the wreckage (flickering sprites + point lights on HIGH tier)
-- Two burnt-out car husks, a far-end military roadblock, smoke columns
+- Two burnt-out car husks, three abandoned military jeeps, far-end military
+  roadblock, smoke columns, scorched-ground decals, embers
 - Darker storm mood: denser fog, dimmer sun, lower exposure
 
 **Mobile optimization**
@@ -92,6 +127,7 @@ Requires Node 18+. Click **TAP TO DEPLOY** and survive.
 - Distance LOD: zombies beyond 42 m think at 4 Hz; no zombie shadows
 - All effects pooled (tracers, sparks, dust, decals, rockets, blood) — zero
   per-shot allocation; no per-frame allocations in hot paths
+- PWA: installable, service-worker asset caching (`sw.template.js`)
 
 ---
 
@@ -107,15 +143,20 @@ warzone-fps/
     ├── config.js           ← every placement / mood / weapon / AI number
     ├── main.js             boot, game state, wiring, loop, adaptive quality
     ├── core/renderer.js    renderer factory + quality tiers
-    ├── core/audio.js       WebAudio synth: guns, explosions, groans, engine
+    ├── core/audio.js       WebAudio synth: guns, explosions, groans, engine, fanfare
+    ├── missions/missions.js  campaign: MISSIONS data + objectives manager
     ├── world/              sky, lighting, ground, buildings, vegetation,
     │                       vehicles, props, powerlines, smoke, effects,
-    │                       pickups, textures, index
+    │                       pickups, textures, wreckfx, merge, index
     ├── player/zombies.js   zombie AI: spawn/wander/chase/attack/death
     ├── player/weapon.js    4-weapon arsenal + FP arms + rockets
-    ├── player/truck.js     drivable pickup truck
+    ├── player/truck.js     drivable pickup truck + roof turret
+    ├── player/lockon.js    lock-on aim assist
+    ├── player/supplies.js  credits, medkits, armoury shop
     ├── player/controls.js  FP controller (desktop + touch), death/respawn
-    └── ui/hud.js           survival HUD, notifications, KIA screen, touch UI
+    ├── player/animations.js / arms.js
+    └── ui/                 hud.js (HUD, banners, touch UI), menus.js (main
+                            menu, campaign, loadout), radar.js, wave.js, menus.css
 ```
 
 ---
@@ -148,11 +189,20 @@ await zombieMgr.load();
 // per frame: zombieMgr.update(dt, playerPos, playerAlive)
 ```
 
-**4. Tune everything from `src/config.js`** — zombie caps/speeds/damage,
-weapon stats, pickup points, truck physics, fire/roadblock placement, mood.
+**4. Campaign** — instantiate the missions manager and drive it per frame:
 
-**5. Mobile-first defaults are already set** — tier caps zombie counts and
+```js
+const missions = new Missions({ scene, game, hud, zombieMgr, camera, audio, nav, onDone });
+// per frame: missions.update(dt); on kill: missions.onKill()
+// mission defs live in MISSIONS — objectives are data, not code
+```
+
+**5. Tune everything from `src/config.js`** — zombie caps/speeds/damage,
+weapon stats, pickup points, truck physics, districts, fire/roadblock
+placement, mood.
+
+**6. Mobile-first defaults are already set** — tier caps zombie counts and
 disables zombie shadows; tier switching is automatic via smoothed FPS.
 
 `window.__WZ__` exposes every subsystem for console debugging:
-`{ scene, camera, renderer, quality, world, weapon, controls, zombies, truck, pickups, effects, game }`.
+`{ scene, camera, renderer, quality, world, weapon, controls, zombies, truck, pickups, effects, game, THREE, lockon, nav }`.

@@ -314,6 +314,16 @@ export class AudioFX {
     setTimeout(() => this._click(1320, 0.09, 0.3), 90);
   }
 
+  /** short rising achievement chord (campaign cleared, big milestones) */
+  fanfare() {
+    for (const [f, ms] of [[523, 0], [659, 130], [784, 260], [1047, 420]]) {
+      setTimeout(() => {
+        this._click(f, 0.14, 0.3);
+        this._click(f * 2, 0.12, 0.1);
+      }, ms);
+    }
+  }
+
   hurtGrunt() {
     const n = this._pick('hu', ['01', '03', '05']);
     if (n && this._play(n, { gain: 0.9 })) return;

@@ -99,9 +99,14 @@ export class Menus {
   _renderCampaign() {
     const pane = this.main.querySelector('[data-pane="campaign"]');
     const done = new Set(this.s.missionsDone || []);
+    const playable = MISSIONS.filter((m) => !m.locked && m.objectives.length);
+    const cleared = playable.length > 0 && playable.every((m) => done.has(m.id));
     pane.innerHTML = `
       <h3 class="mm-h">CAMPAIGN</h3>
-      <p class="mm-p">Pick an operation. Rewards land in your Warzone Credits.</p>
+      ${cleared ? '<div class="cmp-clear">&#9733; CAMPAIGN CLEARED — SECTOR 7 SECURED &nbsp;&middot;&nbsp; +500 BONUS &#10003;</div>' : ''}
+      <p class="mm-p">${cleared
+        ? 'All operations complete. Free roam continues under endless waves — or replay any operation.'
+        : 'Pick an operation. Rewards land in your Warzone Credits.'}</p>
       <div class="cmp">${MISSIONS.map((m, i) => {
         const isDone = done.has(m.id);
         // sequential unlock: live content behind a completed previous mission

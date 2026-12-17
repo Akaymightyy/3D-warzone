@@ -371,6 +371,13 @@ export class Missions {
       const s = loadLS(); s.missionsDone = [...this.done];
       localStorage.setItem(LS, JSON.stringify(s));
     } catch { /* private mode */ }
+    // campaign cleared: every playable operation finished -> bonus + fanfare
+    const playable = MISSIONS.filter((x) => !x.locked && x.objectives.length);
+    if (playable.length > 1 && playable.every((x) => this.done.has(x.id))) {
+      this.game.supplies?.earn(500);
+      this.audio?.fanfare?.();
+      this.hud.banner('success', 'CAMPAIGN CLEARED', 'SECTOR 7 IS SECURED — +500 BONUS CREDITS');
+    }
     this.onDone?.(m.id);
     this.active = null;
     this.idx = -1;

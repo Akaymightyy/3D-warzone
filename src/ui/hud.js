@@ -322,6 +322,8 @@ export class HUD {
   banner(kind, title, sub = '') {
     this._banners ||= [];
     this._banners.push({ kind, title, sub });
+    // fast playthroughs queue banners faster than they play — keep the latest
+    if (this._banners.length > 3) this._banners.splice(0, this._banners.length - 3);
     if (!this._bannerBusy) this._nextBanner();
   }
 
