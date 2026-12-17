@@ -257,8 +257,13 @@ html, body { position: fixed; inset: 0; overscroll-behavior: none; }
 /* ---------------- zombie lock-on ---------------- */
 .btn.lock { width: 54px; height: 54px; right: 200px; bottom: 130px; border-color: rgba(255,90,70,0.55); color: #ff9b8a; font-size: 10px; }
 .btn.lock.active { background: rgba(200,50,40,0.5); border-color: #ff5a46; color: #fff; }
+.btn.drive { width: 62px; height: 62px; right: 132px; bottom: 60px; border-color: rgba(120,160,90,0.6); color: #b9d3a2; }
+.btn.rev { width: 52px; height: 52px; right: 40px; bottom: 200px; border-color: rgba(255,205,110,0.5); color: #ffd98a; }
 @media (pointer: coarse) and (orientation: landscape) {
   .btn.lock { width: 54px; height: 54px; right: calc(208px + env(safe-area-inset-right)); bottom: 132px; }
+  /* driving layout: pedals stacked left of FIRE (FIRE = roof gun) */
+  .btn.drive { width: 62px; height: 62px; right: calc(128px + env(safe-area-inset-right)); bottom: 26px; }
+  .btn.rev   { width: 54px; height: 54px; right: calc(132px + env(safe-area-inset-right)); bottom: 106px; }
 }
 .lockmark { position: fixed; left: 0; top: 0; width: 64px; height: 64px; pointer-events: none; z-index: 12; will-change: transform; }
 .lockmark.hidden { display: none; }

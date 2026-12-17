@@ -144,6 +144,7 @@ function respawnPlayer() {
   controls.respawn();
   game.hideViewmodel(false);
   hud.showDrivePrompt(false);
+  hud.setDriveMode(false);
 }
 
 /* ------------------------------------------------------------- boot */
@@ -219,7 +220,11 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   };
 
   // wire input events
-  controls.onFire = () => { if (!game.paused) weapon.tryFire(); };
+  const fireAction = () => {
+    if (game.mode === 'drive') truck.fireTurret(camera);   // roof gun
+    else weapon.tryFire();
+  };
+  controls.onFire = () => { if (!game.paused) fireAction(); };
   controls.onFireHeld = (v) => weapon.setFireHeld(v);
   controls.onAds = (v) => weapon.setAds(v);
   controls.onReload = () => weapon.reload();
@@ -245,12 +250,18 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
 
   hud.onStart = () => { audio.init(); audio.ctx?.resume?.(); applySound(); controls.lock(); };
   hud.onResume = () => { game.paused = false; audio.ctx?.resume?.(); controls.lock(); };
-  hud.onFire = () => { if (!game.paused) weapon.tryFire(); };
+  hud.onFire = () => { if (!game.paused) fireAction(); };
   hud.onFireHeld = (v) => weapon.setFireHeld(v);
   hud.onReload = () => weapon.reload();
   hud.onSwitch = () => weapon.cycleWeapon(1);
   hud.onInteract = () => tryInteract();
   hud.onRedeploy = () => { game.paused = false; audio.ctx?.resume?.(); respawnPlayer(); controls.lock(); };
+  // leaving the driver seat: put the held weapon back into the ammo HUD
+  hud.onDriveHudOff = () => {
+    const st = weapon.state;
+    hud.setAmmo(st.mag, st.reserve);
+    hud.setWeapon(weapon.def.name);
+  };
 
   // soft return to the main menu (from pause or the death screen):
   // reset the run, keep every asset loaded, show the menu over the live world
@@ -277,6 +288,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
       truck.exit(controls.position);
       game.hideViewmodel(false);
       hud.showDrivePrompt(false);
+      hud.setDriveMode(false);
       return;
     }
     if (truck.canEnter(controls.position)) {
@@ -284,13 +296,14 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
       truck.enter();
       weapon.setAds(false);
       hud.showDrivePrompt(true, true);
+      hud.setDriveMode(true);
       hud.notify('SURVIVAL MODE — ENGINE ON');
     }
   }
   game.tryInteract = tryInteract;
 
   // debug hook
-  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, THREE, nav: { isWalkable, isRoad, districtAt } };
+  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, THREE, lockon, nav: { isWalkable, isRoad, districtAt } };
 
   /* ----------------------------------------------------------- loop */
   const clock = new THREE.Clock();
@@ -318,6 +331,8 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
         if (k['KeyA'] || k['ArrowLeft']) steer -= 1;
         if (k['KeyD'] || k['ArrowRight']) steer += 1;
         if (controls.joy.active) { throttle += -controls.joy.y; steer += controls.joy.x; }
+        if (hud.driveFwd) throttle += 1;                       // touch pedals
+        if (hud.driveBack) throttle -= 1;
         throttle = THREE.MathUtils.clamp(throttle, -1, 1);
         steer = THREE.MathUtils.clamp(steer, -1, 1);
         lockon.clear();

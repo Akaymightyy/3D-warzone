@@ -110,6 +110,8 @@ export class HUD {
           <div class="btn sprint" id="btnSprint">RUN</div>
           <div class="btn weapon" id="btnWeapon">SWAP</div>
           <div class="btn interact" id="btnInteract">USE</div>
+          <div class="btn drive hidden" id="btnDrive">DRIVE</div>
+          <div class="btn rev hidden" id="btnRev">REV</div>
         </div>`);
       this.root.appendChild(this.el.touch);
     }
@@ -194,6 +196,8 @@ export class HUD {
     const weapon = document.getElementById('btnWeapon');
     const interact = document.getElementById('btnInteract');
     const lock = document.getElementById('btnLock');
+    const drive = document.getElementById('btnDrive');
+    const rev = document.getElementById('btnRev');
 
     const press = (node, down, up) => {
       node.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); down(); }, { passive: false });
@@ -210,6 +214,35 @@ export class HUD {
     press(weapon, () => this.onSwitch && this.onSwitch());
     press(interact, () => this.onInteract && this.onInteract());
     press(lock, () => this.onLock && this.onLock());
+    // truck pedals: hold to keep the throttle on
+    press(drive, () => { this.driveFwd = true; drive.classList.add('active'); },
+                 () => { this.driveFwd = false; drive.classList.remove('active'); });
+    press(rev,   () => { this.driveBack = true; rev.classList.add('active'); },
+                 () => { this.driveBack = false; rev.classList.remove('active'); });
+  }
+
+  /** swap the touch layout between on-foot and driving the truck */
+  setDriveMode(on) {
+    if (this.ammoMag) {
+      if (on) {                       // roof gun feeds itself — show it in the ammo HUD
+        this.ammoMag.textContent = '∞';
+        this.ammoMag.classList.remove('low');
+        this.ammoRes.textContent = '';
+        this.setWeapon('ROOF GUN — TAP FIRE');
+      } else if (this.onDriveHudOff) {
+        this.onDriveHudOff();         // main.js restores the held weapon readout
+      }
+    }
+    if (!this.el.touch) return;
+    const set = (id, vis) => {
+      const n = document.getElementById(id);
+      if (n) n.classList.toggle('hidden', !vis);
+    };
+    set('btnDrive', on); set('btnRev', on);
+    ['btnAim', 'btnReload', 'btnLock', 'btnWeapon', 'btnSprint'].forEach((id) => set(id, !on));
+    this.driveFwd = false; this.driveBack = false;
+    document.getElementById('btnDrive').classList.remove('active');
+    document.getElementById('btnRev').classList.remove('active');
   }
 
   setJoystick(joy) {

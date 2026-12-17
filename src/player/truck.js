@@ -23,8 +23,13 @@ export class Truck {
     this._v = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
     this._v3 = new THREE.Vector3();
+    this._ray = new THREE.Raycaster();
     this.steerSm = 0;
     this._shake = 0;
+    this.turret = null;
+    this.muzzle = null;
+    this.flashT = 0;
+    this._lastTurretShot = 0;
   }
 
   async load(loader) {
@@ -60,7 +65,52 @@ export class Truck {
     this.obj = obj;
     this.scene.add(obj);
     this.game.shootables.push(obj);
+
+    // roof-mounted gun (best effort: the truck still works without it)
+    try {
+      const gun = await new Promise((res, rej) =>
+        loader.load('/models/rifle.glb', res, undefined, rej));
+      this._mountGun(gun.scene);
+    } catch { /* keep driving, gun is cosmetic-plus */ }
     return this;
+  }
+
+  /** mount a rifle on the roof as a turret the driver can fire */
+  _mountGun(scene) {
+    const box = new THREE.Box3().setFromObject(scene);
+    const dims = new THREE.Vector3(); box.getSize(dims);
+    // barrel = longest horizontal axis -> point it at +Z (truck forward)
+    if (dims.x > dims.z) scene.rotation.y = Math.PI / 2;
+    const s = 1.35 / Math.max(dims.x, dims.z);
+    scene.scale.setScalar(s);
+    const box2 = new THREE.Box3().setFromObject(scene);
+    const c = box2.getCenter(new THREE.Vector3());
+    scene.position.set(-c.x, -box2.min.y, -c.z);
+    scene.traverse((n) => { if (n.isMesh) { n.castShadow = false; n.receiveShadow = false; } });
+
+    const turret = new THREE.Group();
+    turret.add(scene);
+    // the truck model is uniformly scaled (s): local units = world / s.
+    // Park the turret at the cab roof in WORLD units, then counter-scale
+    // so everything inside the turret (rifle, muzzle, flash) is world-sized.
+    const k = this.obj.scale.x || 1;
+    const top = new THREE.Box3().setFromObject(this.obj);
+    turret.scale.setScalar(1 / k);
+    turret.position.set(0, (top.max.y - 0.14) / k, 0.55 / k);   // over the cab roof
+    this.obj.add(turret);
+    this.turret = turret;
+
+    const tipZ = new THREE.Box3().setFromObject(scene).max.z;
+    this.muzzle = new THREE.Object3D();
+    this.muzzle.position.set(0, 0.06, tipZ + 0.08);
+    turret.add(this.muzzle);
+    const flash = new THREE.Sprite(new THREE.SpriteMaterial({
+      color: 0xffc966, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    flash.scale.setScalar(0.85);
+    this.muzzle.add(flash);
+    this.flash = flash;
   }
 
   /** world-space forward vector */
@@ -199,6 +249,50 @@ export class Truck {
   }
 
   /**
+   * Roof gun: one shot per press while driving, aimed where the camera
+   * looks. 300 ms cooldown, hits the first zombie along the ray (walls
+   * block). Returns true when a zombie was hit.
+   */
+  fireTurret(camera) {
+    if (!this.turret || !this.driver) return false;
+    const now = performance.now();
+    if (now - this._lastTurretShot < 300) return false;
+    this._lastTurretShot = now;
+    this.audio.gunshot();
+    this.flashT = 0.06;
+
+    camera.getWorldDirection(this._v);
+    const origin = this.muzzle.getWorldPosition(this._v2);
+    this._ray.set(origin, this._v);
+    this._ray.far = 90;
+    // raycast solid meshes only: sprites (muzzle flash, blood) crash
+    // Sprite.raycast when never rendered, and the truck itself must not
+    // block its own gun
+    const solids = [];
+    for (const s of this.game.shootables) {
+      if (s === this.obj) continue;
+      if (s.isMesh) { solids.push(s); continue; }
+      s.traverse?.((n) => { if (n.isMesh) solids.push(n); });
+    }
+    const wall = this._ray.intersectObjects(solids, false)[0];
+    const wallD = wall ? wall.distance : 90;
+
+    let best = null, bestT = wallD;
+    for (const z of this.game.zombieTargets()) {
+      this._v3.set(z.pos.x, 1.0, z.pos.z).sub(origin);
+      const t = this._v3.dot(this._v);
+      if (t <= 0.5 || t >= bestT) continue;
+      const perp = Math.sqrt(Math.max(0, this._v3.lengthSq() - t * t));
+      if (perp < 1.05) { best = z; bestT = t; }
+    }
+    if (best) {
+      this.game.zombieDamage(best, 42, origin.clone().addScaledVector(this._v, bestT));
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * @param dt delta
    * @param input { throttle -1..1, steer -1..1 }
    * @param camera the camera (chase mode while driving)
@@ -316,6 +410,19 @@ export class Truck {
       }
       // keep the FP gun out of sight while driving
       this.game.hideViewmodel(true);
+
+      // turret tracks where the driver looks
+      if (this.turret) {
+        camera.getWorldDirection(this._v);
+        const camYaw = Math.atan2(this._v.x, this._v.z);
+        const rel = camYaw - this.heading;
+        const want = THREE.MathUtils.clamp(Math.atan2(Math.sin(rel), Math.cos(rel)), -2.2, 2.2);
+        this.turret.rotation.y += (want - this.turret.rotation.y) * (1 - Math.exp(-8 * dt));
+      }
+      if (this.flashT > 0) {
+        this.flashT = Math.max(0, this.flashT - dt);
+        this.flash.material.opacity = this.flashT * 14;
+      }
 
       // engine pitch follows speed
       this.audio.engineSpeed(Math.abs(this.speed) / C.maxFwd);
