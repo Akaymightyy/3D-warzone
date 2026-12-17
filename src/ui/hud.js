@@ -4,7 +4,7 @@
  * damage vignette, death screen, mobile buttons (fire / aim / reload /
  * sprint / weapon switch / interact), quality selector.
  */
-import { Menus } from './menus.js';
+import { Menus, controlRows } from './menus.js';
 
 export class HUD {
   constructor(root) {
@@ -122,9 +122,7 @@ export class HUD {
 
     // hints text
     const hints = document.getElementById('hints');
-    hints.innerHTML = this.isTouch
-      ? `LEFT STICK move &nbsp;&bull;&nbsp; RIGHT SIDE look<br>FIRE / AIM / R &nbsp;&bull;&nbsp; SWAP weapon &nbsp;&bull;&nbsp; USE vehicle`
-      : `WASD move &nbsp;&bull;&nbsp; MOUSE look<br>LMB fire &nbsp;&bull;&nbsp; RMB aim &nbsp;&bull;&nbsp; R reload<br>1-4 weapons &nbsp;&bull;&nbsp; E drive truck &nbsp;&bull;&nbsp; SHIFT sprint`;
+    hints.innerHTML = controlRows(this.isTouch);
 
     // quality button
     const qbtn = document.getElementById('qbtn');

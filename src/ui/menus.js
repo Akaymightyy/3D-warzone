@@ -12,6 +12,19 @@ const save = (o) => { try { localStorage.setItem(LS, JSON.stringify(o)); } catch
 
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+/** clear "button -> what it does" rows, shared by main + pause menu */
+export function controlRows(touch) {
+  const rows = touch ? [
+    ['L STICK', 'Move'], ['RIGHT SIDE', 'Look'], ['FIRE', 'Shoot'],
+    ['AIM', 'Zoom / scope'], ['R', 'Reload'], ['LOCK', 'Lock on zombie'],
+    ['SWAP', 'Switch weapon'], ['USE', 'Truck in / out']
+  ] : [
+    ['WASD', 'Move'], ['MOUSE', 'Look'], ['LMB / RMB', 'Fire / Aim'], ['R', 'Reload'],
+    ['Q', 'Lock on zombie'], ['1-4', 'Weapons'], ['E', 'Truck in / out'], ['SHIFT', 'Sprint']
+  ];
+  return rows.map(([k, v]) => `<div class="kr"><b>${k}</b><span>${v}</span></div>`).join('');
+}
+
 export class Menus {
   constructor(hud) {
     this.hud = hud;
@@ -45,7 +58,7 @@ export class Menus {
           <div class="mm-left">
             <section class="mm-panel" data-pane="home">
               <h3 class="mm-h">BRIEFING</h3>
-              <p class="mm-p">The outbreak has taken the city. Hold the districts, loot ammo, find the truck, and stay alive as long as you can.</p>
+              <p class="mm-p">The outbreak has taken the city. Loot ammo, find the truck, survive.</p>
               <h3 class="mm-h">CONTROLS</h3>
               <div class="hints" id="hints"></div>
             </section>
@@ -188,10 +201,7 @@ export class Menus {
   showPause(kills, seconds) {
     this.pause.querySelector('#pmk').textContent = kills;
     this.pause.querySelector('#pmt').textContent = fmtTime(seconds);
-    const keys = this.hud.isTouch
-      ? 'LEFT STICK <b>MOVE</b><br>RIGHT SIDE <b>LOOK</b><br>FIRE / AIM / R<br>SWAP <b>WEAPON</b> &middot; USE <b>VEHICLE</b>'
-      : 'WASD <b>MOVE</b> &middot; MOUSE <b>LOOK</b><br>LMB <b>FIRE</b> &middot; RMB <b>AIM</b><br>R <b>RELOAD</b> &middot; 1-4 <b>WEAPONS</b><br>E <b>DRIVE TRUCK</b> &middot; SHIFT <b>SPRINT</b>';
-    this.pause.querySelector('#pmkeys').innerHTML = keys;
+    this.pause.querySelector('#pmkeys').innerHTML = controlRows(this.hud.isTouch);
   }
 
   recordRun(kills, seconds) {
