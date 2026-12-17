@@ -174,6 +174,7 @@ export class HUD {
           .catch(() => {});
       }
     };
+    this.deploy = deploy;              // co-op room "START MATCH" uses the same path
     const dbtn = document.getElementById('deploybtn');
     dbtn.addEventListener('click', deploy);
     dbtn.addEventListener('touchend', (e) => { e.preventDefault(); deploy(); }, { passive: false });

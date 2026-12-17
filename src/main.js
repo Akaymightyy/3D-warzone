@@ -34,6 +34,8 @@ import * as Save from './backend/save.js';
 import { initAccounts, onAccount } from './backend/auth.js';
 import { joinNet, netTick, leaveNet, onRemoteUpdate, onPresence } from './backend/net.js';
 import { startPresence, stopPresence } from './backend/rtdb.js';
+import * as MP from './backend/mp.js';
+import { createLobby } from './ui/lobby.js';
 import { RemoteAvatars } from './backend/avatars.js';
 
 const container = document.getElementById('app');
@@ -190,6 +192,11 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   game.supplies = createSupplies({ game, hud, audio, menus: hud.menus });
   game.operators = createOperators({ game, audio, menus: hud.menus });
   hud.menus.addCredits = (n) => game.supplies?.earn(n);   // battle pass + daily payouts
+  // co-op room helpers (multiplayer lobby lives in the menu sheet)
+  hud.inCoopRun = () => hud.el.start.classList.contains('hidden') && !game.dead;
+  hud.onCoopStart = () => hud.deploy?.();
+  game.lobby = createLobby({ menus: hud.menus, hud, audio });
+  window.__mp = MP;                  // E2E/integration test hook
 
   hud.setProgress(0.62, 'staging ammunition...');
   pickups = new AmmoPickups({ scene, game, audio }, loader);
@@ -374,8 +381,28 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     joinNet(hud.menus.s.name);
     netJoined = true;
     startPresence(st.uid);             // RTDB online flag (admin dashboard + co-op counts)
+    // multiplayer room stream -> remote operator avatars (Firestore feed only
+    // when no room is active; rooms are the RTDB fast lane)
+    MP.onPeerState((list) => {
+      if (MP.inRoom() && avatars) {
+        avatars.sync(list.map((p) => ({
+          uid: p.uid, name: p.name, x: p.state.x, z: p.state.z,
+          ry: p.state.yaw, hp: p.hp, kills: p.kills, mode: p.state.anim || 'walk'
+        })));
+      }
+    });
+    MP.onEvent((e) => {                // squad chatter + squad events as toasts
+      if (e.type === 'death' && e.name) hud.notify(`${e.name} IS DOWN`);
+      if (e.type === 'respawn') hud.notify('SQUAD RESPAWN');
+    });
+    MP.onChat((msgs) => {              // in-run chat toast (lobby shows the log)
+      const last = msgs[msgs.length - 1];
+      if (last && last.uid !== st.uid && Date.now() - (last.t || 0) < 4000
+        && hud.inCoopRun()) hud.notify(`${last.name}: ${last.msg.slice(0, 30)}`);
+    });
     window.addEventListener('pagehide', () => {
       leaveNet();
+      MP.leaveRoom();
       stopPresence();
       Save.saveProfile(cloudProfile(), true);
     });
@@ -500,10 +527,19 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
 
     world.sky.update(dt);
     // co-op presence: broadcast own transform (throttled inside) + remotes
+    const coop = coopState();
     netTick(dt, {
-      ...coopState(),
+      ...coop,
       mode: inMenu ? 'menu' : (game.paused ? 'pause' : game.mode)
     });
+    // multiplayer room fast lane (~10/s while moving, idle-stopped inside)
+    if (!inMenu) {
+      const ms = controls.moveState;
+      MP.mpTick({
+        x: coop.x, y: camera.position.y, z: coop.z, yaw: coop.ry,
+        anim: game.dead ? 'down' : ms.moving ? (ms.sprinting ? 'sprint' : 'run') : 'idle'
+      });
+    }
     avatars?.tick(dt, camera);
     world.smoke.update(dt, t);
     burnShared.uTime.value = t;

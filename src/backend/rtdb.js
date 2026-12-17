@@ -34,6 +34,14 @@ export async function getRtdbAsync() {
       return null;
     }
     try {
+      // dev/test transport (?mpmock=1): in-memory multi-tab RTDB shim so the
+      // room flows can be exercised end-to-end before rules are published
+      if (new URLSearchParams(location.search).has('mpmock')) {
+        _mod = await import('./rtdb-shim.js');
+        _db = _mod.getDatabase(null, 'mock://local');
+        Object.assign(rtdbState, { ok: true, reason: 'ONLINE' });
+        return _db;
+      }
       _mod = await import('firebase/database');
       const { getApp } = await import('./index.js');
       _db = _mod.getDatabase(getApp(), DATABASE_URL);
@@ -100,7 +108,7 @@ export function rtOn(path, cb, errCb) {
   const un = _mod.onValue(_mod.ref(_db, path),
     (snap) => cb(snap.val()),
     (err) => { console.warn('[rtdb] on', path, err?.code || err); errCb?.(err); });
-  return () => { try { _mod.off(un); } catch { /* already gone */ } };
+  return () => { try { (typeof un === 'function' ? un : () => _mod.off?.(un))(); } catch { /* gone */ } };
 }
 
 /** Clear this node the moment the socket drops (presence / room heartbeat). */

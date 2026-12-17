@@ -151,3 +151,31 @@
   .hm-chip { font-size: 10px; padding: 3px 7px; }
   .hm-gear { width: 24px; height: 24px; font-size: 12px; }
 }
+
+/* ---- multiplayer lobby pane (item 11) */
+.mp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.mp-box { background: var(--card); border: 1px solid var(--cardl); padding: 8px 10px; }
+.mp-box h4 { margin: 0 0 6px; font-size: 10px; letter-spacing: .14em; color: #fff; font-weight: 800; }
+.mp-row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.mp-tog { font-size: 10px; color: #cfd6d6; letter-spacing: .1em; display: flex; gap: 5px; align-items: center; cursor: pointer; }
+.mp-sel { background: #0b1211; color: #fff; border: 1px solid var(--cardl); font: inherit; font-size: 10px; padding: 4px 6px; letter-spacing: .08em; }
+.mp-code { background: #0b1211; border: 1px solid var(--cardl); color: #ffd45e; font: inherit; font-weight: 900;
+  letter-spacing: .3em; font-size: 14px; text-transform: uppercase; width: 100%; padding: 6px 8px; margin-top: 6px; text-align: center; }
+.mp-sub { margin: 6px 0 4px; font-size: 10px; letter-spacing: .14em; color: #fff; font-weight: 800; }
+.mp-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.mp-room, .mp-pl { display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--cardl); padding: 6px 10px; text-align: left; }
+.mp-room { cursor: pointer; font: inherit; color: #fff; width: 100%; }
+.mp-room:active { border-color: var(--hg); }
+.mp-room b, .mp-pl b { flex: 1; font-size: 11px; letter-spacing: .08em; font-weight: 800; color: #e7eeee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-room span, .mp-pl span { font-size: 9px; color: #93a3a3; letter-spacing: .06em; white-space: nowrap; }
+.mp-room i { font-style: normal; color: var(--hg); font-weight: 900; font-size: 10px; letter-spacing: .1em; }
+.mp-pl.me { border-left: 3px solid var(--hg); }
+.mp-kick { background: rgba(232,86,26,.15); border: 1px solid rgba(232,86,26,.5); color: #ff9a6b; font: inherit;
+  font-size: 9px; font-weight: 900; letter-spacing: .08em; padding: 3px 8px; cursor: pointer; }
+.mp-chatbox { margin-top: 8px; }
+.mp-chat { max-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; margin-bottom: 6px; }
+.mp-m { font-size: 10px; color: #cfd6d6; letter-spacing: .04em; }
+.mp-m b { color: var(--hg); }
+.mp-msg { flex: 1; background: #0b1211; border: 1px solid var(--cardl); color: #e7eeee; font: inherit; font-size: 10px; padding: 6px 8px; letter-spacing: .04em; min-width: 0; }
+.mp-err { color: #ff9a6b; font-size: 10px; letter-spacing: .06em; margin-top: 6px; }
+@media (max-width: 640px) { .mp-grid { grid-template-columns: 1fr; } }
