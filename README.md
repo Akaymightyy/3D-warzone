@@ -61,19 +61,32 @@ CAMPAIGN pane.
 
 Objective types: `goto` (beacon), `kill` (counted, can spawn its own party),
 `collect` (pooled military crates with glowing pickup markers), `escort`
-(follower NPC, `survivorAt` reveal), `hold` (stay-in-zone timer).
+(follower NPC, `survivorAt` reveal), `hold` (stay-in-zone timer),
+`goto + needsUse` (interaction-gated rescue).
 New missions = new entries in `MISSIONS` (`src/missions/missions.js`) — no game rewrite.
+
+**M01 hostage rescue**: the hostage is the rigged `male-nurse.glb` hiding
+INSIDE the two-room safehouse (real door gaps, interior, partial roof).
+It idles frightened (shiver + cower), turns to face nearby zombies, and is
+freed with the **RESCUE SURVIVOR** USE button / `E` — then follows you out
+through the doors (waypoint routing with 2-hop lookahead + anti-wedge
+sidestep), sprinting when zombies close in, feet vertex-grounded like the
+zombies. M03's escort survivor is the rigged `female-doctor.glb`.
 
 ---
 
 ## Feature tour
 
-**Zombie apocalypse (4 variants, all from your GLB assets)**
+**Zombie apocalypse (5 variants, all from your GLB assets)**
 - `zombie_a.glb` — fully rigged, 10 clips: idle / walk / run / **attack** /
   **death (falling back & forward)** via `AnimationMixer`
 - `zombie_b.glb`, `zombie_c.glb` — rigged walkers (c gets a rotten-green tint)
 - `zombie_hunter.glb` — static crawler that **sleeps until you're within 8 m**,
   then burst-crawls and lunges (procedural)
+- `super_human.glb` — **THE BRUTE**: static slab of muscle, lazy-loaded
+  (never blocks boot), 2.15 m, ~385 HP, 4.5 m/s charge, 1.7x damage lunges,
+  red marker so you can spot it coming; joins waves from wave 3 (2 from wave 6)
+  and hunts the M01 escort
 - Wander → detect (22 m) → chase (varied speeds 2.0–3.4) → attack → death
 - Gunshots attract every zombie within 45 m; corpses linger ~12 s, then sink
 - Spawn points spread across the whole street; pool size scales with quality tier

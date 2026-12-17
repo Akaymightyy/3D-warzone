@@ -21,7 +21,7 @@ export const MISSIONS = [
       { id: 'reach',   type: 'goto',   text: 'REACH THE RESCUE HOUSE',              pos: [30, -26], radius: 8,   enter: ['objective', 'NEW OBJECTIVE: REACH THE RESCUE LOCATION'] },
       { id: 'clear',   type: 'kill',   text: 'ELIMINATE THE HOUSE GUARDS',          count: 4,                    enter: ['warning',   'WARNING: ZOMBIE ACTIVITY DETECTED'] },
       { id: 'rescue',  type: 'goto',   text: 'RESCUE THE SURVIVOR',                 pos: [32.5, -23.2], radius: 2.9, needsUse: true, rescueSpot: [32.5, -23.2], enter: ['objective', 'HOSTAGE INSIDE THE SAFEHOUSE — FIND THEM'] },
-      { id: 'extract', type: 'escort', text: 'ESCORT THE SURVIVOR TO EXTRACTION',   pos: [0, -4],   radius: 8,   enter: ['success',   'EXTRACTION POINT UNLOCKED'] }
+      { id: 'extract', type: 'escort', text: 'ESCORT THE SURVIVOR TO EXTRACTION',   pos: [0, -4],   radius: 8, superSpawn: 1, enter: ['success',   'EXTRACTION POINT UNLOCKED'] }
     ]
   },
   {
@@ -579,6 +579,17 @@ export class Missions {
         this.survivor.position.copy(this.survivorPos);
         this.survivor.visible = true;
         this.hostage.state = 'follow';   // escort spawns start following right away
+      }
+      // the BRUTE hunts the escort (when its model is loaded)
+      if (this.cur.superSpawn && this.zombies.spawnSuperAt) {
+        const [ex, ez] = this.cur.pos;
+        for (const [dx, dz] of [[14, -16], [-10, 8], [12, 6], [-12, -12], [4, -20]]) {
+          if (!this.nav.isWalkable(ex + dx, ez + dz)) continue;
+          if (this.zombies.spawnSuperAt(ex + dx, ez + dz)) {
+            this.hud.notify('SOMETHING BIG IS HUNTING YOU');
+            break;
+          }
+        }
       }
     }
     if (this.cur.spawn && (this.cur.type === 'kill' || this.cur.type === 'goto')) {

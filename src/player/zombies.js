@@ -7,6 +7,8 @@
  *  C) zombie_c.glb   rigged, 1 walk clip, untextured — sickly green tint
  *  D) zombie_hunter.glb static crawler — sleeps until the player is close,
  *                    then crawls fast and lunges (procedural)
+ *  X) super_human.glb static slab of muscle, lazy-loaded — rare BRUTE:
+ *                    fast, tough, hits like a truck (procedural stride + lunge)
  *
  * Mobile: no real-time shadows on zombies, distance-based AI/update LOD,
  * fixed pool recycled forever (no allocations after boot).
@@ -59,6 +61,17 @@ export class ZombieManager {
     })));
     this.raw = raw;
     this._buildPool();
+  }
+
+  /** background fetch of the brute (10 MB): never blocks the boot screen */
+  loadSuper() {
+    if (this._superLoading || this.raw['super_human.glb']) return;
+    this._superLoading = true;
+    this.loader.load('/models/super_human.glb', (g) => {
+      this.raw['super_human.glb'] = g;
+      this.zombies.push(this._makeSuper());
+      this._superLoading = false;
+    }, undefined, () => { this._superLoading = false; });
   }
 
   /* ------------------------------------------------------------ build */
@@ -343,6 +356,72 @@ export class ZombieManager {
     obj.position.y += this._lift[variant];
   }
 
+  /**
+   * BRUTE (variant X): the super_human sculpt, no skeleton — normalized to
+   * 2.15 m and animated procedurally (stride bob + lean, lunge, fall).
+   * stats land in spawnSuperAt: ~3.5x HP, fast, hits like a truck.
+   */
+  _makeSuper() {
+    const src = this.raw['super_human.glb'].scene;
+    const obj = src;
+    const box = new THREE.Box3().setFromObject(obj);
+    const dims = new THREE.Vector3(); box.getSize(dims);
+    obj.scale.setScalar(2.15 / dims.y);
+    const box2 = new THREE.Box3().setFromObject(obj);
+    obj.position.y -= box2.min.y;
+    obj.traverse((n) => {
+      if (n.isMesh) {
+        n.castShadow = false; n.receiveShadow = false; n.frustumCulled = false;
+        if (n.material) {
+          n.material = n.material.clone();
+          if (n.material.color) n.material.color.setRGB(0.72, 0.44, 0.4);   // infected flush
+          if (n.material.roughness !== undefined) n.material.roughness = 0.92;
+          if (n.material.metalness !== undefined) n.material.metalness = 0.08;
+        }
+      }
+    });
+    const holder = new THREE.Group();
+    holder.add(obj);
+    // red marker: players must spot the brute in a crowd
+    const mark = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.2),
+      new THREE.MeshBasicMaterial({ color: 0xe0402a, transparent: true, opacity: 0.9,
+        blending: THREE.AdditiveBlending, depthWrite: false }));
+    mark.position.y = 2.6;
+    holder.add(mark);
+    holder.visible = false;
+    this.scene.add(holder);
+    return {
+      variant: 'X', holder, obj, mixer: null, act: {},
+      state: STATE.DEAD, hp: 0, maxHp: 0, speed: 4.5, yaw: 0, targetYaw: 0,
+      pos: new THREE.Vector3(), waypoint: new THREE.Vector3(),
+      attackCd: 0, staggerT: 0, deadT: 0, aiT: 0, lungeT: -1, homeY: 0, active: false
+    };
+  }
+
+  get superReady() { return this.zombies.some((z) => z.variant === 'X'); }
+
+  /**
+   * Campaign / wave spawn of the BRUTE at an exact spot.
+   * ~3.5x HP, 4.5 m/s chase, 1.7x damage. Returns the zombie or null.
+   */
+  spawnSuperAt(x, zc, opts = {}) {
+    const z = this.zombies.find((q) => q.variant === 'X');
+    if (!z || z.active) return null;
+    z.pos.set(x, 0, zc);
+    z.hp = z.maxHp = CONFIG.zombies.hp * 3.5;
+    z.speed = 4.5;
+    z.holder.scale.setScalar(1);
+    z.state = opts.state ?? 1;
+    z.active = true;
+    z.deadT = 0; z.staggerT = 0; z.attackCd = 0.6; z.lungeT = -1;
+    z.holder.visible = true;
+    z.holder.position.copy(z.pos);
+    z.holder.rotation.set(0, Math.random() * Math.PI * 2, 0);
+    z.yaw = z.targetYaw = z.holder.rotation.y;
+    return z;
+  }
+
   _makeHunter() {
     const src = this.raw['zombie_hunter.glb'].scene;
     const obj = src;
@@ -374,7 +453,7 @@ export class ZombieManager {
 
   /* ------------------------------------------------------------ spawn */
   _spawnOne(now) {
-    const z = this.zombies.find((x) => !x.active);
+    const z = this.zombies.find((x) => !x.active && x.variant !== 'X');
     if (!z) return false;
 
     // random point that is far from the player and clear of obstacles,
@@ -402,6 +481,14 @@ export class ZombieManager {
       if (isWalkable(x, y) && clear(x, y)) spot = { x, y };
     }
     if (!spot) return false;
+
+    // wave 3+: the BRUTE muscles in on a regular spawn slot (rare)
+    if (this.supersLeft > 0 && this.superReady
+        && !this.zombies.some((x) => x.variant === 'X' && x.active)
+        && Math.random() < 0.22) {
+      const s = this.spawnSuperAt(spot.x, spot.y);
+      if (s) { this.supersLeft--; this.game.onSuper?.(); return true; }
+    }
 
     z.pos.set(spot.x, 0, spot.y);
     // wave scaling + special types: runners (fast, frail), tanks (big, slow, tough)
@@ -431,7 +518,7 @@ export class ZombieManager {
   /* ------------------------------------------------------------ waves */
   _resetWaves() {
     this.wave = 0; this.wState = 'rest'; this.restT = 3;
-    this.toSpawn = 0; this.tanksLeft = 0; this._lastLeft = -1;
+    this.toSpawn = 0; this.tanksLeft = 0; this.supersLeft = 0; this._lastLeft = -1;
   }
 
   _startWave() {
@@ -439,6 +526,7 @@ export class ZombieManager {
     const w = this.wave;
     this.toSpawn = 6 + 3 * w;
     this.tanksLeft = w % 3 === 0 ? 1 + Math.floor(w / 6) : 0;
+    this.supersLeft = w >= 3 ? (w >= 6 ? 2 : 1) : 0;   // brutes join from wave 3
     this.wState = 'run';
     this.spawnTimer = 0.3;
     this.game.onWave?.({ type: 'start', wave: w, total: this.toSpawn, tanks: this.tanksLeft });
@@ -590,7 +678,9 @@ export class ZombieManager {
    */
   spawnAt(x, zc, opts = {}) {
     // free slot first; fall back to a corpse slot still playing its death fade
-    const z = this.zombies.find((q) => !q.active) || this.zombies.find((q) => q.state === 3);
+    // (the BRUTE slot is reserved for spawnSuperAt)
+    const z = this.zombies.find((q) => !q.active && q.variant !== 'X')
+      || this.zombies.find((q) => q.state === 3 && q.variant !== 'X');
     if (!z) return null;
     z.pos.set(x, 0, zc);
     const hp = opts.hp ?? CONFIG.zombies.hp * 1.1;
@@ -682,6 +772,7 @@ export class ZombieManager {
           const sp = dist < 10 ? z.speed : z.speed * 0.85;
           this._moveToward(z, playerPos, sp, dt);
           this._play(z, dist < 10 ? 'run' : 'walk', dist < 10 ? 1.0 : 0.85);
+          if (z.variant === 'X') this._superStride(z, dist < 10 ? 1.35 : 1);
         }
         if (dist < cfg.attackRange) z.state = STATE.ATTACK;
 
@@ -718,7 +809,8 @@ export class ZombieManager {
               z.lungeT = -1;
               z.holder.position.y = 0;
               if (z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.7) {
-                this.game.damagePlayer(cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]));
+                const base = cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]);
+                this.game.damagePlayer(base * (z.variant === 'X' ? 1.7 : 1));   // the brute hits like a truck
               }
             }
           }
@@ -789,6 +881,14 @@ export class ZombieManager {
     } else if (!z.mixer) {
       z.holder.position.y = Math.abs(Math.sin(this.time * speed * 2.4)) * 0.04;
     }
+  }
+
+  /** procedural run cycle for the skeletal-less brute (variant X) */
+  _superStride(z, intensity = 1) {
+    const t = this.time * z.speed * 2.6 * intensity;
+    z.holder.position.y = Math.abs(Math.sin(t)) * 0.09;
+    z.holder.rotation.x = 0.14 + Math.sin(t * 2) * 0.03;   // hunched charge
+    z.holder.rotation.z = Math.sin(t) * 0.05;
   }
 
   _collide(z, truck) {

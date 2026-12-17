@@ -82,6 +82,7 @@ const game = {
     }
   },
   onWaveCount(w, left, st) { waveUI.setCount(w, left, st); },
+  onSuper() { hud.notify('SOMETHING BIG IS HUNTING YOU'); },
   onZombieKilled() {
     this.kills++;
     this.supplies?.earn(10);
@@ -191,6 +192,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     (p, msg) => hud.setProgress(0.68 + p * 0.17, msg));
   await zombieMgr.load();
   game.zombieMgr = zombieMgr;
+  zombieMgr.loadSuper();   // 10 MB brute model: fetch in the background
 
   hud.setProgress(0.88, 'arming operator...');
   controls = new FPControls(camera, renderer.domElement, game.obstacles, hud);
