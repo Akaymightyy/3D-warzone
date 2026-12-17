@@ -1,18 +1,19 @@
-/* WARZONE ADMIN dashboard — same design language as the game menu. */
+/* WARZONE ADMIN dashboard — the game's design system (tokens.css palette). */
 :root {
-  --bg: #060a09;
-  --card: #0b1211;
-  --cardl: #1c2a26;
-  --hg: #ffd45e;
+  --bg: #07141a;
+  --card: rgba(10, 30, 36, 0.78);
+  --cardl: rgba(120, 190, 190, 0.22);
+  --hg: #e8561a;
+  --teal: #3fb5ad;
   --ok: #44d36a;
-  --bad: #e8561a;
-  --txt: #e7eeee;
-  --dim: #93a3a3;
+  --bad: #ff7a66;
+  --txt: #cfe4e2;
+  --dim: #7d9c9c;
 }
 * { box-sizing: border-box; }
 body {
   margin: 0; background: var(--bg); color: var(--txt);
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-family: 'Bahnschrift', 'Rajdhani', 'Arial Narrow', 'Segoe UI', system-ui, sans-serif;
   min-height: 100vh;
 }
 .ad-gate, .ad-top, .ad-tabs, .ad-main, .ad-status { max-width: 760px; margin: 0 auto; padding: 0 16px; }
@@ -31,7 +32,7 @@ body {
 .ad-in.wide { max-width: 100%; }
 textarea.ad-in { resize: vertical; }
 .ad-btn {
-  background: linear-gradient(180deg, #ffd45e, #e8a41a); color: #17130a; border: 0;
+  background: linear-gradient(180deg, #ff7a3c, #e8561a); color: #17130a; border: 0;
   font: inherit; font-weight: 900; letter-spacing: .1em; font-size: 12px;
   padding: 11px 18px; cursor: pointer;
 }
@@ -53,7 +54,7 @@ textarea.ad-in { resize: vertical; }
 .ad-main { padding: 12px 16px 60px; }
 .ad-main h3 { font-size: 11px; letter-spacing: .16em; color: var(--dim); margin: 18px 0 8px; }
 .ad-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
-.ad-card { background: var(--card); border: 1px solid var(--cardl); border-top: 2px solid var(--hg); padding: 14px; }
+.ad-card { background: var(--card); border: 1px solid var(--cardl); border-top: 2px solid var(--teal); padding: 14px; }
 .ad-card b { display: block; font-size: 26px; font-weight: 900; color: #fff; }
 .ad-card span { font-size: 9px; letter-spacing: .14em; color: var(--dim); }
 .ad-pl {

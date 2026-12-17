@@ -74,12 +74,12 @@ export class Menus {
 
         <header class="hm-top">
           <nav class="hm-tabs">
-            <button class="on" data-home>PLAY</button>
-            <button data-tab="loadout">WEAPONS</button>
-            <button data-proxy="OPERATORS">OPERATORS</button>
-            <button data-tab="battlepass">BATTLE PASS</button>
-            <button data-tab="barracks">BARRACKS</button>
-            <button data-proxy="ARMOURY">STORE</button>
+            <button class="on" data-home><svg class="ic" viewBox="0 0 14 14" aria-hidden="true"><path d="M4.5 3 L11 7 L4.5 11 Z"/></svg>PLAY</button>
+            <button data-tab="loadout"><svg class="ic" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="3.6"/><path d="M7 1.6v2.4M7 10v2.4M1.6 7h2.4M10 7h2.4"/></svg>WEAPONS</button>
+            <button data-proxy="OPERATORS"><svg class="ic" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="4.2" r="2.5"/><path d="M2.2 12.6c0-2.9 2.1-4.4 4.8-4.4s4.8 1.5 4.8 4.4"/></svg>OPERATORS</button>
+            <button data-tab="battlepass"><svg class="ic" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1.6 L8.7 5 L12.4 5.5 L9.7 8.1 L10.3 11.8 L7 10.1 L3.7 11.8 L4.3 8.1 L1.6 5.5 L5.3 5 Z"/></svg>BATTLE PASS</button>
+            <button data-tab="barracks"><svg class="ic" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1.6 L11.8 3.4 V7 c0 2.9-2.1 4.6-4.8 5.9 C4.3 11.6 2.2 9.9 2.2 7 V3.4 Z"/></svg>BARRACKS</button>
+            <button data-proxy="ARMOURY"><svg class="ic" viewBox="0 0 14 14" aria-hidden="true"><rect x="2.2" y="4.2" width="9.6" height="7.8"/><path d="M2.2 7.4 h9.6 M5.8 4.2 v3.2"/></svg>STORE</button>
           </nav>
           <div class="hm-cur">
             <span class="hm-chip"><i class="coin"></i><b id="hmcred">0</b></span>

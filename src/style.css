@@ -165,7 +165,7 @@ canvas { touch-action: none; }
 
 .notify {
   position: absolute; left: 50%; bottom: 21%; transform: translateX(-50%);
-  color: #ffd98a; font-weight: 800; letter-spacing: 0.18em;
+  color: var(--gold-2); font-weight: 800; letter-spacing: 0.18em;
   font-size: 17px; text-shadow: 0 2px 10px rgba(0,0,0,0.9);
   opacity: 0; transition: opacity 0.25s;
   font-family: 'Segoe UI', system-ui, sans-serif;
@@ -192,7 +192,7 @@ canvas { touch-action: none; }
   background: var(--teal, #3fb5ad); box-shadow: 0 0 10px rgba(63,181,173,.7);
 }
 .mbanner.warning::before { background: #e8a13a; box-shadow: 0 0 10px rgba(232,161,58,.7); }
-.mbanner.warning .t { color: #ffd98a; }
+.mbanner.warning .t { color: var(--gold-2); }
 .mbanner.success::before { background: #59c46a; box-shadow: 0 0 10px rgba(89,196,106,.7); }
 .mbanner.success .t { color: #a8e8b2; }
 .mbanner.mission::before { width: 190px; }
@@ -226,7 +226,7 @@ canvas { touch-action: none; }
   font-family: 'Segoe UI', system-ui, sans-serif;
 }
 .driveprompt.hidden { display: none; }
-.driveprompt b { color: #ffd98a; }
+.driveprompt b { color: var(--gold-2); }
 .driveprompt.rescue { border-color: rgba(89,196,106,0.7); }
 .driveprompt.rescue b { color: #59c46a; }
 
@@ -245,7 +245,7 @@ canvas { touch-action: none; }
 
 /* extra mobile buttons */
 .btn.weapon { width: 56px; height: 56px; left: 100px; bottom: 190px; font-size: 10px; }
-.btn.interact { width: 56px; height: 56px; left: 100px; bottom: 120px; border-color: rgba(255,205,110,0.5); color: #ffd98a; }
+.btn.interact { width: 56px; height: 56px; left: 100px; bottom: 120px; border-color: rgba(255,205,110,0.5); color: var(--gold-2); }
 
 /* ---------------- landscape phone layout ---------------- */
 @media (pointer: coarse) and (orientation: landscape) {
@@ -305,7 +305,7 @@ html, body { position: fixed; inset: 0; overscroll-behavior: none; }
 .btn.lock { width: 54px; height: 54px; right: 200px; bottom: 130px; border-color: rgba(255,90,70,0.55); color: #ff9b8a; font-size: 10px; }
 .btn.lock.active { background: rgba(200,50,40,0.5); border-color: #ff5a46; color: #fff; }
 .btn.drive { width: 62px; height: 62px; right: 132px; bottom: 60px; border-color: rgba(120,160,90,0.6); color: #b9d3a2; }
-.btn.rev { width: 52px; height: 52px; right: 40px; bottom: 200px; border-color: rgba(255,205,110,0.5); color: #ffd98a; }
+.btn.rev { width: 52px; height: 52px; right: 40px; bottom: 200px; border-color: rgba(255,205,110,0.5); color: var(--gold-2); }
 @media (pointer: coarse) and (orientation: landscape) {
   .btn.lock { width: 54px; height: 54px; right: calc(208px + env(safe-area-inset-right)); bottom: 132px; }
   /* driving layout: pedals stacked left of FIRE (FIRE = roof gun) */

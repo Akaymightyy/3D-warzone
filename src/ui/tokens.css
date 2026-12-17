@@ -1,0 +1,121 @@
+/* ============================================================
+   WARZONE DESIGN SYSTEM (item 2) — single source of truth.
+   Palette = the canonical game menu (teal/orange tactical).
+   Every screen (menu, pause, profile, loadout, multiplayer,
+   campaign, HUD, game over, admin) reads these tokens.
+   Import FIRST so later files can override specifics.
+   ============================================================ */
+:root {
+  /* palette */
+  --bg0: #07141a;
+  --bg1: #0d2a31;
+  --panel: rgba(10, 30, 36, 0.78);
+  --panel-solid: #0a1e24;
+  --line: rgba(120, 190, 190, 0.22);
+  --line-strong: rgba(120, 190, 190, 0.45);
+  --txt: #cfe4e2;
+  --bright: #eef7f5;
+  --dim: #7d9c9c;
+  --acc: #e8561a;           /* primary accent — deploy, active tab, focus */
+  --acc2: #ff7a3c;
+  --teal: #3fb5ad;          /* secondary accent — values, keys, brands */
+  --ok: #44d36a;
+  --bad: #ff7a66;
+  --gold: #ffd45e;          /* battle pass / best-line highlights only */
+  --gold-2: #ffd98a;
+  --danger-bg: rgba(160, 24, 14, 0.4);
+  /* type */
+  --font: 'Bahnschrift', 'Rajdhani', 'Arial Narrow', 'Segoe UI', system-ui, sans-serif;
+  /* motion — one set of transitions (150-250ms) */
+  --t-fast: 150ms ease;
+  --t-med: 200ms ease;
+}
+
+/* ---- shared interactive base ---------------------------------- */
+button, .mm-menu, .mm-sheet, .lo-btn, .ac-btn, .pm-btn, .mp-row, .mp-sel,
+.hm-tabs button, .seg, .ch, .bp-tier, .rk {
+  transition: color var(--t-fast), background var(--t-fast),
+    border-color var(--t-fast), box-shadow var(--t-fast), opacity var(--t-fast),
+    transform var(--t-fast);
+}
+button:focus-visible, .mm-menu:focus-visible {
+  outline: 1px solid var(--acc);
+  outline-offset: 2px;
+}
+button:active, .mm-menu:active { filter: brightness(1.15); }
+
+/* ---- shared components ---------------------------------------- */
+/* panel: the standard boxed surface (menus use .mm-panel etc.) */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 12px 14px;
+  backdrop-filter: blur(4px);
+}
+/* standard gold call-to-action (secondary to the orange DEPLOY) */
+.ui-btn {
+  display: inline-block;
+  border: 1px solid var(--line-strong);
+  background: rgba(8, 20, 24, 0.6);
+  color: var(--txt);
+  font: inherit;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-size: 12px;
+  padding: 9px 16px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.ui-btn:hover { border-color: var(--teal); color: var(--bright); }
+/* tab: underline style shared by every tab row */
+.tab {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--dim);
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  font-size: 12px;
+  padding: 10px 14px 9px;
+  cursor: pointer;
+}
+.tab:hover { color: var(--txt); }
+.tab.on { color: #fff; border-bottom-color: var(--acc); }
+/* card: compact info tile (mode cards, stat tiles) */
+.card {
+  background: rgba(18, 24, 24, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 3px;
+  padding: 10px 12px;
+}
+.card b { color: var(--bright); }
+/* stat: big number + small label */
+.stat b { display: block; font-size: 22px; font-weight: 900; color: var(--bright); }
+.stat span { font-size: 9px; letter-spacing: 0.14em; color: var(--dim); }
+/* input: shared text field */
+.in, .ac-in, input[type="text"], input[type="email"], input[type="password"] {
+  background: rgba(5, 16, 20, 0.7);
+  border: 1px solid var(--line);
+  color: var(--txt);
+  font: inherit;
+  letter-spacing: 0.08em;
+  padding: 9px 12px;
+  border-radius: 2px;
+}
+.in:focus, .ac-in:focus { outline: none; border-color: var(--teal); }
+
+/* ---- icon set (inline SVG, currentColor) ----------------------- */
+.ic {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  margin-right: 7px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

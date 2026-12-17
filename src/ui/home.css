@@ -12,7 +12,9 @@
   display: flex; align-items: center; justify-content: center;
   padding: 0 calc(12px + env(safe-area-inset-right, 0px)) 0 calc(12px + env(safe-area-inset-left, 0px));
   background: linear-gradient(180deg, rgba(0,0,0,.65), transparent); }
-.hm-tabs { display: flex; gap: clamp(2px, .8vw, 8px); }
+.hm-tabs { overflow-x: auto; scrollbar-width: none; flex: 1 1 auto; min-width: 0; }
+.hm-tabs::-webkit-scrollbar { display: none; }
+.hm-tabs [hidden-x] { display: flex; gap: clamp(2px, .8vw, 8px); }
 .hm-tabs button { background: none; border: 0; color: #cfd6d6; font: inherit; font-weight: 700;
   font-size: clamp(10px, 3vh, 14px); letter-spacing: .1em; padding: .55em 1.1em; cursor: pointer; white-space: nowrap;
   text-shadow: 0 1px 3px #000; }
@@ -36,7 +38,7 @@
 .hm-msg:empty { display: none; }
 .hm-who { position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); top: clamp(38px, 12.5vh, 52px);
   text-align: center; text-shadow: 0 2px 6px #000; pointer-events: none; }
-.hm-who b { display: block; color: #ffd45e; font-size: clamp(11px, 3.4vh, 16px); letter-spacing: .12em; font-weight: 800; }
+.hm-who b { display: block; color: var(--gold); font-size: clamp(11px, 3.4vh, 16px); letter-spacing: .12em; font-weight: 800; }
 .hm-who span { font-size: clamp(8px, 2.3vh, 11px); letter-spacing: .22em; color: #aeb9b9; }
 
 /* ---- left: mode cards */
@@ -93,7 +95,7 @@
 .ch-t { display: flex; align-items: center; gap: 6px; }
 .ch-t b { flex: 1; font-size: clamp(8px, 2.4vh, 10px); letter-spacing: .08em; color: #e7eeee;
   font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ch-t span { font-size: clamp(8px, 2.2vh, 10px); color: #ffd45e; font-weight: 800; white-space: nowrap; }
+.ch-t span { font-size: clamp(8px, 2.2vh, 10px); color: var(--gold); font-weight: 800; white-space: nowrap; }
 .ch-bar { height: 3px; background: rgba(255,255,255,.09); margin-top: 3px; }
 .ch-bar u { display: block; height: 100%; background: linear-gradient(90deg, var(--hgd), var(--hg)); transition: width .3s; }
 .ch-claim { flex: 0 0 auto; background: var(--hg); color: #04120a; border: 0;
@@ -102,13 +104,13 @@
 .ch-claim:active { filter: brightness(1.2); }
 .ch-done { flex: 0 0 auto; font-style: normal; color: var(--hg);
   font-weight: 900; font-size: clamp(8px, 2.3vh, 10px); letter-spacing: .06em; white-space: nowrap; }
-.ch-rw { flex: 0 0 auto; font-style: normal; color: #ffd45e;
+.ch-rw { flex: 0 0 auto; font-style: normal; color: var(--gold);
   font-weight: 900; font-size: clamp(8px, 2.3vh, 10px); letter-spacing: .06em; }
 .ch.ok .ch-t b { color: #9fe3b4; }
 
 /* ---- battle pass sheet */
 .bp-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
-.bp-title { color: #ffd45e; font-weight: 900; font-style: italic; font-size: clamp(17px, 5vh, 26px);
+.bp-title { color: var(--gold); font-weight: 900; font-style: italic; font-size: clamp(17px, 5vh, 26px);
   letter-spacing: .1em; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
 .bp-title small { display: block; font-size: clamp(8px, 2.3vh, 11px); letter-spacing: .26em; color: #aeb9b9; font-style: normal; font-weight: 800; }
 .bp-tier { display: flex; align-items: center; gap: 8px; }
@@ -117,7 +119,7 @@
   transform: skewX(-10deg); }
 .bp-tier i b { display: block; font-size: clamp(15px, 4.6vh, 22px); letter-spacing: .06em; }
 .bp-tier span { font-size: clamp(8px, 2.4vh, 11px); letter-spacing: .12em; color: #aeb9b9; }
-.bp-tier span b { color: #ffd45e; }
+.bp-tier span b { color: var(--gold); }
 .bp-track { display: flex; gap: 6px; overflow-x: auto; padding: 8px 2px 10px; scroll-snap-type: x proximity; }
 .bp-track::-webkit-scrollbar { height: 5px; }
 .bp-track::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); }
@@ -127,11 +129,11 @@
 .bp-card i { font-style: normal; font-weight: 900; font-size: 10px; letter-spacing: .18em; color: #7d8f8f; }
 .bp-card b { font-size: 9px; font-weight: 900; letter-spacing: .1em; color: #e7eeee; display: flex;
   flex-direction: column; align-items: center; gap: 2px; }
-.bp-card b u { text-decoration: none; font-size: 15px; color: #ffd45e; }
+.bp-card b u { text-decoration: none; font-size: 15px; color: var(--gold); }
 .bp-card span { font-size: 8px; font-weight: 900; letter-spacing: .14em; color: #7d8f8f; }
 .bp-card:disabled { cursor: default; opacity: .55; }
-.bp-card.ready { border-color: #ffd45e; background: rgba(255,212,94,.10); opacity: 1; }
-.bp-card.ready span { color: #ffd45e; }
+.bp-card.ready { border-color: var(--gold); background: rgba(255,212,94,.10); opacity: 1; }
+.bp-card.ready span { color: var(--gold); }
 .bp-card.ready:active { filter: brightness(1.25); }
 .bp-card.got { border-color: rgba(89,196,106,.55); opacity: 1; }
 .bp-card.got span { color: var(--hg); }
@@ -159,7 +161,7 @@
 .mp-row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 .mp-tog { font-size: 10px; color: #cfd6d6; letter-spacing: .1em; display: flex; gap: 5px; align-items: center; cursor: pointer; }
 .mp-sel { background: #0b1211; color: #fff; border: 1px solid var(--cardl); font: inherit; font-size: 10px; padding: 4px 6px; letter-spacing: .08em; }
-.mp-code { background: #0b1211; border: 1px solid var(--cardl); color: #ffd45e; font: inherit; font-weight: 900;
+.mp-code { background: #0b1211; border: 1px solid var(--cardl); color: var(--gold); font: inherit; font-weight: 900;
   letter-spacing: .3em; font-size: 14px; text-transform: uppercase; width: 100%; padding: 6px 8px; margin-top: 6px; text-align: center; }
 .mp-sub { margin: 6px 0 4px; font-size: 10px; letter-spacing: .14em; color: #fff; font-weight: 800; }
 .mp-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
@@ -179,3 +181,9 @@
 .mp-msg { flex: 1; background: #0b1211; border: 1px solid var(--cardl); color: #e7eeee; font: inherit; font-size: 10px; padding: 6px 8px; letter-spacing: .04em; min-width: 0; }
 .mp-err { color: #ff9a6b; font-size: 10px; letter-spacing: .06em; margin-top: 6px; }
 @media (max-width: 640px) { .mp-grid { grid-template-columns: 1fr; } }
+
+/* item 2: keep the tab row usable at 915px landscape — smaller gaps, scrollable */
+@media (max-width: 960px) {
+  .hm-tabs button { padding-inline: 8px; letter-spacing: .12em; font-size: 11px; }
+  .hm-tabs button .ic { margin-right: 4px; }
+}

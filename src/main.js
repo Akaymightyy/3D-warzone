@@ -3,6 +3,7 @@
  * Boot: renderer → world (GLB assets) → effects → truck → pickups →
  * zombies → arsenal → loop. Survival HUD, driving mode, death/respawn.
  */
+import './ui/tokens.css';
 import './style.css';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
