@@ -350,7 +350,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
             const e = camera.matrixWorld.elements;
             const dx = near.pos.x - game.playerPos.x, dz = near.pos.z - game.playerPos.z;
             const pan = (dx * e[0] + dz * e[2]) / (d || 1);
-            audio.zombieGroan(Math.max(0.06, 0.55 - d * 0.017), 0.85 + Math.random() * 0.4, pan);
+            audio.zombieGroan(Math.max(0.12, 0.7 - d * 0.018), 0.85 + Math.random() * 0.4, pan, d);
           }
         }
       }

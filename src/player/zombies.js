@@ -534,6 +534,7 @@ export class ZombieManager {
           if (z.attackCd <= 0) {
             z.attackCd = cfg.attackCd;
             this._play(z, 'attack', 1.0, true);
+            this.audio.zombieAttack();
             setTimeout(() => {
               if (z.state === STATE.ATTACK && z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.6) {
                 this.game.damagePlayer(cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]));
@@ -545,6 +546,7 @@ export class ZombieManager {
           if (z.attackCd <= 0) {
             z.attackCd = cfg.attackCd;
             z.lungeT = 0;
+            this.audio.zombieAttack();
           }
           if (z.lungeT >= 0) {
             z.lungeT += dt;

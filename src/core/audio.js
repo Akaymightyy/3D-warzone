@@ -20,6 +20,81 @@ export class AudioFX {
     this.master.connect(this.ctx.destination);
     this._makeNoiseBuffer();
     this._startWind();
+    this._makeReverb();
+    this._loadSamples();
+  }
+
+  /* ---------- real recorded samples (CC0), synth stays as fallback ---------- */
+  _loadSamples() {
+    this.buf = {};
+    const names = [
+      ...[1, 8, 9, 15, 16, 17, 18, 19, 20, 21, 23].map((n) => 'zg' + n),
+      ...[2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 22, 24].map((n) => 'zh' + n),
+      'roar02', 'roar04', 'roar05', 'gr01', 'gr02', 'gr03', 'gr04', 'gr05', 'hu01', 'hu03', 'hu05',
+      'bolt1', 'bolt2', 'shotA', 'shotB', 'reload', 'lock', 'empty', 'boltcycle'
+    ];
+    for (const n of names) {
+      fetch('/sfx/' + n + '.mp3').then((r) => r.arrayBuffer())
+        .then((ab) => new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej)))
+        .then((b) => { this.buf[n] = b; }).catch(() => {});
+    }
+  }
+  _pick(prefix, list) {
+    const have = list.filter((n) => this.buf && this.buf[prefix + n]);
+    if (!have.length) return null;
+    return prefix + have[(Math.random() * have.length) | 0];
+  }
+  _makeReverb() {
+    // short outdoor tail: decaying noise impulse
+    const len = Math.floor(this.ctx.sampleRate * 0.9);
+    const ir = this.ctx.createBuffer(2, len, this.ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+    }
+    this.verb = this.ctx.createConvolver();
+    this.verb.buffer = ir;
+    this.verbGain = this.ctx.createGain();
+    this.verbGain.gain.value = 0.5;
+    this.verb.connect(this.verbGain); this.verbGain.connect(this.master);
+  }
+  /** play a decoded sample; returns false if not loaded yet */
+  _play(name, { gain = 1, rate = 1, pan = 0, lp = 0, wet = 0, delay = 0 } = {}) {
+    const b = this.buf && this.buf[name];
+    if (!b || !this.ctx) return false;
+    const t = this.ctx.currentTime + delay;
+    const src = this.ctx.createBufferSource();
+    src.buffer = b; src.playbackRate.value = rate;
+    const g = this.ctx.createGain(); g.gain.value = gain;
+    let node = src;
+    if (lp) { const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; node.connect(f); node = f; }
+    node.connect(g);
+    if (pan && this.ctx.createStereoPanner) {
+      const sp = this.ctx.createStereoPanner(); sp.pan.value = Math.max(-1, Math.min(1, pan));
+      g.connect(sp); sp.connect(this.master);
+      if (wet) sp.connect(this.verb);
+    } else {
+      g.connect(this.master);
+      if (wet) { const w = this.ctx.createGain(); w.gain.value = wet; g.connect(w); w.connect(this.verb); }
+    }
+    src.start(t);
+    return true;
+  }
+  /** heavy low "thump" under every shot so phone speakers still feel it */
+  _boom(gain = 0.5, f0 = 110) {
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.2);
+  }
+  _shot(prefix, list, { gain, rate, boom, wet }) {
+    const n = this._pick(prefix, list);
+    if (!n) return false;
+    this._play(n, { gain, rate: rate * (0.96 + Math.random() * 0.08), wet });
+    this._boom(boom);
+    return true;
   }
 
   _makeNoiseBuffer() {
@@ -89,9 +164,17 @@ export class AudioFX {
     osc.start(t); osc.stop(t + dur + 0.02);
   }
 
-  gunshot() { this._noiseBurst({ dur: 0.34, freq: 950, gain: 1.0 }); }
-  boltBack() { this._click(1500, 0.06, 0.3); setTimeout(() => this._click(2100, 0.05, 0.22), 130); }
+  gunshot() {
+    if (!this.ctx) return;
+    if (this._shot('bolt', [1, 2], { gain: 1.0, rate: 0.97, boom: 0.7, wet: 0.35 })) return;
+    this._noiseBurst({ dur: 0.34, freq: 950, gain: 1.0 });
+  }
+  boltBack() {
+    if (this._play('boltcycle', { gain: 0.8, rate: 1.0 })) return;
+    this._click(1500, 0.06, 0.3); setTimeout(() => this._click(2100, 0.05, 0.22), 130);
+  }
   reloadClack() {
+    if (this._play('reload', { gain: 0.9 })) { this._play('lock', { gain: 0.9, delay: 1.0 }); return; }
     this._click(900, 0.07, 0.3);
     setTimeout(() => this._click(1300, 0.06, 0.25), 420);
     setTimeout(() => this._click(1700, 0.05, 0.28), 1200);
@@ -99,9 +182,13 @@ export class AudioFX {
   hitThud() { this._noiseBurst({ dur: 0.12, freq: 420, gain: 0.35 }); }
 
   /* -------------------------------------------- outbreak additions */
-  dryClick() { this._click(2400, 0.035, 0.18); }
+  dryClick() { if (!this._play('empty', { gain: 0.7 })) this._click(2400, 0.035, 0.18); }
 
-  rifleAuto() { this._noiseBurst({ dur: 0.16, freq: 1150, gain: 0.75 }); }
+  rifleAuto() {
+    if (!this.ctx) return;
+    if (this._shot('shot', ['A', 'B'], { gain: 0.95, rate: 0.82, boom: 0.5, wet: 0.22 })) return;
+    this._noiseBurst({ dur: 0.16, freq: 1150, gain: 0.75 });
+  }
 
   rpgLaunch() {
     this._noiseBurst({ dur: 0.5, freq: 500, gain: 0.9, type: 'lowpass' });
@@ -124,10 +211,34 @@ export class AudioFX {
   }
 
   headshot() { this._click(3200, 0.05, 0.3); this._noiseBurst({ dur: 0.1, freq: 2200, gain: 0.3, type: 'highpass' }); }
-  zombieScream() { this.zombieGroan(0.5, 1.9); }
-  hitFlesh() { this._noiseBurst({ dur: 0.14, freq: 300, gain: 0.5, type: 'lowpass' }); }
+  zombieScream() {
+    const n = this._pick('roar', ['02', '04', '05']);
+    if (n && this._play(n, { gain: 0.9, rate: 0.95 + Math.random() * 0.1, wet: 0.25 })) return;
+    this.zombieGroan(0.5, 1.9);
+  }
+  zombieAttack(pan = 0) {
+    const n = this._pick('gr', ['01', '02', '03', '04', '05']);
+    if (!n || !this._play(n, { gain: 0.9, rate: 0.85 + Math.random() * 0.2, pan })) this.zombieGroan(0.4, 1.2, pan);
+  }
+  hitFlesh() {
+    const n = this._pick('zh', [2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 22, 24]);
+    if (n && Math.random() < 0.6) this._play(n, { gain: 0.8, rate: 0.9 + Math.random() * 0.25 });
+    this._noiseBurst({ dur: 0.14, freq: 300, gain: 0.5, type: 'lowpass' });
+  }
 
-  zombieGroan(gain = 0.5, pitch = 1.0, pan = 0) {
+  zombieGroan(gain = 0.5, pitch = 1.0, pan = 0, dist = 0) {
+    if (!this.ctx) return;
+    const n = this._pick('zg', [1, 8, 9, 15, 16, 17, 18, 19, 20, 21, 23]);
+    if (n) {
+      const rate = Math.max(0.82, Math.min(1.2, Math.pow(pitch, 0.4)));
+      // far zombies are duller as well as quieter
+      this._play(n, { gain: Math.min(1, gain * 1.5), rate, pan, lp: dist > 8 ? Math.max(700, 5000 - dist * 130) : 0, wet: dist > 12 ? 0.3 : 0 });
+      return;
+    }
+    this._zombieGroanSynth(gain, pitch, pan);
+  }
+
+  _zombieGroanSynth(gain = 0.5, pitch = 1.0, pan = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
@@ -192,14 +303,22 @@ export class AudioFX {
     beat(0, 0.55); beat(0.2, 0.4);
   }
 
-  zombieDeath() { this.zombieGroan(0.55, 0.72); }
+  zombieDeath() {
+    const n = this._pick('zg', [16, 17, 18, 21]);
+    if (n && this._play(n, { gain: 0.95, rate: 0.9 + Math.random() * 0.1, wet: 0.2 })) return;
+    this.zombieGroan(0.55, 0.72);
+  }
 
   pickupBlip() {
     this._click(880, 0.07, 0.3);
     setTimeout(() => this._click(1320, 0.09, 0.3), 90);
   }
 
-  hurtGrunt() { this.zombieGroan(0.4, 1.8); }
+  hurtGrunt() {
+    const n = this._pick('hu', ['01', '03', '05']);
+    if (n && this._play(n, { gain: 0.9 })) return;
+    this.zombieGroan(0.4, 1.8);
+  }
 
   crashThud() { this._noiseBurst({ dur: 0.3, freq: 260, gain: 0.8 }); }
   roadkillThud() { this._noiseBurst({ dur: 0.22, freq: 200, gain: 0.9 }); }

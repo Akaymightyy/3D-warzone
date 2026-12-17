@@ -18,3 +18,7 @@
 
 Check the metadata of each file in `public/models/` for author and licence before redistributing.
 The Ferrari was generated with Tripo.
+
+## Sound effects (CC0 / public domain)
+Zombie voices, creature growls/roars, gunshots and gun handling sounds come from CC0 packs on OpenGameArt
+(zombie sound pack, 80 CC0 creature SFX, gunshots, War on Water SFX, gun reload click). No attribution required; thanks to the authors.
