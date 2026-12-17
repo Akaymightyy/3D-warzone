@@ -47,5 +47,38 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 16;
       allow delete: if request.auth != null && request.auth.uid == uid;
     }
+
+    // ---- admin system (set up in the console: create admins/{your uid}) ----
+    function isAdmin() {
+      return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    // only an admin's own uid can be read; nobody can write from the app (edit in the console)
+    match /admins/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+    // bans are written by admins; a player can read only their own
+    match /bans/{uid} {
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
+    match /announcements/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /config/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    // append-only audit trail
+    match /adminLogs/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.by == request.auth.uid;
+      allow update, delete: if false;
+    }
+    // admin tools may reset a player's progress
+    match /players/{uid} {
+      allow update, delete: if isAdmin();
+    }
   }
 }

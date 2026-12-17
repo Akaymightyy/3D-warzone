@@ -1,0 +1,50 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "presence": {
+      ".read": "auth != null",
+      "$uid": { ".write": "auth != null && auth.uid === $uid" }
+    },
+    "publicRooms": {
+      ".read": "auth != null",
+      "$code": {
+        ".write": "auth != null && (!data.exists() || data.child('hostUid').val() === auth.uid)",
+        ".validate": "newData.hasChildren(['hostUid','zone','count','max'])"
+      }
+    },
+    "rooms": {
+      "$code": {
+        ".read": "auth != null && data.child('players').child(auth.uid).exists()",
+        "meta": {
+          ".read": "auth != null",
+          ".write": "auth != null && (!data.exists() || data.child('hostUid').val() === auth.uid)"
+        },
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (root.child('rooms').child($code).child('players').exists() ? root.child('rooms').child($code).child('players').numChildren() < root.child('rooms').child($code).child('meta').child('maxPlayers').val() || data.exists() : true)",
+            "hp": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" }
+          }
+        },
+        "state": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            "x": { ".validate": "newData.isNumber() && newData.val() > -80 && newData.val() < 80" },
+            "z": { ".validate": "newData.isNumber() && newData.val() > -110 && newData.val() < 50" }
+          }
+        },
+        "zombies": { ".write": "auth != null && root.child('rooms').child($code).child('meta').child('hostUid').val() === auth.uid" },
+        "events": {
+          "$id": { ".write": "auth != null", ".validate": "newData.hasChildren(['t','by'])" }
+        },
+        "chat": {
+          "$id": {
+            ".write": "auth != null && !data.exists()",
+            ".validate": "newData.child('by').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length <= 140"
+          }
+        }
+      }
+    }
+  }
+}
