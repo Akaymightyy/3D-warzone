@@ -321,3 +321,12 @@
 .op-msg:empty { display: none; }
 .op-tag { color: #9fbf7a; font-size: 10px; letter-spacing: .18em; }
 .op-msg[hidden] { display: none; }
+
+/* short landscape phones: links wrap in two columns so the menu never climbs over the title */
+@media (max-height: 460px) and (orientation: landscape) {
+  .mm-links { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10px; }
+  .mm-links button { padding-top: 5px; padding-bottom: 5px; font-size: 11px; letter-spacing: .16em; }
+  .mm-play { padding-top: 8px; padding-bottom: 8px; font-size: clamp(16px, 5vh, 22px); }
+  .mm-eq { margin-top: 2px; }
+  .mm-menu { bottom: 30px; gap: 2px; }
+}
