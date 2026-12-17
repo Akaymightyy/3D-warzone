@@ -622,8 +622,12 @@ export class Weapon {
     if (st.reloading) {
       st.reloadT += dt;
       const t = st.reloadT / this.def.reloadTime;
-      this.gun.rotation.x += Math.sin(Math.min(t * 1.15, 1) * Math.PI) * 0.55;
-      this.gun.position.y -= Math.sin(Math.min(t * 1.15, 1) * Math.PI) * 0.12;
+      // tilt + dip the whole gun (hands ride with it) but keep both hands in frame
+      const k = Math.sin(Math.min(t * 1.15, 1) * Math.PI);
+      this.gun.rotation.x += k * 0.22;
+      this.gun.rotation.z -= k * 0.32;
+      this.gun.position.y -= k * 0.05;
+      this.gun.position.x -= k * 0.06;
       if (st.reloadT >= this.def.reloadTime) {
         const need = this.def.magSize - st.mag;
         const take = Math.min(need, st.reserve);
