@@ -247,6 +247,16 @@ export async function confirmPhone(code) {
 }
 
 /* ------------------------------------------------------ Sign out */
+/** Change the display name; also saved on the signed-in account (guests keep it on-device). */
+export async function updateName(name) {
+  const user = authReady()?.currentUser;
+  if (!user || user.isAnonymous) return { ok: true, local: true };
+  return attempt('update-name', async () => {
+    await authMod().updateProfile(user, { displayName: name });
+    emit(user);
+  });
+}
+
 export async function signOutUser() {
   const r = await attempt('signout', async () => {
     const am = authMod();

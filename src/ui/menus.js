@@ -322,6 +322,27 @@ export class Menus {
       if (msg) { e.textContent = msg; e.hidden = false; } else e.hidden = true;
     };
 
+    const real = acc.signedIn && !acc.isGuest;
+    const profile = `
+      <div class="ac-box">
+        <h4 class="ac-sub">PROFILE &middot; ${real ? 'LOGGED IN' : 'GUEST (NOT LOGGED IN)'}</h4>
+        <input class="ac-in" id="acname" maxlength="14" placeholder="OPERATOR" value="${escAttr(this.s.name || acc.name || '')}">
+        <button class="ac-btn" id="acsavename">SAVE USERNAME</button>
+      </div>`;
+    const bindProfile = () => {
+      const save = pane.querySelector('#acsavename');
+      save?.addEventListener('click', async () => {
+        const name = (pane.querySelector('#acname').value || '').toUpperCase().replace(/[^A-Z0-9 _-]/g, '').trim();
+        if (name.length < 3) return err('Username needs at least 3 characters (A-Z, 0-9, space, _ or -)');
+        save.disabled = true;
+        this.s.name = name; this.persist();
+        this.hud.onNameChange && this.hud.onNameChange(name);
+        const r = await Account.updateName(name);
+        save.disabled = false;
+        err(r.ok ? 'USERNAME SAVED' : r.error);
+      });
+    };
+
     if (acc.signedIn && !acc.isGuest) {
       const badge = acc.provider === 'google.com' ? 'GOOGLE'
         : acc.provider === 'password' ? 'EMAIL'
@@ -333,9 +354,11 @@ export class Menus {
           <div><b>${escAttr(acc.name || 'OPERATOR')}</b>
             <span>${escAttr(acc.email || acc.phone || acc.uid.slice(0, 12))}</span></div>
         </div>
+        ${profile}
         <p class="mm-p">Progress, bests and campaign completions are saved to this account and sync to any device you sign in from.</p>
         <button class="ac-btn" id="acsignout">SIGN OUT</button>
         <div class="ac-err" id="acerr" hidden></div>`;
+      bindProfile();
       pane.querySelector('#acsignout').addEventListener('click', async (e) => {
         e.currentTarget.disabled = true;
         const r = await Account.signOutUser();
@@ -349,6 +372,7 @@ export class Menus {
       <p class="mm-p">${acc.signedIn
         ? 'Guest mode — progress lives on this device only. Sign in to keep it forever and post to Zone Ranks from any device.'
         : 'Sign in to unlock cloud saves, Zone Ranks and cross-device progress. Guest progress is kept when you sign in.'}</p>
+      ${profile}
       <button class="ac-btn main" id="acgoogle">CONTINUE WITH GOOGLE</button>
       <div class="ac-box">
         <h4 class="ac-sub">EMAIL / PASSWORD</h4>
@@ -370,6 +394,7 @@ export class Menus {
       <div class="ac-err" id="acerr" hidden></div>
       <div id="ac-recaptcha"></div>`;
 
+    bindProfile();
     const val = (id) => (pane.querySelector(id)?.value || '').trim();
     // Account.* methods never throw — they resolve { ok, error }; the
     // onAccount listener re-renders this pane when the identity changes.
