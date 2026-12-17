@@ -46,7 +46,8 @@ export class ZombieManager {
   }
 
   async load() {
-    const files = ['zombie_a.glb', 'zombie_b.glb', 'zombie_c.glb', 'zombie_hunter.glb'];
+    const files = ['zombie_a.glb', 'zombie_b.glb', 'zombie_c.glb', 'zombie_hunter.glb',
+      'male-nurse.glb', 'female-doctor-with-tablet.glb'];
     const raw = {};
     let done = 0;
     await Promise.all(files.map((f) => new Promise((res, rej) => {
@@ -297,6 +298,19 @@ export class ZombieManager {
     return { holder, mixer };
   }
 
+  /** steady a looping clip: take the net travel out of position tracks */
+  _deDrift(action) {
+    for (const tr of action.getClip().tracks) {
+      const n = tr.times.length;
+      if (!tr.name.endsWith('.position') || n < 2) continue;
+      const t0 = tr.times[0], span = tr.times[n - 1] - t0;
+      for (let c = 0; c < 3; c++) {
+        const drift = tr.values[(n - 1) * 3 + c] - tr.values[c];
+        for (let i = 0; i < n; i++) tr.values[i * 3 + c] -= drift * (tr.times[i] - t0) / span;
+      }
+    }
+  }
+
   /**
    * Put the feet on the road using the animated vertices (the bind pose can
    * differ from the walk clip). Measured once per variant, then reused.
@@ -511,6 +525,63 @@ export class ZombieManager {
     s.sprite.material.opacity = 0.85;
     s.sprite.visible = true;
     s.life = 0.4;
+  }
+
+  /**
+   * Civilian NPC (campaign survivor/hostage): a real rigged civilian GLB
+   * (nurse, doctor) driven by its own Idle / Walk / Run clips. Feet are
+   * grounded with the same vertex-scan the zombies use, so they never
+   * float or sink mid-stride. Returns { holder, obj, mixer, act } or null.
+   */
+  buildCivilianNpc(file) {
+    const src = this.raw[file];
+    if (!src) return null;
+    const obj = skeletonClone(src.scene);
+    this._normalizeToHeight(obj);
+    const box2 = new THREE.Box3().setFromObject(obj);
+    obj.position.y -= box2.min.y;
+    obj.traverse((n) => {
+      if (n.isMesh) {
+        n.castShadow = true; n.receiveShadow = false;
+        n.frustumCulled = false;              // skinned bounds are unreliable
+        if (n.material) n.material = n.material.clone();   // keep the real textures
+      }
+    });
+    const holder = new THREE.Group();
+    holder.add(obj);
+
+    // Idle / Walk / Run clips, unit-normalized against the bind skeleton
+    const clips = this._normalizeClips(file, src.scene);
+    let mixer = null;
+    const act = {};
+    if (clips.length) {
+      mixer = new THREE.AnimationMixer(obj);
+      const bind = (key, re) => {
+        const c = clips.find((k) => re.test(k.name));
+        if (!c) return;
+        const a = mixer.clipAction(c);
+        a.loop = THREE.LoopRepeat;
+        a.enabled = true;
+        act[key] = a;
+      };
+      bind('idle', /idle/i);
+      bind('walk', /walk/i);
+      bind('run', /run/i);
+      if (!act.walk && act.run) act.walk = act.run;
+    }
+    for (const a of [act.walk, act.run]) if (a) this._deDrift(a);
+    if (mixer && act.walk) this._ground('civ-' + file, holder, obj, mixer, act.walk);
+
+    // green head marker keeps the civilian readable in a crowd
+    const mark = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.14),
+      new THREE.MeshBasicMaterial({ color: 0x59c46a, transparent: true, opacity: 0.9,
+        blending: THREE.AdditiveBlending, depthWrite: false }));
+    mark.position.y = 2.05;
+    holder.add(mark);
+    holder.visible = false;
+    this.scene.add(holder);
+    return { holder, obj, mixer, act };
   }
 
   /**

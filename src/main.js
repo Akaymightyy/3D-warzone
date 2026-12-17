@@ -310,6 +310,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
       hud.setDriveMode(false);
       return;
     }
+    if (missions.rescueAvail && missions.doRescue()) return;   // free the hostage
     if (truck.canEnter(controls.position)) {
       game.mode = 'drive';
       truck.enter();

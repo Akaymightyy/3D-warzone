@@ -338,6 +338,36 @@ export const CONFIG = {
   ],
   facadeFaceX: 7.0, // legacy: X where main-street facades sit (converted rows)
 
+  // --------------------------------------------- M01 rescue safehouse
+  // Enterable two-room house on the residential yard (south of the North
+  // Cross street). Walls are obstacle rects [x0,z0,x1,z1]; the door gaps
+  // between them are the ONLY way in — the AI routes through the door
+  // waypoints, everything else slides along the walls.
+  rescueHouse: {
+    x: 30, z: -24, w: 10, d: 8, wallH: 3.3, seed: 301,
+    doorFront: [27, -28],      // front door gap centre (south wall)
+    doorRoom:  [29, -22.2],    // interior partition door (gap z -23.2..-21.8)
+    hostage:   [32.5, -23.2],  // where the survivor hides
+    // AI route nodes: partition door -> front room -> outside the front
+    // door -> the two building corners, so the escort can walk around
+    doors: [
+      [29, -22.2],
+      [27, -26.5],
+      [27, -29.5],
+      [23.6, -29.9],
+      [36.3, -29.9]
+    ],
+    walls: [
+      [25, -28.15, 26.2, -27.85],   // south, left of the front door
+      [27.8, -28.15, 35, -27.85],   // south, right of the front door
+      [25, -20.15, 35, -19.85],     // north
+      [24.85, -28, 25.15, -20],     // west
+      [34.85, -28, 35.15, -20],     // east
+      [28.85, -28, 29.15, -23.2],   // partition, south of the room door
+      [28.85, -21.8, 29.15, -20]    // partition, north of the room door
+    ]
+  },
+
   // ------------------------------------------------------------- skyline
   skyline: {
     brokenTower: { position: [-17, 0, -80], size: [14, 36, 12], lean: 0.10 },

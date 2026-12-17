@@ -227,6 +227,8 @@ canvas { touch-action: none; }
 }
 .driveprompt.hidden { display: none; }
 .driveprompt b { color: #ffd98a; }
+.driveprompt.rescue { border-color: rgba(89,196,106,0.7); }
+.driveprompt.rescue b { color: #59c46a; }
 
 .vignette {
   position: absolute; inset: 0; pointer-events: none; opacity: 0;

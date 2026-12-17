@@ -1,8 +1,10 @@
 /**
  * Campaign framework (Phase 2): data-driven missions, objective banners,
  * world marker beacons and a follower NPC. New missions = new entries in
- * MISSIONS — no game rewrite. Phase 5/6 upgrades swap the stand-in survivor
- * for a real GLB and put the rescue INSIDE a building.
+ * MISSIONS — no game rewrite. Phase 5/6: the hostage is a real rigged
+ * civilian GLB (nurse / doctor) hiding INSIDE the M01 safehouse — it waits
+ * frightened, reacts to zombies, is freed with the USE button and then
+ * follows the player out through the doors to extraction.
  */
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
@@ -14,10 +16,11 @@ export const MISSIONS = [
     name: 'THE RESCUE OPERATION',
     brief: 'A rescue team went dark in the residential district. A military distress call is still repeating on the hour. Find the house, clear the guards, bring the survivor back to the safe zone.',
     reward: 150,
+    npc: 'male-nurse.glb',
     objectives: [
-      { id: 'reach',   type: 'goto',   text: 'REACH THE RESCUE HOUSE',              pos: [30, -30], radius: 8,   enter: ['objective', 'NEW OBJECTIVE: REACH THE RESCUE LOCATION'] },
+      { id: 'reach',   type: 'goto',   text: 'REACH THE RESCUE HOUSE',              pos: [30, -26], radius: 8,   enter: ['objective', 'NEW OBJECTIVE: REACH THE RESCUE LOCATION'] },
       { id: 'clear',   type: 'kill',   text: 'ELIMINATE THE HOUSE GUARDS',          count: 4,                    enter: ['warning',   'WARNING: ZOMBIE ACTIVITY DETECTED'] },
-      { id: 'rescue',  type: 'goto',   text: 'RESCUE THE SURVIVOR',                 pos: [30, -30], radius: 3.6, enter: ['objective', 'HOSTAGE LOCATION IDENTIFIED'] },
+      { id: 'rescue',  type: 'goto',   text: 'RESCUE THE SURVIVOR',                 pos: [32.5, -23.2], radius: 2.9, needsUse: true, rescueSpot: [32.5, -23.2], enter: ['objective', 'HOSTAGE INSIDE THE SAFEHOUSE — FIND THEM'] },
       { id: 'extract', type: 'escort', text: 'ESCORT THE SURVIVOR TO EXTRACTION',   pos: [0, -4],   radius: 8,   enter: ['success',   'EXTRACTION POINT UNLOCKED'] }
     ]
   },
@@ -40,6 +43,7 @@ export const MISSIONS = [
     brief: 'Check the last known position of the lost squad. Investigate the abandoned vehicles and extract any survivors.',
     reward: 250,
     startGuards: false, survivor: true,
+    npc: 'female-doctor-with-tablet.glb',
     objectives: [
       { id: 'reach',   type: 'goto',    text: 'REACH THE SQUADS LAST KNOWN POSITION', pos: [-63, -14], radius: 9,  enter: ['objective', 'NEW OBJECTIVE: FIND THE LOST SQUAD'] },
       { id: 'clear',   type: 'kill',    text: 'CLEAR THE INFECTED SCAVENGERS',        pos: [-63, -14], count: 4, spawn: 4, enter: ['warning', 'WARNING: INFECTED SCAVENGERS'] },
@@ -80,6 +84,11 @@ export class Missions {
     this.kills = 0;            // kills since current kill-objective started
     this.done = new Set(loadLS().missionsDone || []);
     this.survivor = null;
+    this.survivorMixer = null;
+    this.survivorAct = null;
+    this.survivorGlb = false;
+    this.hostage = { state: 'wait' };   // wait -> follow (after the rescue)
+    this.rescueAvail = false;
     this._v = new THREE.Vector3();
 
     this.collected = 0;
@@ -109,30 +118,55 @@ export class Missions {
     this.scene.add(this.beacon);
   }
 
-  /* --- survivor NPC: recolored zombie_b rig when assets are in, capsule stand-in otherwise --- */
+  /* --- survivor NPC: real civilian GLBs (nurse hostage, doctor escort);
+         recolored zombie_b or a capsule as fallbacks when assets fail --- */
   _buildSurvivor() {
-    const npc = this.zombies?.buildSurvivorNpc?.();
-    if (npc) {
-      this.survivor = npc.holder;
-      this.survivorMixer = npc.mixer;
+    this.npcs = {};
+    for (const f of ['male-nurse.glb', 'female-doctor-with-tablet.glb']) {
+      const n = this.zombies?.buildCivilianNpc?.(f);
+      if (n) this.npcs[f] = n;
+    }
+    this._legacyNpc = this.zombies?.buildSurvivorNpc?.() || null;
+    this._capsule = this._makeCapsuleSurvivor();
+    this.survivorPos = new THREE.Vector3();
+    this._setNpc(null);
+  }
+
+  _setNpc(file) {
+    if (this.survivor) this.survivor.visible = false;
+    const n = file && this.npcs[file];
+    if (n) {
+      this.survivor = n.holder;
+      this.survivorMixer = n.mixer;
+      this.survivorAct = n.act;
+      this.survivorGlb = true;
+    } else if (this._legacyNpc) {
+      this.survivor = this._legacyNpc.holder;
+      this.survivorMixer = this._legacyNpc.mixer;
+      this.survivorAct = null;
       this.survivorGlb = true;
     } else {
+      this.survivor = this._capsule;
+      this.survivorMixer = null;
+      this.survivorAct = null;
       this.survivorGlb = false;
-      const g = new THREE.Group();
-      const mat = (c) => new THREE.MeshLambertMaterial({ color: c });
-      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.62, 4, 8), mat(0x5b6f5e));
-      body.position.y = 0.85;
-      const vest = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.42, 0.4), mat(0x2e5d58));
-      vest.position.y = 1.02;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat(0xc9a184));
-      head.position.y = 1.55;
-      g.add(body, vest, head);
-      g.traverse((n) => { if (n.isMesh) { n.castShadow = true; } });
-      this.survivor = g;
     }
-    this.survivorPos = new THREE.Vector3();
-    this.survivor.visible = false;
-    this.scene.add(this.survivor);
+  }
+
+  _makeCapsuleSurvivor() {
+    const g = new THREE.Group();
+    const mat = (c) => new THREE.MeshLambertMaterial({ color: c });
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.62, 4, 8), mat(0x5b6f5e));
+    body.position.y = 0.85;
+    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.42, 0.4), mat(0x2e5d58));
+    vest.position.y = 1.02;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat(0xc9a184));
+    head.position.y = 1.55;
+    g.add(body, vest, head);
+    g.traverse((n) => { if (n.isMesh) { n.castShadow = true; } });
+    g.visible = false;
+    this.scene.add(g);
+    return g;
   }
 
   /* ------------------------------------------------------------- api */
@@ -161,15 +195,26 @@ export class Missions {
     this.guards = null;
     if (m.startGuards !== false) {
       this.guards = [];
-      for (const [dx, dz] of [[3, 2], [-3, 2.5], [2, -3], [-2.5, -2]]) {
+      for (const [dx, dz] of [[4.5, -5], [-4.5, -5.2], [6.2, 0.8], [-6.5, 1.2]]) {
         const z = this.zombies.spawnAt(hx + dx, hz + dz, { state: 0, hp: CONFIG.zombies.hp * 1.1 });
         if (z) this.guards.push(z);
       }
     }
-    // survivor waits at the house (rescue missions only; escort missions
-    // with survivorAt reveal them later, at the pickup point)
-    this.survivorPos.set(hx + 1.2, 0, hz + 1.4);
+    // survivor NPC for this mission: the civilian GLB it names
+    this._setNpc(m.npc);
+    this.hostage.state = 'wait';
+    this.rescueAvail = false;
+    this._survCur = null;
+    this._survMoving = false;
+    this.hud.showRescuePrompt(false);
+    // placement: rescue missions hide the hostage INSIDE the safehouse,
+    // escort missions reveal them later at the pickup point
+    const rescue = m.objectives.find((o) => o.rescueSpot);
+    if (rescue) this.survivorPos.set(rescue.rescueSpot[0], 0, rescue.rescueSpot[1]);
+    else this.survivorPos.set(hx + 1.2, 0, hz + 1.4);
     this.survivor.position.copy(this.survivorPos);
+    this.survivor.rotation.set(0, rescue ? -1.37 : 0, 0);   // face the room door
+    this.survivor.scale.setScalar(1);
     this.survivor.visible = m.survivor !== false && !m.objectives.some((o) => o.survivorAt);
     this.hud.banner('mission', m.name, m.brief);
     this._advance();
@@ -184,6 +229,9 @@ export class Missions {
     this._hideCrates();
     this.survivor.visible = false;
     this.beacon.visible = false;
+    this.hostage.state = 'wait';
+    this.rescueAvail = false;
+    this.hud.showRescuePrompt(false);
     this.zombies.wavesEnabled = true;
     this.hud.setObjective('');
     this.hud.setMarker(null);
@@ -202,9 +250,22 @@ export class Missions {
 
     this._beaconPulse(dt);
 
+    // hostage behaviour for every visible survivor: frightened idle +
+    // zombie reaction while waiting, walk/run while following (escort)
+    if (this.survivor?.visible) this._updateHostage(dt);
+
     if (o.type === 'goto' || o.type === 'escort') {
       const [tx, tz] = o.pos;
       const dist = Math.hypot(p.x - tx, p.z - tz);
+      if (o.needsUse) {
+        // hostage inside the safehouse: the RESCUE SURVIVOR button appears
+        // in range; the objective only clears through the USE interaction
+        this.rescueAvail = dist < o.radius + 1.1;
+        this.hud.setObjective(o.text + (this.rescueAvail ? ' — USE TO FREE THEM' : ''), dist);
+        this.hud.showRescuePrompt(this.rescueAvail);
+        this._marker(tx, 1.9, tz);
+        return;
+      }
       this.hud.setObjective(o.text, dist);
       this._marker(tx, o.id === 'rescue' ? 1.9 : 1.6, tz);
       if (o.type === 'goto' && dist < o.radius) { this._advance(); return; }
@@ -308,31 +369,188 @@ export class Missions {
     }
   }
 
-  /* survivor follows the player, sliding along blocked axes */
+  /* survivor follows the player: straight line when clear, otherwise hops
+     through the safehouse door waypoints; runs when scared or far behind.
+     Uses the civilian GLB's real Idle / Walk / Run clips; feet stay on the
+     floor because the holder origin is ground level. */
   _followSurvivor(dt, p) {
-    const dx = p.x - this.survivorPos.x, dz = p.z - this.survivorPos.z;
+    const H = CONFIG.rescueHouse;
+    const far = Math.hypot(p.x - this.survivorPos.x, p.z - this.survivorPos.z);
+
+    // target: the player when the straight line is clear, else the next
+    // door/corner waypoint that unblocks the route (partition door ->
+    // front room -> front door -> building corners). A door we are
+    // standing at still counts as passable (2-hop lookahead) so the
+    // escort chains through nodes instead of wedging on a corner pad.
+    let tx = p.x, tz = p.z;
+    if (H && this._segBlocked(this.survivorPos.x, this.survivorPos.z, p.x, p.z)) {
+      if (this._doorT > 0) this._doorT -= dt;
+      const doors = H.doors || [H.doorRoom, H.doorFront];
+      const at = (d) => Math.hypot(this.survivorPos.x - d[0], this.survivorPos.z - d[1]) < 0.7;
+      const reach = (d) => !this._segBlocked(this.survivorPos.x, this.survivorPos.z, d[0], d[1]);
+      const opens = (d) => !this._segBlocked(d[0], d[1], p.x, p.z);
+      const passable = (d) => reach(d) || at(d);
+      let door = doors.find((d) => passable(d) && opens(d) && !(this._lastDoor === d && this._doorT > 0));
+      if (!door) {
+        const prog = (d) => (d[0] - this.survivorPos.x) * (p.x - this.survivorPos.x)
+          + (d[1] - this.survivorPos.z) * (p.z - this.survivorPos.z);
+        const rg = doors.filter((d) => passable(d) && !(this._lastDoor === d && this._doorT > 0));
+        door = (rg.length ? rg : doors).sort((a, b) => prog(b) - prog(a))[0];
+      }
+      if (door) {
+        tx = door[0]; tz = door[1];
+        if (Math.hypot(this.survivorPos.x - door[0], this.survivorPos.z - door[1]) < 0.8) {
+          this._lastDoor = door;
+          this._doorT = 1.2;
+        }
+      }
+    }
+    // wedged against a padded corner: sidestep sideways for a moment
+    if (this._wiggleT > 0) this._wiggleT -= dt;
+    if (this._wiggleT > 0 && this._wiggle) { tx = this._wiggle.x; tz = this._wiggle.z; }
+
+    const dx = tx - this.survivorPos.x, dz = tz - this.survivorPos.z;
     const d = Math.hypot(dx, dz);
-    if (d > 3.2 && d < 60) {
-      const step = Math.min(3.6 * dt, d - 2.6);
+    // walk right onto door waypoints; keep a small gap from the player
+    const toPlayer = tx === p.x && tz === p.z;
+    const stop = toPlayer ? 1.9 : 0.45;
+    // scared sprint when a zombie gets close to the survivor
+    let fear = false;
+    for (const z of this.zombies.zombies) {
+      if (!z.active || z.state === 3) continue;
+      if (Math.hypot(z.pos.x - this.survivorPos.x, z.pos.z - this.survivorPos.z) < 6.5) { fear = true; break; }
+    }
+    const run = fear || far > 9;
+
+    if (d > stop && far > stop && far < 70) {
+      const step = Math.min((run ? 4.4 : 2.7) * dt, Math.max(0.05, d - (toPlayer ? 1.6 : 0)));
       const nx = this.survivorPos.x + (dx / d) * step;
       const nz = this.survivorPos.z + (dz / d) * step;
-      if (this.nav.isWalkable(nx, this.survivorPos.z)) this.survivorPos.x = nx;
-      if (this.nav.isWalkable(this.survivorPos.x, nz)) this.survivorPos.z = nz;
+      const ox = this.survivorPos.x, oz = this.survivorPos.z;
+      if (this.nav.isWalkable(nx, this.survivorPos.z) && !this._inWall(nx, this.survivorPos.z)) this.survivorPos.x = nx;
+      if (this.nav.isWalkable(this.survivorPos.x, nz) && !this._inWall(this.survivorPos.x, nz)) this.survivorPos.z = nz;
       this.survivor.rotation.y = Math.atan2(dx, dz);
-      if (this.survivorMixer) this.survivorMixer.update(dt);   // walk clip while moving
-      this._survivorMoving = true;
+      this._playSurv(run ? 'run' : 'walk');
+      this._survMoving = true;
+      // stuck detector: no movement for ~0.9 s while trying to move
+      if (Math.hypot(this.survivorPos.x - ox, this.survivorPos.z - oz) < 0.004) {
+        this._stuckT = (this._stuckT || 0) + dt;
+        if (this._stuckT > 0.9) {
+          this._wiggleSide = -(this._wiggleSide || 1);
+          const base = Math.atan2(dx, dz) + (Math.PI / 2) * this._wiggleSide;
+          this._wiggle = { x: this.survivorPos.x + Math.sin(base) * 1.4, z: this.survivorPos.z + Math.cos(base) * 1.4 };
+          this._wiggleT = 0.7;
+          this._stuckT = 0;
+        }
+      } else this._stuckT = 0;
     } else {
-      this._survivorMoving = false;
+      this._survMoving = false;
+      this._playSurv('idle');
     }
-    if (this.survivorGlb) {
-      this.survivor.position.set(this.survivorPos.x, 0, this.survivorPos.z);
-      // green head marker pulses; walk clip freezes in place when idle
-      const mark = this.survivor.children?.find((c) => c.material?.blending === THREE.AdditiveBlending);
-      if (mark) mark.material.opacity = 0.65 + Math.sin(this.game.survived * 3.2) * 0.25;
-      if (!this._survivorMoving && this.survivorMixer) this.survivorMixer.update(0);
-    } else {
+    if (this.survivorMixer) this.survivorMixer.update(dt);
+
+    // stand back up after a cower; feet stay planted (origin = ground)
+    this.survivor.rotation.z *= Math.max(0, 1 - 6 * dt);
+    this.survivor.scale.y += (1 - this.survivor.scale.y) * Math.min(1, 5 * dt);
+    this.survivor.position.set(this.survivorPos.x, 0, this.survivorPos.z);
+
+    // green head marker pulses; keeps the survivor readable in a crowd
+    const mark = this.survivor.children?.find((c) => c.material?.blending === THREE.AdditiveBlending);
+    if (mark) mark.material.opacity = 0.65 + Math.sin(this.game.survived * 3.2) * 0.25;
+  }
+
+  /* waiting hostage: frightened idle — shivers, cowers and turns toward
+     the nearest zombie; stands back up once the fear passes */
+  _updateHostage(dt) {
+    if (this.hostage.state === 'follow') return;      // escort branch animates it
+    if (!this.survivorGlb) {
       this.survivor.position.set(this.survivorPos.x, Math.abs(Math.sin(this.game.survived * 6)) * 0.03, this.survivorPos.z);
+      return;
     }
+    this._playSurv('idle');
+    if (this.survivorMixer) this.survivorMixer.update(dt);
+
+    let nz = null, nd = 1e9;
+    for (const z of this.zombies.zombies) {
+      if (!z.active || z.state === 3) continue;
+      const d = Math.hypot(z.pos.x - this.survivorPos.x, z.pos.z - this.survivorPos.z);
+      if (d < nd) { nd = d; nz = z; }
+    }
+    const fear = nd < 10 ? Math.min(1, 1 - nd / 10) : 0;
+    if (nz && nd < 10) {
+      const ty = Math.atan2(nz.pos.x - this.survivorPos.x, nz.pos.z - this.survivorPos.z);
+      let dy = ty - this.survivor.rotation.y;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      this.survivor.rotation.y += dy * Math.min(1, 4 * dt);
+    }
+    const t = this.game.survived;
+    this.survivor.rotation.z = Math.sin(t * (8 + fear * 12)) * (0.012 + fear * 0.035);
+    this.survivor.scale.y += ((1 - 0.11 * fear) - this.survivor.scale.y) * Math.min(1, 6 * dt);
+    this.survivor.position.set(this.survivorPos.x, 0, this.survivorPos.z);
+    const mark = this.survivor.children?.find((c) => c.material?.blending === THREE.AdditiveBlending);
+    if (mark) mark.material.opacity = 0.65 + Math.sin(t * 3.2) * 0.25;
+  }
+
+  /** clip switch with crossfade for the survivor NPC */
+  _playSurv(key, ts = 1) {
+    const act = this.survivorAct;
+    if (!act || !this.survivorMixer) return;
+    const a = act[key];
+    if (!a) return;
+    if (this._survCur !== a) {
+      const prev = this._survCur;
+      a.reset();
+      a.timeScale = ts;
+      a.play();
+      if (prev && prev !== a) a.crossFadeFrom(prev, 0.22, true);
+      this._survCur = a;
+    } else a.timeScale = ts;
+  }
+
+  /** USE-button rescue: frees the hostage and unlocks the escort objective */
+  doRescue() {
+    if (!this.rescueAvail || this.cur?.id !== 'rescue') return false;
+    this.rescueAvail = false;
+    this.hostage.state = 'follow';
+    this.survivor.rotation.z = 0;
+    this.survivor.scale.y = 1;
+    this.hud.showRescuePrompt(false);
+    this.audio?.pickupBlip?.();
+    this.hud.notify('SURVIVOR RESCUED — STAY CLOSE');
+    this._advance();
+    return true;
+  }
+
+  /** hostage must not clip through the safehouse walls */
+  _inWall(x, z, pad = 0.12) {
+    const W = CONFIG.rescueHouse?.walls;
+    if (!W) return false;
+    for (const r of W) {
+      if (x > r[0] - pad && x < r[2] + pad && z > r[1] - pad && z < r[3] + pad) return true;
+    }
+    return false;
+  }
+
+  _segBlocked(x0, z0, x1, z1) {
+    const W = CONFIG.rescueHouse?.walls;
+    if (!W) return false;
+    for (const r of W) if (this._segHitsRect(x0, z0, x1, z1, r)) return true;
+    return false;
+  }
+
+  /** Liang–Barsky segment vs wall AABB (padded) */
+  _segHitsRect(x0, z0, x1, z1, rect, pad = 0.12) {
+    const rx0 = rect[0] - pad, rz0 = rect[1] - pad, rx1 = rect[2] + pad, rz1 = rect[3] + pad;
+    const dx = x1 - x0, dz = z1 - z0;
+    let t0 = 0, t1 = 1;
+    const P = [[-dx, x0 - rx0], [dx, rx1 - x0], [-dz, z0 - rz0], [dz, rz1 - z0]];
+    for (const [p, q] of P) {
+      if (p === 0) { if (q < 0) return false; continue; }
+      const t = q / p;
+      if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+      else       { if (t < t0) return false; if (t < t1) t1 = t; }
+    }
+    return t0 <= t1;
   }
 
   _advance() {
@@ -360,6 +578,7 @@ export class Missions {
         this.survivorPos.set(this.cur.survivorAt[0], 0, this.cur.survivorAt[1]);
         this.survivor.position.copy(this.survivorPos);
         this.survivor.visible = true;
+        this.hostage.state = 'follow';   // escort spawns start following right away
       }
     }
     if (this.cur.spawn && (this.cur.type === 'kill' || this.cur.type === 'goto')) {
@@ -404,6 +623,9 @@ export class Missions {
     this._hideCrates();
     this.survivor.visible = false;
     this.beacon.visible = false;
+    this.hostage.state = 'wait';
+    this.rescueAvail = false;
+    this.hud.showRescuePrompt(false);
     this.zombies.wavesEnabled = true;
     this.hud.setObjective('');
     this.hud.setMarker(null);

@@ -209,5 +209,92 @@ export function buildBuildings(scene, shootables, obstacles = []) {
   top.rotation.x = 0.1;
   scene.add(top);
 
+  // ------------------------------------------- M01 rescue safehouse
+  // Two-room enterable house from CONFIG.rescueHouse. Every wall segment
+  // is its own shootable mesh + obstacle rect; the door gaps between the
+  // rects stay open so the player, zombies and the hostage can walk
+  // through them. Interior: floor, partial roof (light), furniture.
+  buildRescueHouse(scene, shootables, obstacles);
+
   return {};
+}
+
+function buildRescueHouse(scene, shootables, obstacles) {
+  const H = CONFIG.rescueHouse;
+  if (!H) return;
+  const rand = mulberry(H.seed);
+
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: facadeTexture({ floors: 1, cols: 4, seed: H.seed, brick: '#9c7a63' }),
+    roughness: 0.94
+  });
+  const inMat = new THREE.MeshStandardMaterial({
+    map: concreteTexture('#8d8378', H.seed + 1), roughness: 0.96
+  });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x6f6659, roughness: 0.92 });
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: concreteTexture('#a89d8e', H.seed + 2), roughness: 0.98, color: 0xb0a698
+  });
+
+  const box = (x0, z0, x1, z1, y0, y1, mat) => {
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0),
+      mat
+    );
+    m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.userData.shootable = true;
+    scene.add(m);
+    shootables.push(m);
+    return m;
+  };
+
+  // ---- walls (obstacle rects are the collision truth, mesh follows)
+  for (const [x0, z0, x1, z1] of H.walls) {
+    box(x0, z0, x1, z1, 0, H.wallH, wallMat);
+    obstacles.push({ rect: [x0, z0, x1, z1] });
+  }
+
+  // ---- lintels above the two doors (visual, no collision)
+  box(H.doorFront[0] - 0.8, -28.15, H.doorFront[0] + 0.8, -27.85, 2.15, H.wallH, trimMat);
+  box(28.85, H.doorRoom[1] - 0.7, 29.15, H.doorRoom[1] + 0.7, 2.15, H.wallH, trimMat);
+
+  // ---- floor slab (interior only)
+  box(25, -28, 35, -20, 0, 0.09, floorMat).receiveShadow = true;
+
+  // ---- partial roof over the west room (keeps the hostage room lit)
+  box(24.9, -28.1, 29.3, -19.9, H.wallH, H.wallH + 0.22, trimMat);
+
+  // ---- furniture: table, crates, shelf, hanging bulb
+  const table = box(33.1, -26.2, 34.3, -25.2, 0.55, 1.1, trimMat);
+  table.castShadow = true;
+  box(26, -21.6, 26.6, -21, 0, 0.62, inMat);
+  box(26.7, -21.5, 27.2, -21, 0, 0.46, inMat);
+  box(34.55, -21.9, 34.85, -20.4, 0.9, 1.05, inMat);      // wall shelf
+  box(34.55, -21.9, 34.85, -20.4, 1.7, 1.85, inMat);
+  const bulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.09, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffd9a0 })
+  );
+  bulb.position.set(H.x + 0.6, 2.55, H.z + 0.4);
+  scene.add(bulb);
+  const cord = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.012, 0.012, 0.62, 4),
+    trimMat
+  );
+  cord.position.set(H.x + 0.6, H.wallH - 0.36, H.z + 0.4);
+  scene.add(cord);
+
+  // fallen chair next to the hostage — someone was here
+  const chair = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.08, 0.5),
+    trimMat
+  );
+  chair.position.set(H.hostage[0] + 0.9, 0.28, H.hostage[1] + 0.75);
+  chair.rotation.set(Math.PI / 2 * 0.86, rand() * 2, 0.14);
+  chair.castShadow = true;
+  chair.userData.shootable = true;
+  scene.add(chair);
+  shootables.push(chair);
 }

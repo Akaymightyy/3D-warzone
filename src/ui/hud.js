@@ -95,6 +95,7 @@ export class HUD {
         <div class="mobj" id="mobj"></div>
         <div class="mmark" id="mmark"><i></i><span>OBJECTIVE</span></div>
         <div class="driveprompt hidden" id="driveprompt">PRESS <b>E</b> — DRIVE</div>
+        <div class="driveprompt rescue hidden" id="rescueprompt">PRESS <b>E</b> — RESCUE SURVIVOR</div>
         <div class="vignette" id="vignette"></div>
         <button class="qbtn" id="qbtn">GFX: AUTO</button>
         <button class="qbtn pausebtn" id="pausebtn">II</button>
@@ -133,6 +134,7 @@ export class HUD {
     this.objEl = document.getElementById('mobj');
     this.markEl = document.getElementById('mmark');
     this.driveEl = document.getElementById('driveprompt');
+    this.rescueEl = document.getElementById('rescueprompt');
     this.vignetteEl = document.getElementById('vignette');
     this.hitmarkerEl = this.el.hud.querySelector('.hitmarker');
 
@@ -363,6 +365,17 @@ export class HUD {
       this.driveEl.innerHTML = this.isTouch
         ? (driving ? 'TAP <b>USE</b> — EXIT' : 'TAP <b>USE</b> — DRIVE')
         : (driving ? 'PRESS <b>E</b> — EXIT' : 'PRESS <b>E</b> — DRIVE');
+    }
+  }
+
+  /** "PRESS E — RESCUE SURVIVOR" while standing next to the hostage */
+  showRescuePrompt(show) {
+    if (!this.rescueEl) return;
+    this.rescueEl.classList.toggle('hidden', !show);
+    if (show) {
+      this.rescueEl.innerHTML = this.isTouch
+        ? 'TAP <b>USE</b> — RESCUE SURVIVOR'
+        : 'PRESS <b>E</b> — RESCUE SURVIVOR';
     }
   }
 
