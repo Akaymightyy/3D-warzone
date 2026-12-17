@@ -311,3 +311,13 @@
 .ac-badge { font-style: normal; font-weight: 900; font-size: 9px; letter-spacing: .2em; color: #0c1512;
   background: var(--acc); border-radius: 2px; padding: 5px 8px; flex: 0 0 auto; }
 #ac-recaptcha { height: 0; overflow: hidden; }
+
+/* ---- operators (skin shop + 3D preview) */
+.op .lo-list { flex: 0 0 38%; }
+.op-view { position: relative; height: clamp(120px, 42vh, 230px); margin-bottom: 8px; border: 1px solid rgba(255,255,255,.12);
+  background: radial-gradient(ellipse at 50% 85%, rgba(120,150,110,.28), rgba(0,0,0,.35) 70%); }
+.op-cv { width: 100%; height: 100%; display: block; }
+.op-msg { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; letter-spacing: .2em; color: #9aa; pointer-events: none; }
+.op-msg:empty { display: none; }
+.op-tag { color: #9fbf7a; font-size: 10px; letter-spacing: .18em; }
+.op-msg[hidden] { display: none; }

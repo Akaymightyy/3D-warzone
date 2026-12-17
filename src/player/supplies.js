@@ -78,6 +78,8 @@ export function createSupplies({ game, hud, audio, menus }) {
       draw();
     },
     earn(n) { s.credits += n; save(); },
+    get credits() { return s.credits; },
+    spend(n) { if (s.credits < n) return false; s.credits -= n; save(); return true; },
     reset() { using = null; cool = 0; btn.classList.remove('active'); draw(); }
   };
 }

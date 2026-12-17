@@ -17,6 +17,7 @@ import { AudioFX } from './core/audio.js';
 import { buildWorld } from './world/index.js';
 import { buildEffects } from './world/effects.js';
 import { createSupplies } from './player/supplies.js';
+import { createOperators } from './ui/operators.js';
 import { Missions } from './missions/missions.js';
 import { mergeStatic } from './world/merge.js';
 import { FPControls } from './player/controls.js';
@@ -186,6 +187,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   truck.saveHome();
   game.truck = truck;
   game.supplies = createSupplies({ game, hud, audio, menus: hud.menus });
+  game.operators = createOperators({ game, audio, menus: hud.menus });
 
   hud.setProgress(0.62, 'staging ammunition...');
   pickups = new AmmoPickups({ scene, game, audio }, loader);
