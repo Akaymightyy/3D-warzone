@@ -128,3 +128,56 @@ meta/ping                        // read probe (never written by clients)
   stats under `players/{uid}`. Guests upgrade to a full account with
   **linkWithCredential**, so the guest profile, bests and campaign progress
   carry over automatically.
+
+---
+
+# Realtime Database (multiplayer + live presence) — item 9
+
+The RTDB instance **already exists** on project `d-warzone`
+(`https://d-warzone-default-rtdb.firebaseio.com`, US region) and its URL is
+already in `src/backend/config.js`. Two steps remain — both in the console:
+
+### 4. Publish the RTDB rules (one paste)
+
+1. Console → **Build → Realtime Database → Rules**.
+2. Replace everything with the contents of [`database.rules.json`](./database.rules.json).
+3. **Publish**.
+
+What the rules enforce (Spark plan, no Cloud Functions):
+
+| Node | Who may write | Validation |
+| --- | --- | --- |
+| `admins/{uid}` | **nobody** (console only — see 4a) | readable by signed-in users |
+| `banned/{uid}` | admins only | reason string ≤ 120 chars, readable by all |
+| `presence/{uid}` | that uid only | boolean |
+| `rooms/{code}/meta` | room host · host migration to an existing player · admins | state lobby/playing/ended, maxPlayers 2–4, bounded fields |
+| `rooms/{code}/players/{uid}` | that uid · host (kick) · admins | hp 0–100, name ≤ 16, bounded ints |
+| `rooms/{code}/state/{uid}` | that uid only | x/z ∈ ±256, y 0–64, yaw ±4, anim ≤ 12 chars |
+| `rooms/{code}/events/{id}` | create by any player · delete by host (10 s cleanup) | typed events, bounded payloads |
+| `rooms/{code}/zombies` | **host only** · admins | compact zombie states, hp 0–100 |
+| `rooms/{code}/chat/{id}` | own message create · host/admin delete | ≤ 140 chars |
+| `publicRooms/{code}` | host only | summary docs, `isPublic` forced true |
+
+### 4a. Bootstrap your first admin (~1 minute, console only)
+
+1. Console → **Authentication → Users** → copy your account's **UID**.
+2. **Realtime Database →** create node `admins/<that uid>` with value `true`.
+3. (Item 10) **Firestore →** create collection `admins`, doc id = that UID,
+   field `admin: true`.
+
+Until both exist, `/admin` shows **ACCESS DENIED** for everyone — that is the
+feature working. Only console edits can promote an admin; players can never
+make themselves one (rules forbid client writes to `admins`).
+
+### 4b. App Check (optional, free, do later)
+
+reCAPTCHA-v3 App Check can be switched on after the game ships; leave
+**enforcement OFF** at first. When you enable it, rules gain
+`request.auth.token.app_check_claims` checks — I will ship that change with
+you when you flip it, so nothing breaks mid-way.
+
+### What runs without the rules published
+
+Nothing writes to the RTDB until you publish — `rtdb.js` degrades to no-ops
+and the game plays exactly as before. The menu footer chip is unaffected;
+multiplayer rooms and presence simply stay off.

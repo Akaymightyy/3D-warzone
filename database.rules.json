@@ -2,48 +2,129 @@
   "rules": {
     ".read": false,
     ".write": false,
-    "presence": {
+
+    "admins": {
       ".read": "auth != null",
-      "$uid": { ".write": "auth != null && auth.uid === $uid" }
+      "$uid": { ".write": false }
     },
-    "publicRooms": {
-      ".read": "auth != null",
-      "$code": {
-        ".write": "auth != null && (!data.exists() || data.child('hostUid').val() === auth.uid)",
-        ".validate": "newData.hasChildren(['hostUid','zone','count','max'])"
+
+    "banned": {
+      ".read": true,
+      "$uid": {
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+        ".validate": "newData.isString() && newData.val().length <= 120"
       }
     },
+
+    "presence": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.isBoolean()"
+      }
+    },
+
     "rooms": {
       "$code": {
-        ".read": "auth != null && data.child('players').child(auth.uid).exists()",
+        ".read": "auth != null && (data.child('players').child(auth.uid).exists() || root.child('admins').child(auth.uid).val() === true)",
         "meta": {
-          ".read": "auth != null",
-          ".write": "auth != null && (!data.exists() || data.child('hostUid').val() === auth.uid)"
+          ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || data.child('hostUid').val() === auth.uid || (newData.child('hostUid').val() === auth.uid && root.child('rooms').child($code).child('players').child(newData.child('hostUid').val()).exists()) || root.child('admins').child(auth.uid).val() === true)",
+          ".validate": "newData.hasChildren(['hostUid','zone','mode','state','maxPlayers','isPublic','createdAt','wave'])",
+          "hostUid": { ".validate": "newData.isString() && newData.val().length <= 28" },
+          "zone": { ".validate": "newData.isString() && newData.val().length <= 24" },
+          "mode": { ".validate": "newData.isString() && newData.val().length <= 16" },
+          "state": { ".validate": "newData.val() === 'lobby' || newData.val() === 'playing' || newData.val() === 'ended'" },
+          "maxPlayers": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 4" },
+          "isPublic": { ".validate": "newData.isBoolean()" },
+          "createdAt": { ".validate": "newData.isNumber() && newData.val() <= now" },
+          "wave": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000" },
+          "$other": { ".validate": false }
         },
         "players": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && (root.child('rooms').child($code).child('players').exists() ? root.child('rooms').child($code).child('players').numChildren() < root.child('rooms').child($code).child('meta').child('maxPlayers').val() || data.exists() : true)",
+            ".write": "auth != null && ((auth.uid === $uid && (root.child('rooms').child($code).child('meta').child('state').val() === 'lobby' || data.exists()) && (root.child('rooms').child($code).child('players').numChildren() < root.child('rooms').child($code).child('meta').child('maxPlayers').val() || data.exists())) || data.parent().parent().child('meta/hostUid').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)",
+            ".validate": "newData.hasChildren(['name','ready','team','weapon','hp','alive','kills','joinedAt'])",
+            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+            "ready": { ".validate": "newData.isBoolean()" },
+            "team": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3" },
+            "weapon": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9" },
             "hp": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
-            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" }
+            "alive": { ".validate": "newData.isBoolean()" },
+            "kills": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000" },
+            "joinedAt": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "$other": { ".validate": false }
           }
         },
         "state": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid",
-            "x": { ".validate": "newData.isNumber() && newData.val() > -80 && newData.val() < 80" },
-            "z": { ".validate": "newData.isNumber() && newData.val() > -110 && newData.val() < 50" }
+            ".write": "auth != null && (auth.uid === $uid || data.parent().parent().child('meta/hostUid').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)",
+            ".validate": "newData.hasChildren(['x','y','z','yaw','anim','t'])",
+            "x": { ".validate": "newData.isNumber() && newData.val() >= -256 && newData.val() <= 256" },
+            "y": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 64" },
+            "z": { ".validate": "newData.isNumber() && newData.val() >= -256 && newData.val() <= 256" },
+            "yaw": { ".validate": "newData.isNumber() && newData.val() >= -4 && newData.val() <= 4" },
+            "anim": { ".validate": "newData.isString() && newData.val().length <= 12" },
+            "t": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4000000000000" },
+            "$other": { ".validate": false }
           }
         },
-        "zombies": { ".write": "auth != null && root.child('rooms').child($code).child('meta').child('hostUid').val() === auth.uid" },
         "events": {
-          "$id": { ".write": "auth != null", ".validate": "newData.hasChildren(['t','by'])" }
+          "$eid": {
+            ".write": "auth != null && (!data.exists() || data.parent().parent().child('meta/hostUid').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)",
+            ".validate": "newData.hasChildren(['type','uid','t'])",
+            "type": { ".validate": "newData.val() === 'shot' || newData.val() === 'hit' || newData.val() === 'death' || newData.val() === 'respawn' || newData.val() === 'medkit'" },
+            "uid": { ".validate": "newData.isString() && newData.val().length <= 28" },
+            "t": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "x": { ".validate": "newData.isNumber() && newData.val() >= -256 && newData.val() <= 256" },
+            "y": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 64" },
+            "z": { ".validate": "newData.isNumber() && newData.val() >= -256 && newData.val() <= 256" },
+            "yaw": { ".validate": "newData.isNumber() && newData.val() >= -4 && newData.val() <= 4" },
+            "w": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9" },
+            "dmg": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 200" },
+            "target": { ".validate": "newData.isString() && newData.val().length <= 28" },
+            "$other": { ".validate": false }
+          }
+        },
+        "zombies": {
+          ".write": "auth != null && (data.parent().child('meta/hostUid').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)",
+          "$zid": {
+            ".validate": "newData.hasChildren(['x','z','yaw','state','hp'])",
+            "x": { ".validate": "newData.isNumber() && newData.val() >= -256 && newData.val() <= 256" },
+            "z": { ".validate": "newData.isNumber() && newData.val() >= -256 && newData.val() <= 256" },
+            "yaw": { ".validate": "newData.isNumber() && newData.val() >= -4 && newData.val() <= 4" },
+            "state": { ".validate": "newData.isString() && newData.val().length <= 12" },
+            "hp": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+            "$other": { ".validate": false }
+          }
         },
         "chat": {
-          "$id": {
-            ".write": "auth != null && !data.exists()",
-            ".validate": "newData.child('by').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length <= 140"
+          "$mid": {
+            ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || data.parent().parent().child('meta/hostUid').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)",
+            ".validate": "newData.hasChildren(['name','uid','msg','t'])",
+            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+            "uid": { ".validate": "newData.isString() && newData.val().length <= 28" },
+            "msg": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 140" },
+            "t": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "$other": { ".validate": false }
           }
         }
+      }
+    },
+
+    "publicRooms": {
+      ".read": "auth != null",
+      "$code": {
+        ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || data.child('hostUid').val() === auth.uid || (!newData.exists() && now - data.child('updatedAt').val() > 1800000) || root.child('admins').child(auth.uid).val() === true)",
+        ".validate": "newData.hasChildren(['hostUid','name','players','maxPlayers','zone','state','isPublic','updatedAt']) && newData.child('isPublic').val() === true",
+        "hostUid": { ".validate": "newData.isString() && newData.val().length <= 28" },
+        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
+        "players": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4" },
+        "maxPlayers": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 4" },
+        "zone": { ".validate": "newData.isString() && newData.val().length <= 24" },
+        "state": { ".validate": "newData.val() === 'lobby' || newData.val() === 'playing' || newData.val() === 'ended'" },
+        "isPublic": { ".validate": "newData.val() === true" },
+        "updatedAt": { ".validate": "newData.isNumber() && newData.val() <= now" },
+        "$other": { ".validate": false }
       }
     }
   }

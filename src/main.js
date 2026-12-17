@@ -33,6 +33,7 @@ import { initBackend } from './backend/index.js';
 import * as Save from './backend/save.js';
 import { initAccounts, onAccount } from './backend/auth.js';
 import { joinNet, netTick, leaveNet, onRemoteUpdate, onPresence } from './backend/net.js';
+import { startPresence, stopPresence } from './backend/rtdb.js';
 import { RemoteAvatars } from './backend/avatars.js';
 
 const container = document.getElementById('app');
@@ -372,8 +373,10 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     });
     joinNet(hud.menus.s.name);
     netJoined = true;
+    startPresence(st.uid);             // RTDB online flag (admin dashboard + co-op counts)
     window.addEventListener('pagehide', () => {
       leaveNet();
+      stopPresence();
       Save.saveProfile(cloudProfile(), true);
     });
   }).catch((err) => console.warn('backend', err));
