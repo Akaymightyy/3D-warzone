@@ -26,6 +26,25 @@ Requires Node 18+. Click **TAP TO DEPLOY** and survive.
 
 ---
 
+## Cloud backend — saves, zone ranks & co-op multiplayer
+
+The game ships with a Firebase backend (project `d-warzone`) for **cloud saves**,
+a global **RANKS** leaderboard and **co-op multiplayer presence** (see other
+operators live in the zone, with callsign tags and join/leave alerts). It
+degrades gracefully: until Firestore + Anonymous Auth are enabled in the
+console, the game plays fully offline and the menu footer says exactly what to
+do. Two console steps, ~3 minutes — see **[BACKEND_SETUP.md](./BACKEND_SETUP.md)**,
+rules in [`firestore.rules`](./firestore.rules).
+
+| Layer | Files |
+|---|---|
+| Init, anonymous auth, status chip | `src/backend/index.js`, `src/backend/config.js` |
+| Cloud saves + leaderboard | `src/backend/save.js` |
+| Co-op presence & remote operators | `src/backend/net.js`, `src/backend/avatars.js` |
+| UI (CALLSIGN setting, RANKS tab, ONLINE chip) | `src/ui/menus.js`, `src/ui/menus.css` |
+
+---
+
 ## Controls
 
 | Action | Desktop | Mobile |

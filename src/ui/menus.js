@@ -12,6 +12,8 @@ const load = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } 
 const save = (o) => { try { localStorage.setItem(LS, JSON.stringify(o)); } catch { /* private mode */ } };
 
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const escAttr = (s) => String(s).replace(/[&<>"']/g, (c) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /** clear "button -> what it does" rows, shared by main + pause menu */
 export function controlRows(touch) {
@@ -32,6 +34,7 @@ export class Menus {
     this.s = Object.assign({ weapon: 0, sound: true, quality: 0, bestKills: 0, bestTime: 0 }, load());
     this.defs = CONFIG.weapons;
     this.sel = Math.min(this.s.weapon, this.defs.length - 1);
+    this.fetchRanks = null;          // injected by main.js when cloud is up
     this._buildMain();
     this._buildPause();
   }
@@ -58,6 +61,7 @@ export class Menus {
           <button class="mm-eq" data-tab="campaign">CAMPAIGN &nbsp;&#9656;</button>
           <button class="mm-eq" data-tab="loadout">PRIMARY &nbsp;<b id="mmeq"></b> &nbsp;&#9656;</button>
           <nav class="mm-links">
+            <button data-tab="ranks">RANKS</button>
             <button data-tab="settings">SETTINGS</button>
             <button data-tab="howto">HOW TO PLAY</button>
             <button data-tab="credits">CREDITS</button>
@@ -72,6 +76,7 @@ export class Menus {
           </div>
           <div class="mm-panel" data-pane="campaign" hidden></div>
           <div class="mm-panel" data-pane="loadout" hidden></div>
+          <div class="mm-panel" data-pane="ranks" hidden></div>
           <div class="mm-panel" data-pane="settings" hidden></div>
           <div class="mm-panel" data-pane="credits" hidden>
             <h3 class="mm-h">CREDITS</h3>
@@ -82,6 +87,7 @@ export class Menus {
         <footer class="mm-bot">
           <span>BEST KILLS &nbsp;<b id="mmbk">0</b></span>
           <span>BEST SURVIVAL &nbsp;<b id="mmbt">0:00</b></span>
+          <span class="mm-net" id="mmnet">LINKING&hellip;</span>
           <span class="mm-ver">SECTOR 7</span>
         </footer>
       </div>`;
@@ -136,6 +142,7 @@ export class Menus {
   }
 
   _tab(name) {
+    if (name === 'ranks') this._loadRanks();
     this.main.querySelectorAll('.mm-panel').forEach((p) => { p.hidden = p.dataset.pane !== name; });
     this.main.querySelector('.mm-sheet').hidden = !name;
     this.main.querySelector('.mm').classList.toggle('sheet-open', !!name);
@@ -145,6 +152,59 @@ export class Menus {
     this.main.querySelector('#mmeq').textContent = this.defs[this.s.weapon].name;
     this.main.querySelector('#mmbk').textContent = this.s.bestKills;
     this.main.querySelector('#mmbt').textContent = fmtTime(this.s.bestTime);
+  }
+
+  /* ------------------------------------------------------------ cloud */
+  /** Backend chip in the footer (ONLINE / setup hint / OFFLINE). */
+  setNetStatus(text, online) {
+    const el = this.main.querySelector('#mmnet');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle('ok', !!online);
+    el.classList.toggle('bad', !online);
+  }
+
+  /** Merge the cloud profile (players/{uid}) into local settings. */
+  syncFromCloud(cloud) {
+    if (!cloud) return;
+    const before = (this.s.missionsDone || []).length;
+    this.s.bestKills = Math.max(this.s.bestKills || 0, cloud.bestKills || 0);
+    this.s.bestTime = Math.max(this.s.bestTime || 0, cloud.bestTime || 0);
+    this.s.missionsDone = [...new Set([
+      ...(this.s.missionsDone || []), ...(cloud.missionsDone || [])
+    ])];
+    if (!this.s.name && cloud.name) this.s.name = String(cloud.name).slice(0, 14);
+    this.persist(); this.refresh();
+    if ((this.s.missionsDone || []).length !== before) this._renderCampaign();
+  }
+
+  /** Leaderboard pane, fed by save.fetchLeaderboard() via this.fetchRanks. */
+  async _loadRanks() {
+    const pane = this.main.querySelector('[data-pane="ranks"]');
+    const esc = (s) => String(s ?? '').replace(/[<>&"]/g, (c) =>
+      ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+    const draw = (rows, note) => {
+      pane.innerHTML = `
+        <h3 class="mm-h">ZONE RANKS</h3>
+        ${note ? `<p class="mm-p">${note}</p>` : ''}
+        ${rows ? (rows.length
+          ? `<div class="ranks">${rows.map((r, i) => `
+            <div class="rk ${i === 0 ? 'top' : ''}">
+              <i>${String(i + 1).padStart(2, '0')}</i>
+              <b>${esc(r.name)}</b>
+              <span>${r.kills} KILLS &middot; WAVE ${r.wave || 0} &middot; ${fmtTime(r.survived || 0)}</span>
+            </div>`).join('')}</div>`
+          : '<p class="mm-p">No runs logged yet. Finish a run to claim rank one.</p>')
+        : ''}`;
+    };
+    draw([], 'Scanning Firebase&hellip;');
+    const rows = this.fetchRanks ? await this.fetchRanks() : null;
+    if (!rows) {
+      draw(null, this.netHint
+        || 'Cloud leaderboard not connected yet. Enable Firebase (see BACKEND_SETUP.md) and refresh.');
+      return;
+    }
+    draw(rows);
   }
 
   _renderLoadout() {
@@ -190,8 +250,14 @@ export class Menus {
     const draw = () => {
       host.innerHTML = `
         <h3 class="mm-h">SETTINGS</h3>
+        <div class="row">CALLSIGN<input class="mm-name" maxlength="14" placeholder="OPERATOR" value="${escAttr(this.s.name || '')}"></div>
         <div class="row">GRAPHICS<div class="seg" data-k="q">${Q.map((q, i) => `<button data-v="${i}" class="${i === this.s.quality ? 'on' : ''}">${q}</button>`).join('')}</div></div>
         <div class="row">SOUND<div class="seg" data-k="s"><button data-v="1" class="${this.s.sound ? 'on' : ''}">ON</button><button data-v="0" class="${this.s.sound ? '' : 'on'}">OFF</button></div></div>`;
+      host.querySelectorAll('.mm-name').forEach((inp) => inp.addEventListener('input', () => {
+        this.s.name = inp.value.toUpperCase().replace(/[^A-Z0-9 _-]/g, '').trim();
+        this.persist();
+        this.hud.onNameChange && this.hud.onNameChange(this.s.name);
+      }));
       host.querySelectorAll('[data-k="q"] button').forEach((b) => b.addEventListener('click', () => {
         this.s.quality = +b.dataset.v; this.persist(); this.hud.setQuality(this.s.quality); redrawAll();
       }));

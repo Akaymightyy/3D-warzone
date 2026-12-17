@@ -11,6 +11,7 @@
     "qc": "node scripts/qc_zombie.js"
   },
   "dependencies": {
+    "firebase": "^13.5.1",
     "three": "^0.170.0"
   },
   "devDependencies": {

@@ -262,3 +262,21 @@
 .cmp-m.done { border-color: rgba(89,196,106,.5); }
 .cmp-m.done i { color: #59c46a; }
 .cmp-m:disabled { cursor: default; }
+
+/* cloud backend: net chip, callsign input, zone ranks */
+.mm-net { letter-spacing: .18em; padding-bottom: 8px; white-space: nowrap; color: var(--dim); }
+.mm-net.ok { color: #67d17c; }
+.mm-net.bad { color: var(--acc2); }
+.mm-name { background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 2px;
+  color: var(--txt); font: inherit; font-weight: 700; letter-spacing: .18em; font-size: 11px;
+  padding: 7px 10px; width: 148px; max-width: 40vw; text-transform: uppercase; }
+.mm-name:focus { outline: none; border-color: var(--acc); }
+.ranks { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.rk { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.03);
+  border: 1px solid var(--line); border-radius: 2px; padding: 8px 10px; }
+.rk i { font-style: normal; font-weight: 800; color: var(--dim); width: 22px; flex: 0 0 auto; }
+.rk b { font-size: 12px; letter-spacing: .12em; color: var(--txt); min-width: 92px; max-width: 34vw;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk span { margin-left: auto; font-size: 9px; letter-spacing: .16em; color: var(--dim); text-align: right; }
+.rk.top { border-color: var(--acc); background: rgba(232,86,26,.12); }
+.rk.top i { color: var(--acc); }

@@ -436,6 +436,7 @@ export class HUD {
 
   die(kills, seconds, wave = 0) {
     const rec = this.menus.recordRun(kills, seconds);
+    this.onRunEnd?.({ kills, survived: seconds, wave });   // cloud leaderboard
     const m = Math.floor(seconds / 60);
     const s = Math.floor(seconds % 60);
     const bm = Math.floor(this.menus.s.bestTime / 60);

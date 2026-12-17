@@ -28,6 +28,10 @@ import { HUD } from './ui/hud.js';
 import { setupPWA } from './pwa.js';
 import { districtAt, isWalkable, isRoad } from './world/nav.js';
 import { bloodTexture } from './world/textures.js';
+import { initBackend } from './backend/index.js';
+import * as Save from './backend/save.js';
+import { joinNet, netTick, leaveNet, onRemoteUpdate, onPresence } from './backend/net.js';
+import { RemoteAvatars } from './backend/avatars.js';
 
 const container = document.getElementById('app');
 const hud = new HUD(document.body);
@@ -300,6 +304,53 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   hud.onMainMenu = backToMenu;
 
   setupPWA();
+
+  /* ------------------------------------------- cloud backend: saves + co-op */
+  let avatars = null;   // remote operator avatars (created once cloud is up)
+  const coopState = () => {
+    const inTruck = game.mode === 'drive' && game.truck;
+    return {
+      name: hud.menus.s.name,
+      x: inTruck ? game.truck.pos.x : game.playerPos.x,
+      z: inTruck ? game.truck.pos.z : game.playerPos.z,
+      ry: inTruck ? game.truck.heading : controls.yaw,
+      mode: game.mode,
+      wave: zombieMgr.wave, hp: game.health, kills: game.kills
+    };
+  };
+  const cloudProfile = () => ({
+    name: hud.menus.s.name || '',
+    bestKills: hud.menus.s.bestKills || 0,
+    bestTime: hud.menus.s.bestTime || 0,
+    missionsDone: hud.menus.s.missionsDone || [],
+    weapon: hud.menus.s.weapon, sound: hud.menus.s.sound,
+    quality: hud.menus.s.quality, lastSeen: Date.now()
+  });
+  hud.onNameChange = (n) => Save.saveProfile({ name: n });
+  hud.onRunEnd = (r) => {              // death screen -> leaderboard + profile
+    Save.submitRun(r);
+    Save.saveProfile(cloudProfile(), true);
+  };
+  initBackend().then(async (st) => {
+    hud.menus.setNetStatus(st.reason, st.mode === 'cloud');
+    if (st.mode !== 'cloud') return;   // game stays fully playable offline
+    hud.menus.fetchRanks = () => Save.fetchLeaderboard(10);
+    hud.menus.syncFromCloud(await Save.loadProfile());
+    Save.saveProfile(cloudProfile(), true);   // push the merged profile up
+    avatars = new RemoteAvatars(scene);
+    onRemoteUpdate((list) => avatars.sync(list));
+    onPresence((p) => {
+      hud.menus.setNetStatus(`${p.count} ONLINE`, true);
+      if (p.joined) hud.notify(`${p.joined} JOINED THE ZONE`);
+      if (p.left) hud.notify(`${p.left} LEFT THE ZONE`);
+    });
+    joinNet(hud.menus.s.name);
+    window.addEventListener('pagehide', () => {
+      leaveNet();
+      Save.saveProfile(cloudProfile(), true);
+    });
+  }).catch((err) => console.warn('backend', err));
+
   setTimeout(() => hud.showStart(), 250);
 
   function tryInteract() {
@@ -418,6 +469,12 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     }
 
     world.sky.update(dt);
+    // co-op presence: broadcast own transform (throttled inside) + remotes
+    netTick(dt, {
+      ...coopState(),
+      mode: inMenu ? 'menu' : (game.paused ? 'pause' : game.mode)
+    });
+    avatars?.tick(dt, camera);
     world.smoke.update(dt, t);
     burnShared.uTime.value = t;
     world.wreckfx.update(dt, t);
