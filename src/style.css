@@ -309,3 +309,9 @@ html, body { position: fixed; inset: 0; overscroll-behavior: none; }
 .joybase::before, .joybase::after { content: ''; position: absolute; left: 50%; top: 50%; background: rgba(255,255,255,.22); }
 .joybase::before { width: 2px; height: 78%; transform: translate(-50%, -50%); }
 .joybase::after { height: 2px; width: 78%; transform: translate(-50%, -50%); }
+
+/* medkits + armoury */
+.btn.medkit { width: 58px; height: 58px; right: calc(30px + env(safe-area-inset-right)); top: 108px; border-color: rgba(110,220,130,0.6); color: #a8f0b4; font-size: 11px; }
+.btn.medkit.active { background: rgba(40,150,70,0.6); }
+.lo-card.shop { display: block; width: 100%; margin-bottom: 8px; }
+.lo-card.shop:disabled { opacity: 0.4; }

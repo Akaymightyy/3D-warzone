@@ -16,6 +16,7 @@ import { Quality, createRenderer } from './core/renderer.js';
 import { AudioFX } from './core/audio.js';
 import { buildWorld } from './world/index.js';
 import { buildEffects } from './world/effects.js';
+import { createSupplies } from './player/supplies.js';
 import { mergeStatic } from './world/merge.js';
 import { FPControls } from './player/controls.js';
 import { Weapon } from './player/weapon.js';
@@ -72,6 +73,7 @@ const game = {
   onWave(e) {
     waveUI.event(e);
     if (e.type === 'clear') {
+      this.supplies?.earn(50);
       weapon.addAmmo(20);
       this.health = Math.min(100, this.health + 25);
       hud.setHealth(this.health);
@@ -81,6 +83,7 @@ const game = {
   onWaveCount(w, left, st) { waveUI.setCount(w, left, st); },
   onZombieKilled() {
     this.kills++;
+    this.supplies?.earn(10);
     hud.notify('ZOMBIE DOWN');
   },
   heal(amount) {
@@ -131,6 +134,7 @@ function respawnPlayer() {
   game.survived = 0;
   audio.engineStop();
   zombieMgr.reset();
+  game.supplies.reset();
   waveUI.reset();
   weapon.reset();
   pickups.reset();
@@ -168,6 +172,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   await truck.load(loader);
   truck.saveHome();
   game.truck = truck;
+  game.supplies = createSupplies({ game, hud, audio, menus: hud.menus });
 
   hud.setProgress(0.62, 'staging ammunition...');
   pickups = new AmmoPickups({ scene, game, audio }, loader);
@@ -333,6 +338,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
       }
 
       zombieMgr.update(dt, game.playerPos, !game.dead);
+      game.supplies.update(dt);
       radar.update(dt);
       pickups.update(dt, game.playerPos);
 
