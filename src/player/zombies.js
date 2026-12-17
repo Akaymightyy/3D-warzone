@@ -132,25 +132,8 @@ export class ZombieManager {
     const src = this.raw[file].scene;
     const obj = skeletonClone(src);
 
-    // normalize to ~1.75 m using the BIND SKELETON height. Skinned-mesh
-    // bounding boxes pre-skin and lie about true size, and animation TRS
-    // follows the bone hierarchy — so the skeleton is the source of truth.
-    let bindHeight = 0;
-    const _wp = new THREE.Vector3();
-    obj.updateMatrixWorld(true);
-    obj.traverse((o) => {
-      if (o.isBone) {
-        o.getWorldPosition(_wp);
-        bindHeight = Math.max(bindHeight, _wp.y);
-      }
-    });
-    if (bindHeight > 0.01) {
-      obj.scale.setScalar(1.75 / bindHeight);
-    } else {
-      const box = new THREE.Box3().setFromObject(obj);
-      const dims = new THREE.Vector3(); box.getSize(dims);
-      obj.scale.setScalar(1.75 / Math.max(dims.x, dims.y, dims.z));
-    }
+    // normalize to ~1.75 m using the BIND SKELETON height (see helper)
+    this._normalizeToHeight(obj);
     const box2 = new THREE.Box3().setFromObject(obj);
     obj.position.y -= box2.min.y;
 
@@ -232,6 +215,86 @@ export class ZombieManager {
       lungeT: -1, homeY: 0, active: false
     };
     return z;
+  }
+
+  /**
+   * Normalize a skinned model to ~1.75 m using the BIND SKELETON height.
+   * Skinned-mesh bounding boxes pre-skin and lie about true size, and
+   * animation TRS follows the bone hierarchy — so the skeleton is truth.
+   */
+  _normalizeToHeight(obj) {
+    let bindHeight = 0;
+    const _wp = new THREE.Vector3();
+    obj.updateMatrixWorld(true);
+    obj.traverse((o) => {
+      if (o.isBone) {
+        o.getWorldPosition(_wp);
+        bindHeight = Math.max(bindHeight, _wp.y);
+      }
+    });
+    if (bindHeight > 0.01) {
+      obj.scale.setScalar(1.75 / bindHeight);
+    } else {
+      const box = new THREE.Box3().setFromObject(obj);
+      const dims = new THREE.Vector3(); box.getSize(dims);
+      obj.scale.setScalar(1.75 / Math.max(dims.x, dims.y, dims.z));
+    }
+  }
+
+  /**
+   * Campaign survivor NPC: the zombie_b rig cloned and recolored to a
+   * healthy palette, driven by its walk clip. Returns { holder, mixer }
+   * or null when the assets are not loaded yet.
+   */
+  buildSurvivorNpc() {
+    const src = this.raw['zombie_b.glb'];
+    if (!src) return null;
+    const obj = skeletonClone(src.scene);
+    this._normalizeToHeight(obj);
+    const box2 = new THREE.Box3().setFromObject(obj);
+    obj.position.y -= box2.min.y;
+    obj.traverse((n) => {
+      if (n.isMesh && n.material) {
+        n.material = n.material.clone();
+        if (n.material.color) n.material.color.setHex(0xc9a189);   // warm, healthy skin
+        n.castShadow = true; n.receiveShadow = false; n.frustumCulled = false;
+      }
+    });
+    const holder = new THREE.Group();
+    holder.add(obj);
+
+    // walk clip (B variant: quaternion tracks only, drift removed)
+    let mixer = null;
+    const clips = this._normalizeClips('zombie_b.glb', src.scene).map((c) =>
+      new THREE.AnimationClip(c.name, c.duration,
+        c.tracks.filter((t) => t.name.endsWith('.quaternion'))));
+    if (clips.length) {
+      mixer = new THREE.AnimationMixer(obj);
+      const walk = mixer.clipAction(clips[0]);
+      walk.loop = THREE.LoopRepeat; walk.enabled = true;
+      for (const tr of walk.getClip().tracks) {
+        const n = tr.times.length;
+        if (!tr.name.endsWith('.position') || n < 2) continue;
+        const t0 = tr.times[0], span = tr.times[n - 1] - t0;
+        for (let c = 0; c < 3; c++) {
+          const drift = tr.values[(n - 1) * 3 + c] - tr.values[c];
+          for (let i = 0; i < n; i++) tr.values[i * 3 + c] -= drift * (tr.times[i] - t0) / span;
+        }
+      }
+      this._ground('B', holder, obj, mixer, walk);   // shares the zombie-B lift cache
+      walk.reset().play();
+    }
+
+    // green head marker so the survivor reads at distance in a crowd
+    const mark = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.14),
+      new THREE.MeshBasicMaterial({ color: 0x59c46a, transparent: true, opacity: 0.9,
+        blending: THREE.AdditiveBlending, depthWrite: false }));
+    mark.position.y = 2.05;
+    holder.add(mark);
+    holder.visible = false;
+    this.scene.add(holder);
+    return { holder, mixer };
   }
 
   /**

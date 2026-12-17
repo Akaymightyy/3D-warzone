@@ -109,22 +109,30 @@ export class Missions {
     this.scene.add(this.beacon);
   }
 
-  /* --- stand-in survivor NPC (capsule + head + vest), Phase 6 swaps in a GLB --- */
+  /* --- survivor NPC: recolored zombie_b rig when assets are in, capsule stand-in otherwise --- */
   _buildSurvivor() {
-    const g = new THREE.Group();
-    const mat = (c) => new THREE.MeshLambertMaterial({ color: c });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.62, 4, 8), mat(0x5b6f5e));
-    body.position.y = 0.85;
-    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.42, 0.4), mat(0x2e5d58));
-    vest.position.y = 1.02;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat(0xc9a184));
-    head.position.y = 1.55;
-    g.add(body, vest, head);
-    g.traverse((n) => { if (n.isMesh) { n.castShadow = true; } });
-    g.visible = false;
-    this.survivor = g;
+    const npc = this.zombies?.buildSurvivorNpc?.();
+    if (npc) {
+      this.survivor = npc.holder;
+      this.survivorMixer = npc.mixer;
+      this.survivorGlb = true;
+    } else {
+      this.survivorGlb = false;
+      const g = new THREE.Group();
+      const mat = (c) => new THREE.MeshLambertMaterial({ color: c });
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.62, 4, 8), mat(0x5b6f5e));
+      body.position.y = 0.85;
+      const vest = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.42, 0.4), mat(0x2e5d58));
+      vest.position.y = 1.02;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat(0xc9a184));
+      head.position.y = 1.55;
+      g.add(body, vest, head);
+      g.traverse((n) => { if (n.isMesh) { n.castShadow = true; } });
+      this.survivor = g;
+    }
     this.survivorPos = new THREE.Vector3();
-    this.scene.add(g);
+    this.survivor.visible = false;
+    this.scene.add(this.survivor);
   }
 
   /* ------------------------------------------------------------- api */
@@ -311,8 +319,20 @@ export class Missions {
       if (this.nav.isWalkable(nx, this.survivorPos.z)) this.survivorPos.x = nx;
       if (this.nav.isWalkable(this.survivorPos.x, nz)) this.survivorPos.z = nz;
       this.survivor.rotation.y = Math.atan2(dx, dz);
+      if (this.survivorMixer) this.survivorMixer.update(dt);   // walk clip while moving
+      this._survivorMoving = true;
+    } else {
+      this._survivorMoving = false;
     }
-    this.survivor.position.set(this.survivorPos.x, Math.abs(Math.sin(this.game.survived * 6)) * 0.03, this.survivorPos.z);
+    if (this.survivorGlb) {
+      this.survivor.position.set(this.survivorPos.x, 0, this.survivorPos.z);
+      // green head marker pulses; walk clip freezes in place when idle
+      const mark = this.survivor.children?.find((c) => c.material?.blending === THREE.AdditiveBlending);
+      if (mark) mark.material.opacity = 0.65 + Math.sin(this.game.survived * 3.2) * 0.25;
+      if (!this._survivorMoving && this.survivorMixer) this.survivorMixer.update(0);
+    } else {
+      this.survivor.position.set(this.survivorPos.x, Math.abs(Math.sin(this.game.survived * 6)) * 0.03, this.survivorPos.z);
+    }
   }
 
   _advance() {
