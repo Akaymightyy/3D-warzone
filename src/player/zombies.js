@@ -455,7 +455,8 @@ export class ZombieManager {
    * opts: { state = STATE.CHASE, hp = null } — returns the zombie or null.
    */
   spawnAt(x, zc, opts = {}) {
-    const z = this.zombies.find((q) => !q.active);
+    // free slot first; fall back to a corpse slot still playing its death fade
+    const z = this.zombies.find((q) => !q.active) || this.zombies.find((q) => q.state === 3);
     if (!z) return null;
     z.pos.set(x, 0, zc);
     const hp = opts.hp ?? CONFIG.zombies.hp * 1.1;

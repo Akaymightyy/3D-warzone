@@ -34,7 +34,19 @@ export const MISSIONS = [
       { id: 'return',  type: 'goto',    text: 'HAUL THE SUPPLIES TO THE SAFE ZONE', pos: [0, -4],   radius: 8,   enter: ['success', 'SUPPLIES SECURED — RETURN TO EXTRACTION'] }
     ]
   },
-  { id: 'm03', name: 'THE LOST SQUAD', brief: 'Check the last known position of the lost squad. Investigate the abandoned vehicles and extract any survivors.', reward: 250, locked: true, objectives: [] },
+  {
+    id: 'm03',
+    name: 'THE LOST SQUAD',
+    brief: 'Check the last known position of the lost squad. Investigate the abandoned vehicles and extract any survivors.',
+    reward: 250,
+    startGuards: false, survivor: true,
+    objectives: [
+      { id: 'reach',   type: 'goto',    text: 'REACH THE SQUADS LAST KNOWN POSITION', pos: [-63, -14], radius: 9,  enter: ['objective', 'NEW OBJECTIVE: FIND THE LOST SQUAD'] },
+      { id: 'clear',   type: 'kill',    text: 'CLEAR THE INFECTED SCAVENGERS',        pos: [-63, -14], count: 4, spawn: 4, enter: ['warning', 'WARNING: INFECTED SCAVENGERS'] },
+      { id: 'gear',    type: 'collect', text: 'RECOVER THE SQUADS GEAR',             pos: [-63, -14], count: 2, spots: [[2.4, 1.4], [-2.2, -1.8]], enter: ['objective', 'SQUAD CACHE MARKED — GRAB THE GEAR'] },
+      { id: 'extract', type: 'escort',  text: 'ESCORT THE SURVIVOR TO EXTRACTION',   pos: [0, -4],    radius: 8, survivorAt: [-61.5, -12.5], enter: ['success', 'SURVIVOR FOUND — GET TO EXTRACTION'] }
+    ]
+  },
   { id: 'm04', name: 'NIGHTFALL',      brief: 'Restore power to the industrial facility under heavy infestation, then get out before the horde closes in.', reward: 300, locked: true, objectives: [] }
 ];
 
@@ -133,10 +145,11 @@ export class Missions {
         if (z) this.guards.push(z);
       }
     }
-    // survivor waits at the house (rescue missions only)
+    // survivor waits at the house (rescue missions only; escort missions
+    // with survivorAt reveal them later, at the pickup point)
     this.survivorPos.set(hx + 1.2, 0, hz + 1.4);
     this.survivor.position.copy(this.survivorPos);
-    this.survivor.visible = m.survivor !== false;
+    this.survivor.visible = m.survivor !== false && !m.objectives.some((o) => o.survivorAt);
     this.hud.banner('mission', m.name, m.brief);
     this._advance();
     return true;
@@ -241,15 +254,23 @@ export class Missions {
     this.collected = 0;
   }
 
-  /** ambush party: chase-mode zombies ringing the objective position */
+  /** ambush party: chase-mode zombies ringing the objective position;
+   *  offsets shrink toward the centre when the ring lands off-map */
   _spawnParty(bx, bz, n) {
     const ring = [[12, 0], [-11, 6], [6, -11], [-7, -8], [1, 13], [-13, -3], [10, 9]];
     this.guards = [];
     for (let i = 0; i < n; i++) {
       const [dx, dz] = ring[i % ring.length];
-      const jx = dx + (Math.random() - 0.5) * 3, jz = dz + (Math.random() * 2 - 1);
-      const z = this.zombies.spawnAt(bx + jx, bz + jz, { state: 1, hp: CONFIG.zombies.hp });
-      if (z) this.guards.push(z);
+      for (const k of [1, 0.62, 0.38]) {
+        const jx = dx * k + (Math.random() - 0.5) * 2, jz = dz * k + (Math.random() * 2 - 1);
+        const okSpot = k === 0.38
+          || (this.nav?.isWalkable ? this.nav.isWalkable(bx + jx, bz + jz) : true);
+        if (okSpot) {
+          const z = this.zombies.spawnAt(bx + jx, bz + jz, { state: 1, hp: CONFIG.zombies.hp });
+          if (z) this.guards.push(z);
+          break;
+        }
+      }
     }
   }
 
@@ -278,13 +299,20 @@ export class Missions {
     if (this.cur.type === 'collect') {
       this.collected = 0;
       const [bx, bz] = this.cur.pos;
-      const spots = [[2.2, 1.2], [-2.6, 0.4], [0.8, -2.4]];
+      const spots = this.cur.spots || [[2.2, 1.2], [-2.6, 0.4], [0.8, -2.4]];
       for (let i = 0; i < this.cur.count && i < this.cratePool.length; i++) {
         const c = this.cratePool[i];
         c.position.set(bx + spots[i][0], 0, bz + spots[i][1]);
         c.rotation.y = Math.random() * Math.PI * 2;
         c.userData.on = true;
         c.visible = true;
+      }
+    }
+    if (this.cur.type === 'escort') {
+      if (this.cur.survivorAt) {
+        this.survivorPos.set(this.cur.survivorAt[0], 0, this.cur.survivorAt[1]);
+        this.survivor.position.copy(this.survivorPos);
+        this.survivor.visible = true;
       }
     }
     if (this.cur.type === 'kill' && this.cur.spawn) {
