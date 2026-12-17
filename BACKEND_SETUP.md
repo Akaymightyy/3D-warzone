@@ -181,3 +181,32 @@ you when you flip it, so nothing breaks mid-way.
 Nothing writes to the RTDB until you publish — `rtdb.js` degrades to no-ops
 and the game plays exactly as before. The menu footer chip is unaffected;
 multiplayer rooms and presence simply stay off.
+
+---
+
+# Multiplayer Phase A (item 11) — status & limits
+
+**Verified with two real clients** (two browser tabs, `?mpmock=1` dev transport +
+real RTDB wiring): create room (6-char code) → join by code → ready-up → host
+START → **both clients deploy into the live match** → 10Hz state sync →
+12 host-simulated zombies streamed and rendered on the client (applyNet) →
+squad HUD (names, HP bars, room chip, RTT) → cross-tab chat → host migration
+(host tab closed → oldest player claimed host via transaction) → disconnect
+cleanup → all-dead → match end + `matches/{id}` persisted → 30s auto-reconnect
+on reload (window expires gracefully).
+
+To run the same test WITHOUT the mock: publish `database.rules.json` (step 4),
+open the game in two devices/browsers, create + join, and play. The mock
+transport (`?mpmock=1`) is dev-only and bypasses rules enforcement.
+
+**Honest limits (Spark plan, no Cloud Functions):**
+- Host-authoritative: the room host runs the zombie sim and resolves shots —
+  not cheat-proof (a determined client can lie about hp/kills). Phase B
+  (authoritative server) is the real fix.
+- RTDB rules cannot read Firestore, so admins + bans are mirrored INTO the
+  RTDB (`admins/{uid}`, `banned/{uid}`) — bootstrap the first admin by hand
+  (step 4a); the admin dashboard keeps the mirrors in sync.
+- Client self-writes its own hp (medkit rule) — host hover-damage writes hp
+  too; rules prevent touching OTHERS' nodes (host excepted).
+- Estimated data: ~60 KB/min/player in a live match (state 10Hz + zombies 8Hz
+  + events), i.e. ~3.5 MB/h — comfortably inside the Spark RTDB allowance.

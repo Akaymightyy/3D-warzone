@@ -333,3 +333,19 @@
 
 .hm-id { display: block; margin-top: 2px; font-size: 9px; letter-spacing: .16em; color: var(--acc); }
 .pm-who { text-align: center; font-size: 10px; letter-spacing: .2em; color: var(--acc); margin-bottom: 8px; }
+
+/* co-op squad panel (multiplayer item 11) */
+.coop { position: absolute; left: calc(10px + env(safe-area-inset-left, 0px)); bottom: 64px; z-index: 5; pointer-events: none; }
+.coop.hidden { display: none; }
+.coop-bar { display: inline-flex; gap: 8px; align-items: baseline; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.12); padding: 3px 9px; margin-bottom: 5px; }
+.coop-bar b { font-size: 9px; letter-spacing: .14em; color: #ffd45e; font-weight: 900; }
+.coop-bar span { font-size: 8px; letter-spacing: .12em; color: #9fe3b4; font-weight: 800; }
+.coop-squad { display: flex; flex-direction: column; gap: 3px; }
+.coop-row { display: flex; align-items: center; gap: 7px; background: rgba(0,0,0,.55); border-left: 3px solid #44d36a; padding: 3px 8px; min-width: 130px; }
+.coop-row.me { border-left-color: #ffd45e; }
+.coop-row.down { border-left-color: #e8561a; opacity: .75; }
+.coop-row b { flex: 1; font-size: 9px; letter-spacing: .08em; color: #e7eeee; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.coop-row i { width: 46px; height: 4px; background: rgba(255,255,255,.12); }
+.coop-row i u { display: block; height: 100%; background: linear-gradient(90deg, #1f8a3c, #44d36a); }
+.coop-row.down i u { background: #e8561a; }
+.coop-row span { font-size: 8px; letter-spacing: .1em; color: #93a3a3; font-weight: 800; }

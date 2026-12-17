@@ -95,6 +95,29 @@ export async function fetchLeaderboard(max = 10) {
   }
 }
 
+/** HOST: persist a finished co-op match (matches collection, create-only). */
+export async function submitMatch({ room, zone, wave, players }) {
+  const db = getDb();
+  if (!db || !state.uid) return false;
+  try {
+    await fs().addDoc(fs().collection(db, 'matches'), {
+      room: String(room || '').slice(0, 6),
+      zone: String(zone || '').slice(0, 24),
+      wave: Math.max(0, Math.floor(wave || 0)),
+      players: (players || []).slice(0, 4).map((p) => ({
+        name: String(p.name || '').slice(0, 16),
+        kills: Math.max(0, Math.floor(p.kills || 0))
+      })),
+      byUid: state.uid,
+      endedAt: fs().serverTimestamp()
+    });
+    return true;
+  } catch (err) {
+    console.warn('[backend] submitMatch', err);
+    return false;
+  }
+}
+
 /** Chip text for the menu footer. */
 export function statusText() {
   return state.reason;

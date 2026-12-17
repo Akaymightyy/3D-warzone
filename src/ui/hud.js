@@ -102,6 +102,16 @@ export class HUD {
       </div>`);
     this.root.appendChild(this.el.hud);
 
+    // co-op squad panel (multiplayer item 11)
+    this.el.coop = el(`
+      <div class="coop hidden" id="coop">
+        <div class="coop-bar" id="coopbar" hidden>
+          <b>ROOM <span id="coopcode"></span></b><span id="coopping"></span>
+        </div>
+        <div class="coop-squad" id="coopsquad"></div>
+      </div>`);
+    this.root.appendChild(this.el.coop);
+
     // mobile controls
     if (this.isTouch) {
       this.el.touch = el(`
@@ -305,6 +315,30 @@ export class HUD {
     const s = Math.floor(seconds % 60);
     this.survTimeEl.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
+
+  /** Co-op squad panel: [{name, hp, alive, self, host}] — null hides it. */
+  setCoopSquad(list) {
+    const box = this.el.coop;
+    if (!box) return;
+    if (!list || !list.length) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    box.querySelector('#coopsquad').innerHTML = list.map((p) => `
+      <div class="coop-row ${p.alive ? '' : 'down'} ${p.self ? 'me' : ''}">
+        <b>${p.name.slice(0, 12)}</b>
+        <i><u style="width:${Math.max(0, Math.min(100, p.hp))}%"></u></i>
+        <span>${p.alive ? p.hp : 'DOWN'}${p.host ? ' · HOST' : ''}</span>
+      </div>`).join('');
+    const bar = box.querySelector('#coopbar');
+    if (this._coopMeta) {
+      bar.hidden = false;
+      box.querySelector('#coopcode').textContent = this._coopMeta.code || '';
+      box.querySelector('#coopping').textContent =
+        this._coopMeta.ping != null ? `${this._coopMeta.ping} MS` : 'LIVE';
+    } else bar.hidden = true;
+  }
+
+  /** Room chip above the squad panel (code + RTT estimate). */
+  setCoopBar(meta) { this._coopMeta = meta; }
 
   /** current district label (vitals line) */
   setDistrict(name) {

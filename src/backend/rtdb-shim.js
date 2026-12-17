@@ -83,7 +83,9 @@ export function getDatabase(_app, _url) {
       else if (op.type === 'tx') setIn(db.tree, p, op.val);
       if (notify) {
         for (const l of [...db.listeners]) {
-          if (isRelated(l.path, op.path)) l.fire();
+          if (isRelated(l.path, op.path)) {
+            try { l.fire(); } catch (err) { console.warn('[shim] listener', err); }
+          }
         }
       }
     }

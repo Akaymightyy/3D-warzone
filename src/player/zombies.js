@@ -222,6 +222,7 @@ export class ZombieManager {
 
     const z = {
       variant, holder, obj, mixer, act,
+      netid: variant + idx,
       state: STATE.DEAD, hp: 0, maxHp: 0,
       speed: 2.2, yaw: 0, targetYaw: 0,
       pos: new THREE.Vector3(), waypoint: new THREE.Vector3(),
@@ -392,7 +393,7 @@ export class ZombieManager {
     holder.visible = false;
     this.scene.add(holder);
     return {
-      variant: 'X', holder, obj, mixer: null, act: {},
+      variant: 'X', netid: 'X0', holder, obj, mixer: null, act: {},
       state: STATE.DEAD, hp: 0, maxHp: 0, speed: 4.5, yaw: 0, targetYaw: 0,
       pos: new THREE.Vector3(), waypoint: new THREE.Vector3(),
       attackCd: 0, staggerT: 0, deadT: 0, aiT: 0, lungeT: -1, homeY: 0, active: false
@@ -444,7 +445,7 @@ export class ZombieManager {
     this.scene.add(holder);
 
     return {
-      variant: 'D', holder, obj, mixer: null, act: {},
+      variant: 'D', netid: 'D0', holder, obj, mixer: null, act: {},
       state: STATE.DEAD, hp: 0, maxHp: 0, speed: 1.4, yaw: 0, targetYaw: 0,
       pos: new THREE.Vector3(), waypoint: new THREE.Vector3(),
       attackCd: 0, staggerT: 0, deadT: 0, aiT: 0, lungeT: -1, homeY: 0, active: false
@@ -523,6 +524,7 @@ export class ZombieManager {
 
   _startWave() {
     this.wave++;
+    this.game.onHostWave?.(this.wave);   // co-op: host pushes the wave to the room
     const w = this.wave;
     this.toSpawn = 6 + 3 * w;
     this.tanksLeft = w % 3 === 0 ? 1 + Math.floor(w / 6) : 0;
@@ -556,25 +558,92 @@ export class ZombieManager {
     }
   }
 
-  /** apply damage; returns true if this hit killed the zombie */
-  damage(z, amount, hitPoint) {
+  /* ------------------------------------------ networked co-op (item 11) */
+  /** Remote mode: the room host runs the simulation, clients render only. */
+  setRemote(on) {
+    this.remote = !!on;
+    if (on) { this.wavesEnabled = false; this.wState = 'rest'; this.restT = 1e9; }
+    else { this.restT = 3; }
+  }
+
+  /** HOST: compact per-zombie states for the RTDB stream (~8 writes/s). */
+  netSnapshot(max = 40) {
+    const NAMES = ['wander', 'chase', 'attack', 'dead'];
+    const out = [];
+    for (const z of this.zombies) {
+      if (!z.active || !z.netid || z.variant === 'NPC') continue;
+      if (z.state === STATE.DEAD) continue;
+      out.push({
+        id: z.netid, x: +z.pos.x.toFixed(1), z: +z.pos.z.toFixed(1),
+        yaw: +z.yaw.toFixed(1),
+        state: NAMES[z.state] || 'walk',
+        hp: Math.max(0, Math.min(100, Math.round((z.hp / z.maxHp) * 100)))
+      });
+      if (out.length >= max) break;
+    }
+    return out;
+  }
+
+  /** CLIENT: apply a host snapshot (positions, states, hp; kills via _kill). */
+  applyNet(map) {
+    if (!map) return;
+    const seen = new Set();
+    for (const [id, s] of Object.entries(map)) {
+      const z = this.zombies.find((q) => q.netid === id);
+      if (!z || !z.netid || z.variant === 'NPC') continue;
+      seen.add(id);
+      if (s.hp <= 0) {                     // host-authoritative kill
+        if (z.state !== STATE.DEAD) { z.hp = 0; this._kill(z); }
+        continue;
+      }
+      z.pos.set(s.x, 0, s.z);
+      z.yaw = z.targetYaw = s.yaw;
+      z.hp = (s.hp / 100) * z.maxHp;
+      z.state = s.state === 'attack' ? STATE.ATTACK : s.state === 'chase' ? STATE.CHASE : STATE.WANDER;
+      z.active = true;                     // host says it exists — render it
+      z.holder.visible = true;
+      z.holder.position.set(s.x, z.pos.y, s.z);
+      z.holder.rotation.y = s.yaw;
+    }
+    // host pruned them — retire local strays so nothing lingers
+    for (const z of this.zombies) {
+      if (z.active && z.netid && z.variant !== 'NPC' && !seen.has(z.netid)
+        && z.state !== STATE.DEAD) {
+        z.active = false;
+        z.holder.visible = false;
+      }
+    }
+  }
+
+  /** Remote visual tick: keep death anims + playback moving between snapshots. */
+  _remoteTick(dt) {
+    for (const z of this.zombies) {
+      if (!z.active) continue;
+      if (z.state === STATE.DEAD) this._updateDead(z, dt);
+      else this._animOnly(z, dt);
+    }
+  }
+
+  /** apply damage; returns true if this hit killed the zombie.
+   *  credit=false for host-resolved REMOTE shots (no local kill credit). */
+  damage(z, amount, hitPoint, credit = true) {
     if (!z.active || z.state === STATE.DEAD) return false;
     z.hp -= amount;
     z.staggerT = 0.22;
     this._blood(hitPoint);
 
     if (z.state === STATE.WANDER) z.state = STATE.CHASE;   // shots attract
-    if (z.hp <= 0) { this._kill(z, hitPoint); return true; }
+    if (z.hp <= 0) { this._kill(z, hitPoint, credit); return true; }
 
     // hurt vocal
     if (Math.random() < 0.5) this.audio.zombieGroan(0.4, 1.3);
     return false;
   }
 
-  _kill(z, hitPoint) {
+  _kill(z, hitPoint, credit = true) {
     z.state = STATE.DEAD;
     z.deadT = 0;
-    this.game.onZombieKilled(z);
+    if (credit !== false) this.game.onZombieKilled(z);
     this.audio.zombieDeath();
 
     if (z.mixer && z.act.dieBack) {
@@ -701,6 +770,12 @@ export class ZombieManager {
   update(dt, playerPos, playerAlive) {
     this.time += dt;
     const cfg = CONFIG.zombies;
+
+    // remote co-op mode: the room host simulates; we only render + interpolate
+    if (this.remote) {
+      this._remoteTick(dt);
+      return;
+    }
 
     // spawner — keep the streets populated (missions take over)
     const active = this.zombies.reduce((a, z) => a + (z.active && z.state !== STATE.DEAD ? 1 : 0), 0);

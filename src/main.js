@@ -194,9 +194,154 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   hud.menus.addCredits = (n) => game.supplies?.earn(n);   // battle pass + daily payouts
   // co-op room helpers (multiplayer lobby lives in the menu sheet)
   hud.inCoopRun = () => hud.el.start.classList.contains('hidden') && !game.dead;
-  hud.onCoopStart = () => hud.deploy?.();
+  hud.onCoopStart = () => {
+    // co-op deploy: clients render the host's zombie simulation
+    const snap = window.__mp?.snapshot?.();
+    if (MP.inRoom() && snap?.meta.state === 'playing') zombieMgr.setRemote(!MP.amHost());
+    if (game.dead) {                     // fresh deploy after a previous death
+      respawnPlayer();
+      hud.el.death?.classList.add('hidden');
+      MP.setSelf({ hp: 100, alive: true });
+    }
+    hud.deploy?.();
+  };
   game.lobby = createLobby({ menus: hud.menus, hud, audio });
   window.__mp = MP;                  // E2E/integration test hook
+  window.__game = game;              // E2E/integration test hook
+
+  /* ---- multiplayer runtime: needs only the RTDB fast lane. Wires here —
+     before the Firestore probe — so rooms work even when cloud saves flake;
+     the save/rank parts degrade separately below. ---- */
+  let avatars = new RemoteAvatars(scene);
+  onRemoteUpdate((list) => { if (!MP.inRoom()) avatars.sync(list); });
+  MP.onPeerState((list) => {
+    if (MP.inRoom() && avatars) {
+      avatars.sync(list.map((p) => ({
+        uid: p.uid, name: p.name, x: p.state.x, z: p.state.z,
+        ry: p.state.yaw, hp: p.hp, kills: p.kills, weapon: p.weapon,
+        alive: p.alive, mode: p.state.anim || 'walk'
+      })));
+    }
+  });
+  MP.provideZombies(() => zombieMgr.netSnapshot());
+  game.onHostWave = (w) => MP.setWave(w);
+  // damage split: the host's zombie pool is authoritative; clients forward
+  // their hits as validated shot events and let the host decide
+  const baseHitZombie = game.hitZombie?.bind(game);
+  game.hitZombie = (z, amount, point) => {
+    if (MP.inRoom() && game.mode === 'walk' && !game.dead
+      && window.__mp.snapshot()?.meta.state === 'playing') {
+      if (MP.amHost()) return baseHitZombie(z, amount, point);
+      if (z?.netid) MP.sendEvent('shot', {
+        x: +camera.position.x.toFixed(1), y: +camera.position.y.toFixed(1),
+        z: +camera.position.z.toFixed(1), yaw: +(controls.yaw || 0).toFixed(2),
+        w: hud.menus.s.weapon, target: z.netid, dmg: Math.round(Math.min(200, amount))
+      });
+      return false;   // the host decides
+    }
+    return baseHitZombie(z, amount, point);
+  };
+  MP.onEvent((e) => {
+    const selfUid = window.__mp.snapshot()?.selfUid || window.__mp.debugInfo().joinedUid;
+    // host resolves forwarded shots: validate range, apply to the sim, credit
+    if (e.type === 'shot' && e.target && e.uid !== selfUid && MP.amHost()) {
+      const z = zombieMgr.zombies.find((q) => q.netid === e.target);
+      if (z?.active && Math.hypot(z.pos.x - e.x, z.pos.z - e.z) < 80) {
+        const killed = zombieMgr.damage(z, Math.max(0, Math.min(200, e.dmg || 0)), null, false);
+        if (killed) MP.hostCreditKill(e.uid);
+      }
+    }
+    if (e.type === 'zstate' && zombieMgr.remote) zombieMgr.applyNet(e.z);   // host's zombie stream
+    if (e.type === 'wave' && !MP.amHost()) hud.notify(`WAVE ${e.wave} — INCOMING`);
+    if (e.type === 'death') {
+      const down = window.__mp.snapshot()?.players.find((p) => p.uid === e.uid);
+      if (down && down.uid !== selfUid) hud.notify(`${down.name} IS DOWN`);
+    }
+    if (e.type === 'respawn' && game.dead) {
+      respawnPlayer();
+      MP.setSelf({ hp: 100, alive: true });
+      hud.notify('WAVE CLEARED — REDEPLOYED');
+    }
+  });
+  // clients take damage from the room (host writes hp when its zombies hit);
+  // the host's own health stays purely local
+  let lastHp = 100, lastAlive = true;
+  MP.onRoomState((snap) => {
+    if (!MP.inRoom() || !snap || snap.meta.state !== 'playing' || MP.amHost()) return;
+    const meP = snap.players.find((p) => p.uid === snap.selfUid);
+    if (!meP || !hud.inCoopRun()) return;
+    if (meP.hp < lastHp) game.damagePlayer(lastHp - meP.hp);
+    else if (meP.hp > lastHp) game.health = Math.min(100, game.health + (meP.hp - lastHp));
+    lastHp = meP.hp;
+    if (!meP.alive && lastAlive && !game.dead) {
+      lastAlive = false;
+      game.damagePlayer(9999);
+      MP.setSelf({ alive: false });
+      MP.sendEvent('death', {});
+    }
+    if (meP.alive && !lastAlive) { lastAlive = true; }
+  });
+  // host: zombies in ATTACK state next to a teammate drain that teammate's hp
+  setInterval(() => {
+    if (!MP.inRoom() || !MP.amHost()) return;
+    const snap = window.__mp.snapshot();
+    if (snap?.meta.state !== 'playing') return;
+    const targets = snap.players.filter((p) => p.uid !== snap.selfUid && p.alive && p.state);
+    for (const z of zombieMgr.zombies) {
+      if (!z.active || z.state !== 2 /* STATE.ATTACK */) continue;
+      for (const p of targets) {
+        if (Math.hypot(z.pos.x - p.state.x, z.pos.z - p.state.z) < 2.2) {
+          MP.hostSetPlayer(p.uid, { hp: Math.max(0, (p.hp ?? 100) - 12) });
+          break;
+        }
+      }
+    }
+  }, 800);
+  // squad panel + wave-end revives + match persistence (host)
+  let prevWs = null;
+  setInterval(() => {
+    if (!MP.inRoom() && zombieMgr.remote) zombieMgr.setRemote(false);   // left co-op
+    const snap = MP.inRoom() ? window.__mp.snapshot() : null;
+    hud.setCoopSquad?.(!snap ? null : snap.players.map((p) => ({
+      name: p.name, hp: p.hp ?? 100, alive: p.alive,
+      self: p.uid === snap.selfUid, host: snap.meta.hostUid === p.uid
+    })));
+    hud.setCoopBar?.(snap ? { code: snap.code, ping: MP.ping() } : null);
+    if (!snap || snap.meta.state !== 'playing') return;
+    const ws = zombieMgr.wState;
+    const allDead = snap.players.every((p) => !p.alive);
+    if (MP.amHost()) {
+      if (prevWs && prevWs !== 'rest' && ws === 'rest') {   // wave cleared
+        for (const p of snap.players) {
+          if (p.uid !== snap.selfUid && !p.alive) {
+            MP.hostSetPlayer(p.uid, { alive: true, hp: 100 });
+            MP.sendEvent('respawn', {});
+          }
+        }
+        if (game.dead) { respawnPlayer(); MP.setSelf({ hp: 100, alive: true }); }
+      }
+      if (allDead) {
+        Save.submitMatch({
+          room: snap.code, zone: snap.meta.zone, wave: snap.meta.wave,
+          players: snap.players.map((p) => ({ name: p.name, kills: p.kills || 0 }))
+        });
+        MP.endMatch();
+        MP.forgetRoom();
+        hud.notify('MATCH ENDED');
+      }
+    }
+    prevWs = ws;
+  }, 1000);
+  // dropped from a live match <30s ago? rejoin it automatically
+  MP.autoRejoin(hud.menus.s.name).then((code) => {
+    if (code) hud.notify(`RECONNECTED TO ROOM ${code}`);
+  });
+  window.addEventListener('pagehide', () => {
+    try { sessionStorage.setItem('wz-leftAt', String(Date.now())); } catch { /* private mode */ }
+    leaveNet();
+    stopPresence();
+    Save.saveProfile(cloudProfile(), true);
+  });
 
   hud.setProgress(0.62, 'staging ammunition...');
   pickups = new AmmoPickups({ scene, game, audio }, loader);
@@ -318,7 +463,6 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   setupPWA();
 
   /* ------------------------------------------- cloud backend: saves + co-op */
-  let avatars = null;   // remote operator avatars (created once cloud is up)
   const coopState = () => {
     const inTruck = game.mode === 'drive' && game.truck;
     return {
@@ -367,12 +511,17 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     st0 = st;
     hud.menus.setNetStatus(st.reason, st.mode === 'cloud');
     initAccounts();                    // identity watcher (no-op when offline)
+    /* ---- multiplayer + presence: needs only the RTDB fast lane, so it
+       wires even when the Firestore probe flakes (saves/ranks degrade) ---- */
+    avatars = new RemoteAvatars(scene);
+    onRemoteUpdate((list) => { if (!MP.inRoom()) avatars.sync(list); });
+    startPresence(st.uid);             // RTDB online flag (admin dashboard + co-op counts)
+
+    /* ---- Firestore slow lane: cloud saves, zone ranks, global presence ---- */
     if (st.mode !== 'cloud') return;   // game stays fully playable offline
     hud.menus.fetchRanks = () => Save.fetchLeaderboard(10);
     hud.menus.syncFromCloud(await Save.loadProfile());
     Save.saveProfile(cloudProfile(), true);   // push the merged profile up
-    avatars = new RemoteAvatars(scene);
-    onRemoteUpdate((list) => avatars.sync(list));
     onPresence((p) => {
       hud.menus.setNetStatus(`${p.count} ONLINE`, true);
       if (p.joined) hud.notify(`${p.joined} JOINED THE ZONE`);
@@ -380,32 +529,6 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     });
     joinNet(hud.menus.s.name);
     netJoined = true;
-    startPresence(st.uid);             // RTDB online flag (admin dashboard + co-op counts)
-    // multiplayer room stream -> remote operator avatars (Firestore feed only
-    // when no room is active; rooms are the RTDB fast lane)
-    MP.onPeerState((list) => {
-      if (MP.inRoom() && avatars) {
-        avatars.sync(list.map((p) => ({
-          uid: p.uid, name: p.name, x: p.state.x, z: p.state.z,
-          ry: p.state.yaw, hp: p.hp, kills: p.kills, mode: p.state.anim || 'walk'
-        })));
-      }
-    });
-    MP.onEvent((e) => {                // squad chatter + squad events as toasts
-      if (e.type === 'death' && e.name) hud.notify(`${e.name} IS DOWN`);
-      if (e.type === 'respawn') hud.notify('SQUAD RESPAWN');
-    });
-    MP.onChat((msgs) => {              // in-run chat toast (lobby shows the log)
-      const last = msgs[msgs.length - 1];
-      if (last && last.uid !== st.uid && Date.now() - (last.t || 0) < 4000
-        && hud.inCoopRun()) hud.notify(`${last.name}: ${last.msg.slice(0, 30)}`);
-    });
-    window.addEventListener('pagehide', () => {
-      leaveNet();
-      MP.leaveRoom();
-      stopPresence();
-      Save.saveProfile(cloudProfile(), true);
-    });
   }).catch((err) => console.warn('backend', err));
 
   setTimeout(() => hud.showStart(), 250);

@@ -51,6 +51,7 @@ let meta = null;          // room meta snapshot
 let peers = new Map();    // uid -> player + state merged
 let isHost = false;
 let joinedAt = 0;
+let joinedUid = null;     // identity the room was joined under
 
 const unsubs = [];        // live listener cancels
 const roomL = new Set();  // onRoomState listeners
@@ -72,7 +73,7 @@ const emitRoom = () => emit(roomL, snapshot());
 export function snapshot() {
   return room ? {
     code: room, meta: { ...meta }, players: [...peers.values()].map((p) => ({ ...p })),
-    me: me ? { ...me } : null, isHost
+    me: me ? { ...me } : null, isHost, selfUid: mpUid()
   } : null;
 }
 
@@ -110,10 +111,14 @@ export async function gcPublicRooms() {
 /** Create a room; the creator becomes host. zone: map id, isPublic: listing. */
 export async function createRoom({ name, zone = 'sector-7', isPublic = true, maxPlayers = 4 }) {
   const db = await getRtdbAsync();
-  if (!db || !mpUid()) return { ok: false, error: 'OFFLINE' };
+  if (!db || !state.uid) return { ok: false, error: 'OFFLINE' };
+  if (mpUid().startsWith('loc-')) {
+    return { ok: false, error: 'Still connecting — try again in a second' };
+  }
   await leaveRoom();
   const code = code6();
   joinedAt = now();
+  joinedUid = mpUid();
   const m = {
     hostUid: mpUid(), zone: String(zone).slice(0, 24), mode: 'coop',
     state: 'lobby', maxPlayers: clampN(maxPlayers, 2, 4),
@@ -132,7 +137,9 @@ export async function createRoom({ name, zone = 'sector-7', isPublic = true, max
   rtOnDisconnectRemove(`rooms/${code}/state/${mpUid()}`);
   rtOnDisconnectRemove(`presence/${mpUid()}`);   // re-arm (room join re-armed it)
   room = code; meta = m; isHost = true;
+  rememberRoom(code);
   subscribe();
+  startHostLoops();                    // host is authoritative from creation
   emitRoom();
   return { ok: true, code };
 }
@@ -141,8 +148,11 @@ export async function createRoom({ name, zone = 'sector-7', isPublic = true, max
 export async function joinRoom(code, name) {
   const db = await getRtdbAsync();
   const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-  if (!db || !mpUid()) return { ok: false, error: 'OFFLINE' };
+  if (!db || !state.uid) return { ok: false, error: 'OFFLINE' };
   if (clean.length !== 6) return { ok: false, error: 'Room codes are 6 characters' };
+  if (mpUid().startsWith('loc-')) {
+    return { ok: false, error: 'Still connecting — try again in a second' };
+  }
   await leaveRoom();
   const m = await rtGet(`rooms/${clean}/meta`);
   if (!m) return { ok: false, error: 'No room with that code' };
@@ -152,12 +162,14 @@ export async function joinRoom(code, name) {
     return { ok: false, error: 'Room is full' };
   }
   joinedAt = now();
+  joinedUid = mpUid();
   me = { name: (name || 'OPERATOR').slice(0, 16), ready: false, team: 0,
     weapon: 0, hp: 100, alive: true, kills: 0, joinedAt };
   const ok = await rtSet(`rooms/${clean}/players/${mpUid()}`, me);
   if (!ok) return { ok: false, error: 'Join refused — room full or rules unpublished' };
   meta = m;
   room = clean;
+  rememberRoom(clean);
   isHost = m.hostUid === mpUid();
   rtOnDisconnectRemove(`rooms/${clean}/players/${mpUid()}`);
   rtOnDisconnectRemove(`rooms/${clean}/state/${mpUid()}`);
@@ -174,6 +186,7 @@ export async function leaveRoom() {
   if (!room) return;
   const code = room;
   const wasHost = isHost;
+  forgetRoom();
   stopLoops();
   for (const un of unsubs.splice(0)) { try { un(); } catch { /* gone */ } }
   room = null; meta = null; me = null; isHost = false;
@@ -282,6 +295,14 @@ function subscribe() {
   // liveness watchdog: idle heartbeat for everyone + host-staleness check
   hostWatch = setInterval(() => {
     if (!room) return;
+    // identity settled/changed mid-room (auth completing, sign-out): leave
+    // cleanly — rejoining under the new identity is one click away
+    if (joinedUid && mpUid() !== joinedUid) {
+      const code = room;
+      leaveRoom();
+      emit(eventL, { type: 'identity-change', room: code });
+      return;
+    }
     if (me && now() - lastSentT > STATE_IDLE_MS) pushState(true);
     if (!isHost && meta) {
       const h = peers.get(meta.hostUid);
@@ -368,6 +389,12 @@ async function tryHostMigration() {
 
 export function amHost() { return isHost && !!room; }
 
+/** E2E/debug: room engine internals (safe snapshot, no references). */
+export function debugInfo() {
+  return { room, isHost, hasProvider: !!zombieProvider, hostTimer: !!zombieTimer,
+    peers: peers.size, metaState: meta?.state || null, joinedUid };
+}
+
 export async function toggleReady() {
   if (!room || !me) return;
   await rtUpdate(`rooms/${room}/players/${mpUid()}`, { ready: !me.ready });
@@ -379,6 +406,7 @@ export async function startMatch() {
   const players = [...peers.values()].filter((p) => p.uid !== mpUid());
   if (players.some((p) => !p.ready)) return { ok: false, error: 'Not everyone is ready' };
   await rtUpdate(`rooms/${room}/meta`, { state: 'playing', wave: 1 });
+  startHostLoops();                    // simulate from the first frame
   return { ok: true };
 }
 
@@ -399,6 +427,18 @@ export async function setWave(wave) {
   await rtUpdate(`rooms/${room}/meta`, { wave: clampN(wave, 0, 10000) });
 }
 
+const eventTimes = [];
+/** Push a short-lived gameplay event (shots, deaths, respawns). Rate-limited
+ *  to 8/s client-side; the rules validate every field and cap the payload. */
+export async function sendEvent(type, data = {}) {
+  if (!room) return false;
+  const t = now();
+  while (eventTimes.length && t - eventTimes[0] > 1000) eventTimes.shift();
+  if (eventTimes.length >= 8) return false;
+  eventTimes.push(t);
+  return rtPush(`rooms/${room}/events`, { type: String(type).slice(0, 10), uid: mpUid(), t, ...data });
+}
+
 const chatTimes = [];
 export async function sendChat(msg) {
   if (!room) return { ok: false, error: 'Not in a room' };
@@ -412,6 +452,49 @@ export async function sendChat(msg) {
     name: (me?.name || 'OPERATOR').slice(0, 16), uid: mpUid(), msg: text, t
   });
   return { ok: true };
+}
+
+/** HOST: write another player's node (revive/heal — rules allow the host). */
+export async function hostSetPlayer(uid, patch) {
+  if (!room || !isHost || uid === mpUid()) return false;
+  return rtUpdate(`rooms/${room}/players/${uid}`, patch);
+}
+
+/** HOST: bump a shooter's authoritative kill counter after a confirmed kill. */
+export async function hostCreditKill(uid) {
+  if (!room || !isHost || uid === mpUid()) return;
+  const k = clampN((peers.get(uid)?.kills || 0) + 1, 0, 100000);
+  if (peers.get(uid)) peers.get(uid).kills = k;
+  await rtUpdate(`rooms/${room}/players/${uid}`, { kills: k });
+}
+
+/** Remember the room so a dropped client can rejoin inside the window. */
+function rememberRoom(code) {
+  try { sessionStorage.setItem('wz-lastRoom', code); } catch { /* private mode */ }
+}
+
+export function forgetRoom() {
+  try {
+    sessionStorage.removeItem('wz-lastRoom');
+    sessionStorage.removeItem('wz-leftAt');
+  } catch { /* private mode */ }
+}
+
+/**
+ * Reconnect: if this tab dropped from a live match less than 30 s ago and
+ * the match is still running, rejoin it (page reload keeps sessionStorage).
+ */
+export async function autoRejoin(name) {
+  let code = null, leftAt = 0;
+  try {
+    code = sessionStorage.getItem('wz-lastRoom');
+    leftAt = +sessionStorage.getItem('wz-leftAt') || 0;
+  } catch { /* private mode */ }
+  if (!code || Date.now() - leftAt > 30000) return null;
+  const meta = await rtGet(`rooms/${code}/meta`);
+  if (!meta || meta.state !== 'playing') return null;
+  const r = await joinRoom(code, name);
+  return r.ok ? code : null;
 }
 
 /** Persist own combat stats (self-owned fields only; hp also self-writable). */

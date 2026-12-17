@@ -1,12 +1,17 @@
 /**
- * Remote operator avatars for co-op multiplayer (three.js side of net.js).
- * Cheap rig: capsule body + head + weapon block + canvas name-tag sprite.
- * Positions interpolate toward the last Firestore snapshot to hide the
- * ~1s sync cadence.
+ * Remote operator avatars for co-op multiplayer (three.js side of mp.js).
+ * Human GLB bodies (doctor / nurse, alternated by uid) with the equipped
+ * weapon GLB attached at the right hand; procedural run/idle lean instead
+ * of full animation rigs. Falls back to the cheap capsule rig if a model
+ * fails to load. Name tags are canvas sprites; positions interpolate toward
+ * the last network snapshot (~100 ms behind, hides the 10 Hz cadence).
  */
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const TINTS = [0xd97b29, 0x4f9d8b, 0xa9553b, 0x7f6fb0, 0x8fae3d, 0xc9b458];
+const HUMANS = ['/models/female-doctor-with-tablet.glb', '/models/male-nurse.glb'];
+const GUNS = ['/models/rifle.glb', '/models/gun_akm.glb'];   // weapon idx 0-1 -> rifle, else akm
 
 function hashHue(uid) {
   let h = 0;
@@ -37,15 +42,28 @@ function nameSprite(name, tint) {
   return spr;
 }
 
+const loader = new GLTFLoader();
+const cache = new Map();   // url -> {scene, clips}
+async function loadGLB(url) {
+  if (cache.has(url)) return cache.get(url);
+  const g = await loader.loadAsync(url);
+  const box = new THREE.Box3().setFromObject(g.scene);
+  const h = Math.max(box.max.y - box.min.y, 0.001);
+  g.scene.scale.setScalar(1.75 / h);              // normalize to human height
+  const out = { scene: g.scene };
+  cache.set(url, out);
+  return out;
+}
+
 export class RemoteAvatars {
   constructor(scene) {
     this.group = new THREE.Group();
     this.group.name = 'coop-avatars';
     scene.add(this.group);
-    this.map = new Map();   // uid -> { root, target, tag }
+    this.map = new Map();   // uid -> { root, target, tag, gun, body }
   }
 
-  /** Replace the tracked operator set (fresh list from net.onRemoteUpdate). */
+  /** Replace the tracked operator set (fresh list from mp.onPeerState). */
   sync(list) {
     const seen = new Set();
     for (const p of list) {
@@ -58,6 +76,21 @@ export class RemoteAvatars {
       }
       a.data = p;
       a.root.userData.missing = 0;
+      // weapon swap (equipped weapon changed mid-match)
+      const gi = (p.weapon || 0) <= 1 ? 0 : 1;
+      if (a._gunIdx !== gi) this._swapGun(a, gi);
+      // downed pose
+      if (p.alive === false && !a._down) {
+        a._down = true;
+        a.body?.rotation.set(Math.PI / 2, 0, 0.2);
+        a.body?.position.set(0, 0.3, 0);
+        a.tag.material.opacity = 0.5;
+      } else if (p.alive !== false && a._down) {
+        a._down = false;
+        a.body?.rotation.set(0, 0, 0);
+        a.body?.position.set(0, a._bodyY ?? 0, 0);
+        a.tag.material.opacity = 1;
+      }
     }
     for (const [uid, a] of this.map) {
       if (!seen.has(uid)) {
@@ -70,27 +103,67 @@ export class RemoteAvatars {
   _build(p) {
     const tint = TINTS[hashHue(p.uid) % TINTS.length];
     const root = new THREE.Group();
-    const mat = new THREE.MeshLambertMaterial({ color: tint });
-    const dark = new THREE.MeshLambertMaterial({ color: 0x2a2e28 });
-
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.7, 4, 8), mat);
-    body.position.y = 1.0;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), dark);
-    head.position.y = 1.72;
-    const gun = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.85), dark);
-    gun.position.set(0.24, 1.28, -0.35);
-    root.add(body, head, gun);
-
     const tag = nameSprite(p.name || 'OPERATOR', tint);
     tag.position.y = 2.25;
     root.add(tag);
 
+    const a = {
+      root, tag, tint, data: p, target: new THREE.Vector3(p.x, 0, p.z),
+      body: null, gun: null, _gunIdx: -1, _down: false, _bodyY: 0
+    };
+
+    // human body (async) with capsule fallback
+    loadGLB(HUMANS[hashHue(p.uid) % HUMANS.length]).then((m) => {
+      if (!this.map.get(p.uid) || a._disposed) return;
+      const body = m.scene.clone(true);
+      body.traverse((o) => {
+        o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false;
+      });
+      a.body = body;
+      a._bodyY = 0;
+      root.add(body);
+      root.remove(a.fallback);
+      this._swapGun(a, a._pendGun ?? 0);
+    }).catch(() => { /* capsule stays */ });
+
+    // capsule fallback (also the shadow-catcher silhouette while loading)
+    const mat = new THREE.MeshLambertMaterial({ color: tint });
+    const dark = new THREE.MeshLambertMaterial({ color: 0x2a2e28 });
+    const fb = new THREE.Group();
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.7, 4, 8), mat);
+    torso.position.y = 1.0;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), dark);
+    head.position.y = 1.72;
+    fb.add(torso, head);
+    a.fallback = fb;
+    a.body = fb;
+    root.add(fb);
+
     root.position.set(p.x, 0, p.z);
     root.rotation.y = p.ry;
-    return { root, tag, tint, data: p, target: new THREE.Vector3(p.x, 0, p.z) };
+    return a;
+  }
+
+  _swapGun(a, i) {
+    a._gunIdx = i;
+    a._pendGun = i;
+    if (!a.body || a.body === a.fallback) return;   // body still loading
+    if (a.gun) { a.body.remove(a.gun); a.gun = null; }
+    loadGLB(GUNS[i]).then((m) => {
+      if (a._disposed || !a.body || a.body === a.fallback) return;
+      const gun = m.scene.clone(true);
+      gun.traverse((o) => { o.castShadow = false; o.frustumCulled = false; });
+      // right-hand carry pose (approximate: models are normalized to 1.75 m)
+      gun.scale.setScalar(0.9);
+      gun.position.set(0.26, 1.28, -0.28);
+      gun.rotation.set(0, Math.PI / 2, 0);
+      a.gun = gun;
+      a.body.add(gun);
+    }).catch(() => { /* no gun is fine */ });
   }
 
   _dispose(a) {
+    a._disposed = true;
     a.root.traverse((o) => {
       o.geometry?.dispose?.();
       if (o.material?.map?.isTexture) o.material.map.dispose();
@@ -99,18 +172,18 @@ export class RemoteAvatars {
     this.group.remove(a.root);
   }
 
-  /** dt-lerped position/rotation + name refresh. */
+  /** dt-lerped position/rotation + name refresh + carry bob. */
   tick(dt, camera) {
     for (const a of this.map.values()) {
       const p = a.data;
       if (!p) continue;
       a.target.set(p.x, 0, p.z);
       if (a.root.position.distanceTo(a.target) > 18) a.root.position.copy(a.target);
-      else a.root.position.lerp(a.target, Math.min(1, dt * 4));
+      else a.root.position.lerp(a.target, Math.min(1, dt * 8));
       // shortest-arc yaw
       let d = p.ry - a.root.rotation.y;
       d = Math.atan2(Math.sin(d), Math.cos(d));
-      a.root.rotation.y += d * Math.min(1, dt * 4);
+      a.root.rotation.y += d * Math.min(1, dt * 8);
       if (a._lastName !== p.name) {
         a._lastName = p.name;
         a.root.remove(a.tag);
@@ -118,6 +191,13 @@ export class RemoteAvatars {
         tag.position.y = 2.25;
         a.root.add(tag);
         a.tag = tag;
+      }
+      // cheap motion feel: bob while running/sprinting, lean when aiming
+      const moving = p.mode === 'run' || p.mode === 'sprint';
+      if (a.body && !a._down && a.body !== a.fallback) {
+        a._bobT = (a._bobT || 0) + dt * (moving ? (p.mode === 'sprint' ? 11 : 8) : 2);
+        a.body.position.y = a._bodyY + Math.abs(Math.sin(a._bobT)) * (moving ? 0.06 : 0.015);
+        a.body.rotation.x = moving ? 0.08 : 0;
       }
     }
   }
