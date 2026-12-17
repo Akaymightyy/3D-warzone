@@ -303,24 +303,30 @@ export class Weapon {
       : dir.clone().negate();
 
     // zombies: analytic ray-vs-capsule (cheap, no skinned-mesh raycast)
-    let zHit = null, zDist = Infinity;
-    for (const z of this.game.zombieTargets()) {
-      const c = z.pos; const cy = 0.95;
+    let zHit = null, zDist = Infinity, zHead = false;
+    const sphere = (c, cy, r) => {
       const ox = origin.x - c.x, oy = origin.y - cy, oz = origin.z - c.z;
       const b = ox * dir.x + oy * dir.y + oz * dir.z;
-      const cc = ox * ox + oy * oy + oz * oz - 0.55 * 0.55;
-      const disc = b * b - cc;
-      if (disc < 0) continue;
-      const t = -b - Math.sqrt(disc);
-      if (t > 0.3 && t < zDist) { zDist = t; zHit = z; }
+      const disc = b * b - (ox * ox + oy * oy + oz * oz - r * r);
+      return disc < 0 ? -1 : -b - Math.sqrt(disc);
+    };
+    for (const z of this.game.zombieTargets()) {
+      const sc = z.holder?.scale.y || 1;
+      const c = z.pos;
+      const tb = sphere(c, c.y + 0.95 * sc, 0.55 * sc);          // torso/legs
+      const th = sphere(c, c.y + 1.58 * sc, 0.27 * sc);          // head
+      if (tb > 0.3 && tb < zDist) { zDist = tb; zHit = z; zHead = false; }
+      if (th > 0.3 && th < zDist) { zDist = th; zHit = z; zHead = true; }
     }
 
     if (zHit && zDist < hitDist) {
       const p = origin.clone().addScaledVector(dir, zDist);
-      const killed = this.game.zombieDamage(zHit, def.damage, p);
+      const head = zHead;
+      const killed = this.game.zombieDamage(zHit, def.damage * (head ? 2 : 1), p);
       this._spawnTracer(origin, dir, zDist, p);
-      this.hud.hitMarker();
+      this.hud.hitMarker(killed || head);
       this.audio.hitFlesh();
+      if (head) { this.audio.headshot(); this.hud.notify(killed ? 'HEADSHOT KILL' : 'HEADSHOT'); }
       if (killed) this.hud.hitMarker(true);
     } else if (hitPoint) {
       this._spawnTracer(origin, dir, hitDist, hitPoint);

@@ -495,7 +495,10 @@ export class ZombieManager {
       // -------- state machine
       const prevX = z.pos.x, prevZ = z.pos.z;   // last walkable spot
       if (z.state === STATE.WANDER) {
-        if (dist < cfg.detectRange && playerAlive) z.state = STATE.CHASE;
+        if (dist < cfg.detectRange && playerAlive) {
+          z.state = STATE.CHASE;
+          if (dist < 20 && this.time - (this._lastScream || -9) > 4) { this._lastScream = this.time; this.audio.zombieScream(); }
+        }
         if (z.pos.distanceTo(z.waypoint) < 1.2) {
           let wx = z.pos.x, wz = z.pos.z;
           for (let k = 0; k < 8; k++) {

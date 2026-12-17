@@ -123,6 +123,8 @@ export class AudioFX {
     this._noiseBurst({ dur: 0.5, freq: 1600, gain: 0.5, type: 'bandpass' });
   }
 
+  headshot() { this._click(3200, 0.05, 0.3); this._noiseBurst({ dur: 0.1, freq: 2200, gain: 0.3, type: 'highpass' }); }
+  zombieScream() { this.zombieGroan(0.5, 1.9); }
   hitFlesh() { this._noiseBurst({ dur: 0.14, freq: 300, gain: 0.5, type: 'lowpass' }); }
 
   zombieGroan(gain = 0.5, pitch = 1.0, pan = 0) {

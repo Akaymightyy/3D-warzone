@@ -281,6 +281,7 @@ export class HUD {
   }
 
   hurt() {
+    try { navigator.vibrate && navigator.vibrate([50, 30, 50]); } catch (e) {}
     this.vignetteEl.classList.add('flash');
     setTimeout(() => this.vignetteEl.classList.remove('flash'), 260);
   }
@@ -301,6 +302,7 @@ export class HUD {
   }
 
   hitMarker(kill = false) {
+    try { navigator.vibrate && navigator.vibrate(kill ? 28 : 12); } catch (e) {}
     this.hitmarkerEl.classList.add('show');
     this.hitmarkerEl.classList.toggle('kill', kill);
     setTimeout(() => {
