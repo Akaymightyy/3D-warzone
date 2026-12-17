@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 600">
+<defs>
+ <linearGradient id="g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a3338"/><stop offset=".35" stop-color="#12181b"/><stop offset="1" stop-color="#06090b"/></linearGradient>
+ <linearGradient id="v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2428"/><stop offset="1" stop-color="#07090b"/></linearGradient>
+ <linearGradient id="gun" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#05070a"/><stop offset="1" stop-color="#1c2327"/></linearGradient>
+ <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset=".8" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+ <mask id="m"><rect width="420" height="600" fill="url(#fade)"/></mask>
+</defs>
+<g mask="url(#m)" stroke-linejoin="round">
+ <!-- legs -->
+ <path d="M188 320 L250 324 L252 440 L244 520 L252 560 L172 566 L190 522 L188 440 Z" fill="url(#g)"/>
+ <path d="M246 316 L300 310 L322 430 L338 506 L368 546 L306 562 L292 520 L268 444 Z" fill="url(#v)"/>
+ <path d="M184 440 L254 446 L250 486 L186 480 Z" fill="#0a0e10"/>
+ <path d="M168 552 L258 550 L262 580 L156 584 Z" fill="#050709"/><path d="M300 548 L376 552 L380 582 L296 584 Z" fill="#050709"/>
+ <!-- backpack / radio -->
+ <path d="M262 152 L330 160 L338 292 L270 300 Z" fill="#0b0f12"/>
+ <path d="M318 160 L322 70" stroke="#10161a" stroke-width="3" fill="none"/>
+ <!-- torso / plate carrier -->
+ <path d="M196 156 L270 150 L282 236 L274 322 L196 326 L184 238 Z" fill="url(#g)"/>
+ <path d="M182 176 L204 172 L210 300 L186 304 Z" fill="#0e1417"/>
+ <g fill="#090d0f"><rect x="170" y="214" width="26" height="30" rx="3"/><rect x="172" y="250" width="26" height="30" rx="3"/><rect x="214" y="290" width="30" height="26" rx="3"/></g>
+ <!-- belt -->
+ <path d="M190 312 L278 308 L278 328 L190 332 Z" fill="#06080a"/>
+ <!-- neck + head -->
+ <path d="M214 130 L246 130 L248 160 L212 162 Z" fill="#0a0e10"/>
+ <path d="M178 108 L186 138 L214 146 L240 134 L242 112 Z" fill="#161d20"/>
+ <path d="M176 100 C172 62 198 44 228 48 C258 52 268 78 264 108 L258 120 L190 120 Z" fill="url(#g)"/>
+ <path d="M176 100 L262 104 L264 112 L186 116 Z" fill="#05070a" opacity=".9"/>
+ <rect x="174" y="70" width="20" height="16" rx="3" fill="#0b0f12"/><rect x="166" y="74" width="12" height="8" rx="2" fill="#1c2428"/>
+ <!-- goggles strap highlight -->
+ <path d="M184 112 L248 112" stroke="#3a464c" stroke-width="2"/>
+ <!-- rear arm to grip -->
+ <path d="M266 164 L292 180 L284 244 L206 250 L198 232 L268 220 Z" fill="url(#v)"/>
+ <!-- front arm along handguard -->
+ <path d="M200 166 L224 186 L98 232 L78 214 Z" fill="url(#g)"/>
+ <circle cx="86" cy="222" r="14" fill="#080b0d"/><circle cx="196" cy="236" r="12" fill="#080b0d"/>
+ <!-- rifle -->
+ <g fill="#06090b">
+  <path d="M288 192 L300 188 L304 232 L286 236 Z"/>
+  <path d="M282 200 L190 206 L190 238 L282 236 Z"/>
+  <path d="M190 210 L60 222 L60 236 L190 234 Z"/>
+  <rect x="2" y="222" width="62" height="14" rx="4"/>
+  <path d="M206 232 L228 232 L236 292 L212 294 Z"/>
+  <path d="M170 182 L226 182 L230 204 L166 206 Z" fill="#0c1215"/>
+  <circle cx="198" cy="190" r="6" fill="#1b3a2a"/>
+ </g>
+ <path d="M60 224 L282 202" stroke="#35444b" stroke-width="2" fill="none" opacity=".8"/>
+</g>
+</svg>

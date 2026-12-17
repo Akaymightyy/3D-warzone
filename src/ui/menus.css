@@ -133,3 +133,71 @@
 .kr b { flex: 0 0 auto; min-width: 58px; color: var(--acc2); font-weight: 800; }
 .kr span { color: var(--txt); text-transform: none; letter-spacing: .04em; font-size: 11px; }
 .mm-title { white-space: nowrap; }
+
+/* ================= cinematic main menu (v2) ================= */
+.mm { background: #050809; }
+.mm::before { display: none; }
+.mm-bg { position: absolute; inset: 0; background: url(/ui/menu_bg.jpg) center 55% / cover no-repeat;
+  filter: brightness(.5) saturate(.55) contrast(1.25) sepia(.25) hue-rotate(-8deg); transform: scale(1.04);
+  animation: mmpush 40s ease-in-out infinite alternate; }
+@keyframes mmpush { to { transform: scale(1.1) translate3d(-1.5%, 0, 0); } }
+.mm-vig { position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse at 22% 100%, rgba(255,110,30,.22), transparent 45%),
+    radial-gradient(ellipse at 50% 45%, transparent 35%, rgba(0,0,0,.78) 100%),
+    linear-gradient(90deg, rgba(3,6,8,.92) 0%, rgba(3,6,8,.55) 34%, rgba(3,6,8,0) 62%),
+    linear-gradient(0deg, rgba(3,5,7,.9), transparent 30%); }
+.mm-smoke { position: absolute; pointer-events: none; border-radius: 50%; filter: blur(38px); opacity: .5;
+  background: radial-gradient(circle, rgba(120,128,132,.55), transparent 65%); will-change: transform; }
+.mm-smoke.s1 { width: 70vw; height: 40vh; left: -10vw; bottom: 8vh; animation: mmsm1 26s linear infinite alternate; }
+.mm-smoke.s2 { width: 60vw; height: 36vh; right: -12vw; bottom: 20vh; opacity: .4; animation: mmsm2 32s linear infinite alternate; }
+.mm-smoke.s3 { width: 50vw; height: 30vh; left: 25vw; top: 8vh; opacity: .28; animation: mmsm1 38s linear infinite alternate-reverse; }
+@keyframes mmsm1 { to { transform: translate3d(14vw, -4vh, 0) scale(1.25); } }
+@keyframes mmsm2 { to { transform: translate3d(-16vw, 3vh, 0) scale(1.2); } }
+.mm-embers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.mm-embers i { position: absolute; bottom: -10px; width: 3px; height: 3px; border-radius: 50%; background: #ff8a3c;
+  box-shadow: 0 0 6px 2px rgba(255,120,40,.7); opacity: 0; animation: mmember 9s linear infinite; }
+.mm-embers i:nth-child(1) { left: 8%; animation-delay: 0s; } .mm-embers i:nth-child(2) { left: 19%; animation-delay: 2.2s; animation-duration: 11s; }
+.mm-embers i:nth-child(3) { left: 31%; animation-delay: 4.5s; } .mm-embers i:nth-child(4) { left: 44%; animation-delay: 1.3s; animation-duration: 12s; }
+.mm-embers i:nth-child(5) { left: 57%; animation-delay: 6s; } .mm-embers i:nth-child(6) { left: 68%; animation-delay: 3.1s; animation-duration: 10s; }
+.mm-embers i:nth-child(7) { left: 79%; animation-delay: 7.4s; } .mm-embers i:nth-child(8) { left: 90%; animation-delay: .8s; animation-duration: 13s; }
+@keyframes mmember { 0% { transform: translate3d(0,0,0); opacity: 0; } 10% { opacity: .9; } 100% { transform: translate3d(40px,-75vh,0); opacity: 0; } }
+.mm-soldier { position: absolute; right: calc(3vw + env(safe-area-inset-right, 0px)); bottom: 0; height: min(96%, 118vh);
+  width: auto; pointer-events: none; user-select: none;
+  filter: drop-shadow(-10px 0 22px rgba(255,120,40,.28)) drop-shadow(0 0 3px rgba(150,200,210,.25)); }
+.mm-head { position: absolute; left: calc(26px + env(safe-area-inset-left, 0px)); top: 14px; z-index: 2; }
+.mm-head .mm-title { font-size: clamp(30px, 10vh, 66px); letter-spacing: .12em; margin: 0; text-align: left;
+  text-shadow: 0 0 30px rgba(0,0,0,.9), 0 2px 18px rgba(0,0,0,.8); }
+.mm-title b { color: var(--acc); }
+.mm-head .mm-sub { margin: 4px 0 0 2px; letter-spacing: .5em; text-align: left; font-size: clamp(9px, 2.4vh, 13px); }
+.mm-menu { position: absolute; left: calc(26px + env(safe-area-inset-left, 0px)); bottom: calc(46px + env(safe-area-inset-bottom, 0px));
+  z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: min(300px, 44vw); }
+.mm-play { width: 100%; padding: clamp(10px, 3.4vh, 20px) 26px; font: inherit; font-weight: 900; letter-spacing: .5em; font-size: clamp(20px, 6vh, 32px);
+  color: #fff; text-align: left; background: linear-gradient(90deg, rgba(232,86,26,.95), rgba(190,60,14,.75)); border: 0;
+  border-left: 5px solid #ffb27a; cursor: pointer; clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+  box-shadow: 0 0 28px rgba(232,86,26,.35); animation: mmglow 2.2s ease-in-out infinite; }
+.mm-play:active { filter: brightness(1.2); }
+.mm-eq { background: none; border: 0; padding: 2px 4px; font: inherit; font-size: 10px; letter-spacing: .2em; color: var(--dim); cursor: pointer; text-align: left; }
+.mm-eq b { color: #fff; }
+.mm-links { display: flex; flex-direction: column; gap: 0; align-self: stretch; margin-top: 4px; }
+.mm-links button { background: none; border: 0; border-left: 2px solid rgba(255,255,255,.12); text-align: left; font: inherit; font-weight: 700;
+  letter-spacing: .3em; font-size: clamp(12px, 3.2vh, 15px); color: #b9c8c6; padding: clamp(6px, 1.8vh, 10px) 16px; cursor: pointer;
+  text-shadow: 0 1px 8px rgba(0,0,0,.9); }
+.mm-links button:hover, .mm-links button:active { color: #fff; border-left-color: var(--acc); background: linear-gradient(90deg, rgba(232,86,26,.18), transparent); }
+.mm-install { margin-top: 4px; }
+.mm-sheet { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100% - 40px));
+  max-height: calc(100% - 28px); display: flex; flex-direction: column; background: rgba(6,14,18,.92); border: 1px solid var(--line);
+  border-radius: 3px; backdrop-filter: blur(6px); }
+.mm-sheet[hidden] { display: none; }
+.mm-sheet .mm-panel { background: none; border: 0; padding: 16px 18px 14px; overflow-y: auto; }
+.mm-sheet .mm-panel[hidden] { display: none; }
+.mm-close { position: absolute; right: 8px; top: 4px; z-index: 2; background: none; border: 0; color: var(--txt); font-size: 26px; line-height: 1; padding: 6px 10px; cursor: pointer; }
+.mm.sheet-open .mm-soldier { opacity: .35; }
+.mm-bot { z-index: 2; background: transparent; border-top: 0; }
+.mm-bot .mm-ver { margin-left: auto; }
+@media (orientation: portrait) { .mm-soldier { height: 55%; opacity: .6; } .mm-menu { width: min(300px, 80vw); } }
+@media (max-height: 420px) { .mm-head { top: 8px; } .mm-menu { bottom: 34px; gap: 4px; } .mm-play { letter-spacing: .4em; } }
+
+.mm-bot { position: absolute; left: 0; right: 0; bottom: 0; }
+.mm-soldier { height: min(104%, 125vh); }
+.mm-sheet { left: auto; right: calc(16px + env(safe-area-inset-right, 0px)); transform: translateY(-50%); width: min(520px, calc(100% - 360px)); min-width: 300px; }

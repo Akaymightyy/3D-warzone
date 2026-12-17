@@ -43,56 +43,58 @@ export class Menus {
     o.classList.add('mmov');
     o.innerHTML = `
       <div class="mm">
-        <div class="mm-fog"></div>
-        <header class="mm-top">
-          <div class="mm-brand">OVER<b>GROWN</b></div>
-          <nav class="mm-tabs">
-            <button data-tab="home" class="on">HOME</button>
-            <button data-tab="loadout">LOADOUT</button>
+        <div class="mm-bg"></div>
+        <div class="mm-smoke s1"></div><div class="mm-smoke s2"></div><div class="mm-smoke s3"></div>
+        <div class="mm-embers"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <img class="mm-soldier" src="/ui/soldier.svg" alt="" draggable="false">
+        <div class="mm-vig"></div>
+        <header class="mm-head">
+          <div class="mm-title">OVER<b>GROWN</b></div>
+          <div class="mm-sub">ZOMBIE WARZONE</div>
+        </header>
+        <main class="mm-menu">
+          <button class="mm-play" id="deploybtn">PLAY</button>
+          <button class="mm-eq" data-tab="loadout">PRIMARY &nbsp;<b id="mmeq"></b> &nbsp;&#9656;</button>
+          <nav class="mm-links">
             <button data-tab="settings">SETTINGS</button>
+            <button data-tab="howto">HOW TO PLAY</button>
             <button data-tab="credits">CREDITS</button>
           </nav>
-          <div class="mm-ver">SECTOR 7</div>
-        </header>
-        <main class="mm-main">
-          <div class="mm-left">
-            <section class="mm-panel" data-pane="home">
-              <h3 class="mm-h">BRIEFING</h3>
-              <p class="mm-p">The outbreak has taken the city. Loot ammo, find the truck, survive.</p>
-              <h3 class="mm-h">CONTROLS</h3>
-              <div class="hints" id="hints"></div>
-            </section>
-            <section class="mm-panel" data-pane="loadout" hidden></section>
-            <section class="mm-panel" data-pane="settings" hidden></section>
-            <section class="mm-panel" data-pane="credits" hidden>
-              <h3 class="mm-h">CREDITS</h3>
-              <p class="mm-p">Game by Awwal Abdulhakeem &mdash; Akay Mighty Concept.<br>Built with Three.js.</p>
-              <p class="mm-p">3D models: jeep (mortalityrexotable), sandbag wall (wallstreetgoat), Lagos Danfo bus (Iam_thearchitect), all CC-BY-4.0 via Sketchfab. Full list in CREDITS.md.</p>
-            </section>
-          </div>
-          <div class="mm-right">
-            <div class="mm-title">OVERGROWN</div>
-            <div class="mm-sub">ZOMBIE WARZONE</div>
-            <div class="mm-eq">PRIMARY &nbsp;<b id="mmeq"></b></div>
-            <button class="mm-deploy" id="deploybtn">DEPLOY</button>
-          </div>
         </main>
+        <section class="mm-sheet" hidden>
+          <button class="mm-close" aria-label="Close">&times;</button>
+          <div class="mm-panel" data-pane="howto" hidden>
+            <h3 class="mm-h">HOW TO PLAY</h3>
+            <p class="mm-p">The outbreak has taken the city. Loot ammo and medkits, survive each wave, find the truck.</p>
+            <div class="hints" id="hints"></div>
+          </div>
+          <div class="mm-panel" data-pane="loadout" hidden></div>
+          <div class="mm-panel" data-pane="settings" hidden></div>
+          <div class="mm-panel" data-pane="credits" hidden>
+            <h3 class="mm-h">CREDITS</h3>
+            <p class="mm-p">Game by Awwal Abdulhakeem &mdash; Akay Mighty Concept.<br>Built with Three.js.</p>
+            <p class="mm-p">3D models: jeep (mortalityrexotable), sandbag wall (wallstreetgoat), Lagos Danfo bus (Iam_thearchitect), all CC-BY-4.0 via Sketchfab. Full list in CREDITS.md.</p>
+          </div>
+        </section>
         <footer class="mm-bot">
           <span>BEST KILLS &nbsp;<b id="mmbk">0</b></span>
           <span>BEST SURVIVAL &nbsp;<b id="mmbt">0:00</b></span>
+          <span class="mm-ver">SECTOR 7</span>
         </footer>
       </div>`;
     this.main = o;
-    o.querySelectorAll('.mm-tabs button').forEach((b) =>
+    o.querySelectorAll('[data-tab]').forEach((b) =>
       b.addEventListener('click', () => this._tab(b.dataset.tab)));
+    o.querySelector('.mm-close').addEventListener('click', () => this._tab(null));
     this._renderLoadout();
     this._renderSettings(o.querySelector('[data-pane="settings"]'));
     this.refresh();
   }
 
   _tab(name) {
-    this.main.querySelectorAll('.mm-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
     this.main.querySelectorAll('.mm-panel').forEach((p) => { p.hidden = p.dataset.pane !== name; });
+    this.main.querySelector('.mm-sheet').hidden = !name;
+    this.main.querySelector('.mm').classList.toggle('sheet-open', !!name);
   }
 
   refresh() {

@@ -4,7 +4,7 @@ let prompt = null;
 export function setupPWA() {
   const installed = window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches
     || navigator.standalone;
-  const host = document.querySelector('.mm-right');
+  const host = document.querySelector('.mm-menu');
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
 
   if (host && !installed) {
