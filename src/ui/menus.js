@@ -18,6 +18,16 @@ const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padSt
 const escAttr = (s) => String(s).replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** Daily challenge defs — progress reads real profile bests, resets daily. */
+const CHALLENGES = [
+  { id: 'k5', text: '5 KILLS IN ONE RUN', max: 5, reward: 150,
+    cur: (s) => s.bestKills || 0, fmt: (v) => String(Math.floor(v)) },
+  { id: 'm2', text: 'SURVIVE 2:00', max: 120, reward: 200,
+    cur: (s) => s.bestTime || 0, fmt: (v) => fmtTime(v) },
+  { id: 'op1', text: 'CLEAR AN OPERATION', max: 1, reward: 300,
+    cur: (s) => (s.missionsDone || []).length, fmt: (v) => String(Math.floor(v)) }
+];
+
 /** clear "button -> what it does" rows, shared by main + pause menu */
 export function controlRows(touch) {
   const rows = touch ? [
@@ -34,12 +44,17 @@ export function controlRows(touch) {
 export class Menus {
   constructor(hud) {
     this.hud = hud;
-    this.s = Object.assign({ weapon: 0, sound: true, quality: 0, bestKills: 0, bestTime: 0 }, load());
+    this.s = Object.assign({
+      weapon: 0, sound: true, quality: 0, bestKills: 0, bestTime: 0,
+      lifeKills: 0, chal: null, bp: { claimed: [] }
+    }, load());
     this.defs = CONFIG.weapons;
     this.sel = Math.min(this.s.weapon, this.defs.length - 1);
     this.fetchRanks = null;          // injected by main.js when cloud is up
+    this.addCredits = null;          // injected by main.js: (n) => supplies.earn(n)
     this._buildMain();
     this._buildPause();
+    this._renderChal();
     Account.onAccount(() => this._renderAccount());   // live account state
   }
 
@@ -203,7 +218,7 @@ export class Menus {
     const cv = o.querySelector('#hmcv');
     const msg = o.querySelector('#hmmsg');
     const view = createOpView(cv, msg, {
-      spin: 0, sway: 0.35, cam: [1.0, 6.4, 0.9],
+      spin: 0, sway: 0.35, cam: [1.0, 5.8, 0.9],
       pauseWhen: () => o.classList.contains('hidden') || o.querySelector('.mm').classList.contains('sheet-open')
     });
     const apply = () => {
@@ -230,8 +245,10 @@ export class Menus {
     this.main.querySelectorAll('.mm-panel').forEach((p) => { p.hidden = p.dataset.pane !== name; });
     this.main.querySelector('.mm-sheet').hidden = !name;
     this.main.querySelector('.mm').classList.toggle('sheet-open', !!name);
+    if (!name) this._renderChal();     // back to PLAY: refresh challenge progress
     if (name === 'ranks') this._loadRanks();
     if (name === 'account') this._renderAccount();
+    if (name === 'battlepass') this._renderBattlepass();
   }
 
   refresh() {
@@ -256,6 +273,7 @@ export class Menus {
     const before = (this.s.missionsDone || []).length;
     this.s.bestKills = Math.max(this.s.bestKills || 0, cloud.bestKills || 0);
     this.s.bestTime = Math.max(this.s.bestTime || 0, cloud.bestTime || 0);
+    this.s.lifeKills = Math.max(this.s.lifeKills || 0, cloud.lifeKills || 0);
     this.s.missionsDone = [...new Set([
       ...(this.s.missionsDone || []), ...(cloud.missionsDone || [])
     ])];
@@ -530,7 +548,90 @@ export class Menus {
     const newBestTime = seconds > this.s.bestTime;
     if (newBestKills) this.s.bestKills = kills;
     if (newBestTime) this.s.bestTime = seconds;
+    this.s.lifeKills = (this.s.lifeKills || 0) + kills;   // battle pass XP
     this.persist(); this.refresh();
+    this._renderChal();
     return { newBestKills, newBestTime };
+  }
+
+  /* --------------------------------------------- daily challenges + BP */
+  /** lifetime kills -> battle pass tier (10 kills per tier, T30 cap) */
+  static bpTier(lifeKills) { return Math.min(30, 1 + Math.floor((lifeKills || 0) / 10)); }
+  static bpReward(n) { return n % 10 === 0 ? 500 : n % 5 === 0 ? 250 : 100; }
+
+  /** Right-column challenge box — real stats, resets daily, pays credits. */
+  _renderChal() {
+    const host = this.main?.querySelector('#hmchal');
+    if (!host) return;
+    const today = new Date().toISOString().slice(0, 10);
+    if (this.s.chal?.day !== today) this.s.chal = { day: today, claimed: [] };
+    const claimed = this.s.chal.claimed;
+    const rows = CHALLENGES.map((c) => {
+      const cur = Math.min(c.max, c.cur(this.s));
+      const done = c.cur(this.s) >= c.max;
+      const got = claimed.includes(c.id);
+      const pct = Math.max(4, Math.min(100, (cur / c.max) * 100));
+      return `<div class="ch ${done ? 'ok' : ''}">
+        <div class="ch-t"><b>${c.text}</b><span>${c.fmt(cur)} / ${c.fmt(c.max)}</span>
+          ${got ? '<i class="ch-done">&#10003; +' + c.reward + '</i>'
+            : done ? `<button class="ch-claim" data-chal="${c.id}">+${c.reward}</button>`
+            : `<i class="ch-rw">+${c.reward}</i>`}
+        </div>
+        <div class="ch-bar"><u style="width:${pct}%"></u></div>
+      </div>`;
+    }).join('');
+    host.innerHTML = `<h4>DAILY CHALLENGES<span>RESETS DAILY</span></h4>${rows}`;
+    host.querySelectorAll('.ch-claim').forEach((b) => b.addEventListener('click', () => {
+      const c = CHALLENGES.find((x) => x.id === b.dataset.chal);
+      if (!c || c.cur(this.s) < c.max || this.s.chal.claimed.includes(c.id)) return;
+      this.s.chal.claimed.push(c.id);
+      this.persist();
+      this.addCredits?.(c.reward);
+      this.hud.notify?.(`DAILY REWARD +${c.reward} CREDITS`);
+      this._renderChal();
+    }));
+  }
+
+  /** BATTLE PASS sheet — COD-style tier track, credits paid on claim. */
+  _renderBattlepass() {
+    const pane = this.main.querySelector('[data-pane="battlepass"]');
+    if (!pane || pane.hidden) return;
+    const tier = Menus.bpTier(this.s.lifeKills);
+    const claimed = new Set(this.s.bp?.claimed || []);
+    const toNext = tier >= 30 ? 0 : tier * 10 - (this.s.lifeKills || 0);
+    const cards = [];
+    for (let n = 1; n <= 30; n++) {
+      const got = claimed.has(n);
+      const ready = !got && tier >= n;
+      const rw = Menus.bpReward(n);
+      cards.push(`<button class="bp-card ${got ? 'got' : ''} ${ready ? 'ready' : ''}"
+        data-tier="${n}" ${ready ? '' : 'disabled'}>
+        <i>${n}</i>
+        <b>${rw >= 500 ? 'CRATE' : 'CREDITS'}<u>+${rw}</u></b>
+        <span>${got ? 'RECEIVED &#10003;' : ready ? 'CLAIM' : `TIER ${n}`}</span>
+      </button>`);
+    }
+    pane.innerHTML = `
+      <div class="bp-head">
+        <div class="bp-title">BATTLE PASS<small>SEASON 1 &middot; THE OUTBREAK</small></div>
+        <div class="bp-tier"><i>TIER<b>${tier}</b></i>
+          <span>${tier >= 30 ? 'MAX TIER — LEGEND' : `NEXT TIER IN <b>${toNext}</b> KILLS`}</span></div>
+      </div>
+      <p class="mm-p">Every 10 kills in any run advance one tier. Claim credit rewards here and spend them in <b>ARMOURY</b> and <b>OPERATORS</b>.</p>
+      <div class="bp-track" id="bptrack">${cards.join('')}</div>`;
+    const track = pane.querySelector('#bptrack');
+    const focus = track.querySelector('.bp-card.ready') || track.querySelectorAll('.bp-card')[tier - 1];
+    if (focus) track.scrollLeft = focus.offsetLeft - track.clientWidth / 2 + focus.offsetWidth / 2;
+    track.querySelectorAll('.bp-card.ready').forEach((b) => b.addEventListener('click', () => {
+      const n = +b.dataset.tier;
+      this.s.bp.claimed = [...new Set([...(this.s.bp?.claimed || []), n])];
+      this.persist();
+      this.addCredits?.(Menus.bpReward(n));
+      this.hud.notify?.(`TIER ${n} REWARD +${Menus.bpReward(n)} CREDITS`);
+      const x = track.scrollLeft;
+      this._renderBattlepass();
+      const t2 = pane.querySelector('#bptrack');
+      if (t2) t2.scrollLeft = x;
+    }));
   }
 }

@@ -188,6 +188,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   game.truck = truck;
   game.supplies = createSupplies({ game, hud, audio, menus: hud.menus });
   game.operators = createOperators({ game, audio, menus: hud.menus });
+  hud.menus.addCredits = (n) => game.supplies?.earn(n);   // battle pass + daily payouts
 
   hud.setProgress(0.62, 'staging ammunition...');
   pickups = new AmmoPickups({ scene, game, audio }, loader);
@@ -325,6 +326,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     name: hud.menus.s.name || '',
     bestKills: hud.menus.s.bestKills || 0,
     bestTime: hud.menus.s.bestTime || 0,
+    lifeKills: hud.menus.s.lifeKills || 0,
     missionsDone: hud.menus.s.missionsDone || [],
     weapon: hud.menus.s.weapon, sound: hud.menus.s.sound,
     quality: hud.menus.s.quality, lastSeen: Date.now()

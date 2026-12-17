@@ -75,3 +75,79 @@
 /* tiny phones */
 @media (max-height: 340px) { .hm-motd { display: none; } }
 @media (max-width: 640px) { .hm-tabs button { padding: .5em .7em; } .hm-left, .hm-right { width: 28vw; } }
+
+/* ---- bold COD-style type + hero presence */
+.hm-tabs button { font-weight: 800; letter-spacing: .12em; }
+.hm-who { top: clamp(40px, 13vh, 56px); }
+.hm-who b { font-size: clamp(12px, 4.4vh, 21px); letter-spacing: .14em;
+  text-shadow: 0 2px 0 rgba(0,0,0,.85), 0 3px 10px rgba(0,0,0,.6); }
+.hm-who span { font-size: clamp(8px, 2.5vh, 12px); }
+.hm-hero { width: min(42vw, 500px); }
+.hm-card b { font-size: clamp(11px, 3.4vh, 15px); }
+.hm-qt b { text-transform: uppercase; }
+
+/* ---- daily challenges (right column) */
+.hm-box h4 span { float: right; font-size: clamp(7px, 2vh, 9px); letter-spacing: .16em; color: #7d8f8f; font-weight: 700; }
+.ch { position: relative; padding: 4px 0 3px; border-top: 1px solid rgba(255,255,255,.06); }
+.ch:first-of-type { border-top: 0; }
+.ch-t { display: flex; align-items: center; gap: 6px; }
+.ch-t b { flex: 1; font-size: clamp(8px, 2.4vh, 10px); letter-spacing: .08em; color: #e7eeee;
+  font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ch-t span { font-size: clamp(8px, 2.2vh, 10px); color: #ffd45e; font-weight: 800; white-space: nowrap; }
+.ch-bar { height: 3px; background: rgba(255,255,255,.09); margin-top: 3px; }
+.ch-bar u { display: block; height: 100%; background: linear-gradient(90deg, var(--hgd), var(--hg)); transition: width .3s; }
+.ch-claim { flex: 0 0 auto; background: var(--hg); color: #04120a; border: 0;
+  font: inherit; font-weight: 900; font-size: clamp(8px, 2.3vh, 10px); letter-spacing: .06em;
+  padding: 3px 8px; cursor: pointer; }
+.ch-claim:active { filter: brightness(1.2); }
+.ch-done { flex: 0 0 auto; font-style: normal; color: var(--hg);
+  font-weight: 900; font-size: clamp(8px, 2.3vh, 10px); letter-spacing: .06em; white-space: nowrap; }
+.ch-rw { flex: 0 0 auto; font-style: normal; color: #ffd45e;
+  font-weight: 900; font-size: clamp(8px, 2.3vh, 10px); letter-spacing: .06em; }
+.ch.ok .ch-t b { color: #9fe3b4; }
+
+/* ---- battle pass sheet */
+.bp-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.bp-title { color: #ffd45e; font-weight: 900; font-style: italic; font-size: clamp(17px, 5vh, 26px);
+  letter-spacing: .1em; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+.bp-title small { display: block; font-size: clamp(8px, 2.3vh, 11px); letter-spacing: .26em; color: #aeb9b9; font-style: normal; font-weight: 800; }
+.bp-tier { display: flex; align-items: center; gap: 8px; }
+.bp-tier i { font-style: normal; background: linear-gradient(160deg, #ffe27a, #c28a10); color: #241a02;
+  font-weight: 900; font-size: clamp(8px, 2.4vh, 10px); letter-spacing: .18em; padding: 5px 10px 6px;
+  transform: skewX(-10deg); }
+.bp-tier i b { display: block; font-size: clamp(15px, 4.6vh, 22px); letter-spacing: .06em; }
+.bp-tier span { font-size: clamp(8px, 2.4vh, 11px); letter-spacing: .12em; color: #aeb9b9; }
+.bp-tier span b { color: #ffd45e; }
+.bp-track { display: flex; gap: 6px; overflow-x: auto; padding: 8px 2px 10px; scroll-snap-type: x proximity; }
+.bp-track::-webkit-scrollbar { height: 5px; }
+.bp-track::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); }
+.bp-card { flex: 0 0 84px; height: 96px; scroll-snap-align: center; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 3px; font: inherit; cursor: pointer; padding: 6px 4px;
+  background: var(--card); border: 1px solid var(--cardl); color: #cfd6d6; }
+.bp-card i { font-style: normal; font-weight: 900; font-size: 10px; letter-spacing: .18em; color: #7d8f8f; }
+.bp-card b { font-size: 9px; font-weight: 900; letter-spacing: .1em; color: #e7eeee; display: flex;
+  flex-direction: column; align-items: center; gap: 2px; }
+.bp-card b u { text-decoration: none; font-size: 15px; color: #ffd45e; }
+.bp-card span { font-size: 8px; font-weight: 900; letter-spacing: .14em; color: #7d8f8f; }
+.bp-card:disabled { cursor: default; opacity: .55; }
+.bp-card.ready { border-color: #ffd45e; background: rgba(255,212,94,.10); opacity: 1; }
+.bp-card.ready span { color: #ffd45e; }
+.bp-card.ready:active { filter: brightness(1.25); }
+.bp-card.got { border-color: rgba(89,196,106,.55); opacity: 1; }
+.bp-card.got span { color: var(--hg); }
+.bp-card.got b u { color: #9fe3b4; }
+
+/* ---- portrait phones: keep every region reachable, nothing clipped */
+@media (orientation: portrait) {
+  .hm-top { height: clamp(30px, 8vh, 42px); }
+  .hm-tabs { max-width: 58vw; overflow-x: auto; scrollbar-width: none; }
+  .hm-tabs::-webkit-scrollbar { display: none; }
+  .hm-tabs button { font-size: 9px; padding: .45em .55em; letter-spacing: .06em; }
+  .hm-hero { width: min(46vw, 300px); }
+  .hm-who { top: clamp(34px, 9.5vh, 46px); }
+  .hm-who b { font-size: clamp(11px, 3.4vh, 15px); }
+  .hm-left, .hm-right { width: min(30vw, 200px); top: clamp(36px, 10vh, 52px); }
+  .hm-right .hm-motd { display: none; }
+  .hm-chip { font-size: 10px; padding: 3px 7px; }
+  .hm-gear { width: 24px; height: 24px; font-size: 12px; }
+}

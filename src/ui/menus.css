@@ -38,7 +38,7 @@
 .mm-panel { flex: 0 1 auto; align-self: flex-start; width: 100%; max-height: 100%; min-height: 0; overflow-y: auto; background: var(--panel); border: 1px solid var(--line);
   border-radius: 3px; padding: 12px 14px; backdrop-filter: blur(4px); -webkit-overflow-scrolling: touch; }
 .mm-panel[hidden] { display: none; }
-.mm-h { font-size: 11px; letter-spacing: .28em; color: var(--acc2); font-weight: 800; margin: 0 0 8px; }
+.mm-h { font-size: clamp(14px, 4vh, 20px); letter-spacing: .14em; color: #fff; font-weight: 900; font-style: italic; margin: 0 0 10px; padding-left: 10px; border-left: 3px solid var(--acc); line-height: 1.15; }
 .mm-p { font-size: 12px; letter-spacing: .08em; line-height: 1.7; color: #9fbcbb; text-transform: none; margin: 0 0 10px; }
 .mm-keys { font-size: 11px; letter-spacing: .12em; line-height: 1.9; color: var(--txt); }
 .mm-keys b { color: var(--teal); font-weight: 700; }
