@@ -17,6 +17,7 @@ import { AudioFX } from './core/audio.js';
 import { buildWorld } from './world/index.js';
 import { buildEffects } from './world/effects.js';
 import { createSupplies } from './player/supplies.js';
+import { Missions } from './missions/missions.js';
 import { mergeStatic } from './world/merge.js';
 import { FPControls } from './player/controls.js';
 import { Weapon } from './player/weapon.js';
@@ -84,6 +85,7 @@ const game = {
   onZombieKilled() {
     this.kills++;
     this.supplies?.earn(10);
+    this.missions?.onKill();
     hud.notify('ZOMBIE DOWN');
   },
   heal(amount) {
@@ -124,7 +126,10 @@ function killPlayer() {
   weapon?.setFireHeld(false);
   audio.engineStop();
   game.hideViewmodel(true);
-  setTimeout(() => hud.die(game.kills, game.survived, zombieMgr.wave), 900);
+  setTimeout(() => {
+    game.missions?.abort();
+    hud.die(game.kills, game.survived, zombieMgr.wave);
+  }, 900);
 }
 
 function respawnPlayer() {
@@ -132,6 +137,7 @@ function respawnPlayer() {
   game.health = 100;
   game.kills = 0;
   game.survived = 0;
+  game.missions?.abort();
   audio.engineStop();
   zombieMgr.reset();
   game.supplies.reset();
@@ -246,9 +252,21 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   controls.onInteract = () => tryInteract();
   const radar = new Radar({ hud, game, camera });
   const lockon = new LockOn({ camera, controls, game, weapon, hud });
+  const missions = new Missions({
+    scene, game, hud, zombieMgr, camera,
+    nav: { isWalkable },
+    onDone: (id) => hud.menus.markMissionDone(id)
+  });
+  game.missions = missions;
   controls.onLock = hud.onLock = () => { if (!game.paused && game.mode === 'walk' && !game.dead) lockon.toggle(); };
 
-  hud.onStart = () => { audio.init(); audio.ctx?.resume?.(); applySound(); controls.lock(); };
+  hud.onStart = () => {
+    audio.init(); audio.ctx?.resume?.(); applySound();
+    const mission = hud.missionToStart;
+    hud.missionToStart = null;
+    controls.lock();
+    if (mission) missions.start(mission);   // campaign deploy (free roam = no mission)
+  };
   hud.onResume = () => { game.paused = false; audio.ctx?.resume?.(); controls.lock(); };
   hud.onFire = () => { if (!game.paused) fireAction(); };
   hud.onFireHeld = (v) => weapon.setFireHeld(v);
@@ -269,6 +287,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     document.exitPointerLock?.();
     game.paused = false;
     audio.ctx?.resume?.();
+    game.missions?.abort();
     respawnPlayer();
     hud.el.pause.classList.add('hidden');
     hud.el.death.classList.add('hidden');
@@ -378,6 +397,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
 
       // footsteps (one per head-bob step) + heartbeat when hurt badly
       if (game.mode === 'walk' && !game.dead) {
+        game.missions?.update(dt);   // campaign objectives
         const ms = controls.moveState;
         const step = Math.floor(ms.bobPhase / Math.PI);
         if (ms.moving && step !== game._lastStep) audio.footstep(ms.sprinting);

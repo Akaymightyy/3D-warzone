@@ -91,6 +91,9 @@ export class HUD {
         </div>
         <div class="vitals">SECTOR 7 &mdash; OUTBREAK DISTRICT</div>
         <div class="notify" id="notify"></div>
+        <div class="mbanner" id="mbanner"></div>
+        <div class="mobj" id="mobj"></div>
+        <div class="mmark" id="mmark"><i></i><span>OBJECTIVE</span></div>
         <div class="driveprompt hidden" id="driveprompt">PRESS <b>E</b> — DRIVE</div>
         <div class="vignette" id="vignette"></div>
         <button class="qbtn" id="qbtn">GFX: AUTO</button>
@@ -126,6 +129,9 @@ export class HUD {
     this.killCountEl = document.getElementById('killCount');
     this.survTimeEl = document.getElementById('survTime');
     this.notifyEl = document.getElementById('notify');
+    this.bannerEl = document.getElementById('mbanner');
+    this.objEl = document.getElementById('mobj');
+    this.markEl = document.getElementById('mmark');
     this.driveEl = document.getElementById('driveprompt');
     this.vignetteEl = document.getElementById('vignette');
     this.hitmarkerEl = this.el.hud.querySelector('.hitmarker');
@@ -310,6 +316,43 @@ export class HUD {
     this.notifyEl.classList.add('show');
     clearTimeout(this._notifyTimer);
     this._notifyTimer = setTimeout(() => this.notifyEl.classList.remove('show'), 1600);
+  }
+
+  /** cinematic mission banner: kind = mission | objective | warning | success */
+  banner(kind, title, sub = '') {
+    this._banners ||= [];
+    this._banners.push({ kind, title, sub });
+    if (!this._bannerBusy) this._nextBanner();
+  }
+
+  _nextBanner() {
+    const b = (this._banners || []).shift();
+    if (!b) { this._bannerBusy = false; return; }
+    this._bannerBusy = true;
+    const el = this.bannerEl;
+    el.className = `mbanner show ${b.kind}`;
+    el.innerHTML = `<div class="t"></div><div class="s"></div>`;
+    el.querySelector('.t').textContent = b.title;
+    el.querySelector('.s').textContent = b.sub;
+    clearTimeout(this._bannerTimer);
+    this._bannerTimer = setTimeout(() => {
+      el.classList.remove('show');
+      setTimeout(() => this._nextBanner(), 260);
+    }, 2400);
+  }
+
+  /** persistent objective line, e.g. "REACH THE RESCUE HOUSE · 84m" */
+  setObjective(text, dist = null) {
+    if (!text) { this.objEl.classList.remove('show'); return; }
+    this.objEl.textContent = dist != null ? `${text} · ${Math.round(dist)}m` : text;
+    this.objEl.classList.add('show');
+  }
+
+  /** world-marker chip projected from 3D (null hides it) */
+  setMarker(pos) {
+    if (!pos || pos.behind) { this.markEl.classList.remove('show'); return; }
+    this.markEl.classList.add('show');
+    this.markEl.style.transform = `translate(${pos.x}px, ${pos.y}px)`;
   }
 
   showDrivePrompt(show, driving = false) {

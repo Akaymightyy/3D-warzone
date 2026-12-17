@@ -33,6 +33,7 @@ export class ZombieManager {
     this.onProgress = onProgress;
 
     this.zombies = [];
+    this.wavesEnabled = true;   // campaign missions freeze the street waves
     this.spawnIdx = 0;
     this.spawnTimer = 0.5;      // first zombie arrives almost immediately
     this._resetWaves();
@@ -449,14 +450,38 @@ export class ZombieManager {
     s.life = 0.4;
   }
 
+  /**
+   * Campaign spawn: activate a pool zombie at an exact spot (guards, ambushes).
+   * opts: { state = STATE.CHASE, hp = null } — returns the zombie or null.
+   */
+  spawnAt(x, zc, opts = {}) {
+    const z = this.zombies.find((q) => !q.active);
+    if (!z) return null;
+    z.pos.set(x, 0, zc);
+    const hp = opts.hp ?? CONFIG.zombies.hp * 1.1;
+    z.hp = z.maxHp = hp;
+    z.speed = CONFIG.zombies.chaseMin + Math.random() * (CONFIG.zombies.chaseMax - CONFIG.zombies.chaseMin);
+    z.holder.scale.setScalar(1);
+    z.state = opts.state ?? 1;
+    z.active = true;
+    z.deadT = 0; z.staggerT = 0; z.attackCd = 0; z.lungeT = -1;
+    z.holder.visible = true;
+    z.holder.position.copy(z.pos);
+    z.holder.rotation.set(0, Math.random() * Math.PI * 2, 0);
+    z.yaw = z.targetYaw = z.holder.rotation.y;
+    return z;
+  }
+
   /* ------------------------------------------------------------ update */
   update(dt, playerPos, playerAlive) {
     this.time += dt;
     const cfg = CONFIG.zombies;
 
-    // spawner — keep the streets populated
+    // spawner — keep the streets populated (missions take over)
     const active = this.zombies.reduce((a, z) => a + (z.active && z.state !== STATE.DEAD ? 1 : 0), 0);
-    if (this.wState === 'rest') {
+    if (!this.wavesEnabled) {
+      /* mission mode: no wave machine; placed zombies + AI continue below */
+    } else if (this.wState === 'rest') {
       if (playerAlive) { this.restT -= dt; if (this.restT <= 0) this._startWave(); }
     } else {
       this.spawnTimer -= dt;

@@ -40,6 +40,7 @@ export class Weapon {
 
     this.raycaster = new THREE.Raycaster();
     this.raycaster.far = 140;
+    this.raycaster.camera = this.camera;   // sprites need it; we filter them out anyway
 
     // pooled fx
     this.tracers = [];
@@ -256,6 +257,16 @@ export class Weapon {
 
   setFireHeld(v) { this.fireHeld = v; }
 
+  /** shootables flattened to solid meshes — sprites (muzzle flash, blood) crash Sprite.raycast */
+  _solidTargets() {
+    const out = [];
+    for (const s of this.shootables) {
+      if (s.isMesh) { out.push(s); continue; }
+      s.traverse((n) => { if (n.isMesh) out.push(n); });
+    }
+    return out;
+  }
+
   tryFire() {
     const st = this.state;
     if (st.reloading || this.cooldown > 0 || this.switching >= 0) return;
@@ -300,7 +311,7 @@ export class Weapon {
     const dir = new THREE.Vector3();
     this.camera.getWorldDirection(dir);
     this.raycaster.set(origin, dir);
-    const hits = this.raycaster.intersectObjects(this.shootables, true);
+    const hits = this.raycaster.intersectObjects(this._solidTargets(), false);
     let hitDist = hits.length ? hits[0].distance : Infinity;
     let hitPoint = hits.length ? hits[0].point : null;
     let hitNormal = hits.length && hits[0].face
@@ -641,7 +652,7 @@ export class Weapon {
       const step = r.obj.position.distanceTo(prev);
       this.raycaster.set(prev, r.obj.position.clone().sub(prev).normalize());
       this.raycaster.far = Math.max(step, 0.5);
-      const hits = this.raycaster.intersectObjects(this.shootables, true);
+      const hits = this.raycaster.intersectObjects(this._solidTargets(), false);
       let boom = hits.length ? hits[0].point : null;
       for (const z of this.game.zombieTargets()) {
         if (r.obj.position.distanceTo(z.pos.clone().setY(z.pos.y + 1)) < 1.1) {

@@ -254,3 +254,7 @@
 #death #redeploybtn { order: -1; margin-bottom: 8px; padding: clamp(10px, 3.2vh, 18px) 26px; font-size: clamp(18px, 5.4vh, 28px); letter-spacing: .36em; font-weight: 900; color: #fff;
   background: linear-gradient(90deg, rgba(205,48,22,.95), rgba(140,24,10,.8)); border-left: 5px solid #ff9a80;
   clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%); box-shadow: 0 0 28px rgba(205,48,22,.3); }
+
+.cmp-m.done { border-color: rgba(89,196,106,.5); }
+.cmp-m.done i { color: #59c46a; }
+.cmp-m:disabled { cursor: default; }

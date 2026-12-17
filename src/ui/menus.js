@@ -5,6 +5,7 @@
  */
 import './menus.css';
 import { CONFIG } from '../config.js';
+import { MISSIONS } from '../missions/missions.js';
 
 const LS = 'wz_menu_v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } };
@@ -69,16 +70,7 @@ export class Menus {
             <p class="mm-p">The outbreak has taken the city. Loot ammo and medkits, survive each wave, find the truck.</p>
             <div class="hints" id="hints"></div>
           </div>
-          <div class="mm-panel" data-pane="campaign" hidden>
-            <h3 class="mm-h">CAMPAIGN</h3>
-            <p class="mm-p">Story operations deploy with the next update. FREE ROAM survival is live now.</p>
-            <div class="cmp">
-              <div class="cmp-m locked"><b>M01</b><span>THE RESCUE OPERATION</span><i>LOCKED</i></div>
-              <div class="cmp-m locked"><b>M02</b><span>SUPPLY RUN</span><i>LOCKED</i></div>
-              <div class="cmp-m locked"><b>M03</b><span>THE LOST SQUAD</span><i>LOCKED</i></div>
-              <div class="cmp-m locked"><b>M04</b><span>NIGHTFALL</span><i>LOCKED</i></div>
-            </div>
-          </div>
+          <div class="mm-panel" data-pane="campaign" hidden></div>
           <div class="mm-panel" data-pane="loadout" hidden></div>
           <div class="mm-panel" data-pane="settings" hidden></div>
           <div class="mm-panel" data-pane="credits" hidden>
@@ -98,8 +90,39 @@ export class Menus {
       b.addEventListener('click', () => this._tab(b.dataset.tab)));
     o.querySelector('.mm-close').addEventListener('click', () => this._tab(null));
     this._renderLoadout();
+    this._renderCampaign();
     this._renderSettings(o.querySelector('[data-pane="settings"]'));
     this.refresh();
+  }
+
+  /** campaign pane: live missions deploy, locked ones wait for content */
+  _renderCampaign() {
+    const pane = this.main.querySelector('[data-pane="campaign"]');
+    const done = new Set(this.s.missionsDone || []);
+    pane.innerHTML = `
+      <h3 class="mm-h">CAMPAIGN</h3>
+      <p class="mm-p">Pick an operation. Rewards land in your Warzone Credits.</p>
+      <div class="cmp">${MISSIONS.map((m) => {
+        const isDone = done.has(m.id);
+        const live = !m.locked;
+        return `<button class="cmp-m ${live ? '' : 'locked'} ${isDone ? 'done' : ''}" data-mission="${m.id}" ${live ? '' : 'disabled'}>
+          <b>${m.id.toUpperCase()}</b><span>${m.name}</span>
+          <i>${isDone ? 'COMPLETED &#10003;' : live ? 'DEPLOY &#9656;' : 'LOCKED'}</i>
+        </button>`;
+      }).join('')}</div>`;
+    pane.querySelectorAll('[data-mission]:not(.locked)').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.hud.missionToStart = b.dataset.mission;
+        this._tab(null);
+        this.hud.onStart && this.hud.onStart();
+      }));
+  }
+
+  /** Missions manager reports a completed operation */
+  markMissionDone(id) {
+    this.s.missionsDone = [...new Set([...(this.s.missionsDone || []), id])];
+    this.persist();
+    this._renderCampaign();
   }
 
   _tab(name) {

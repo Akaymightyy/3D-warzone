@@ -47,8 +47,14 @@ export class LockOn {
     const d = this._v.copy(this._aim).sub(this._eye).normalize();
     this._ray.set(this._eye, d);
     this._ray.far = Math.max(0.1, dist - 0.8);
-    return this.weapon.shootables.length === 0 ||
-      this._ray.intersectObjects(this.weapon.shootables, true).length === 0;
+    if (this.weapon.shootables.length === 0) return true;
+    // solid meshes only — sprites (muzzle flash, blood) crash Sprite.raycast
+    const solids = [];
+    for (const s of this.weapon.shootables) {
+      if (s.isMesh) { solids.push(s); continue; }
+      s.traverse((n) => { if (n.isMesh) solids.push(n); });
+    }
+    return this._ray.intersectObjects(solids, false).length === 0;
   }
 
   _acquire(cone = CONE) {

@@ -172,6 +172,51 @@ canvas { touch-action: none; }
   pointer-events: none;
 }
 .notify.show { opacity: 1; }
+/* ---- campaign: cinematic banner, objective line, world marker ---- */
+.mbanner {
+  position: absolute; left: 50%; top: 12%; transform: translateX(-50%) translateY(-8px);
+  text-align: center; opacity: 0; transition: opacity .26s, transform .26s;
+  pointer-events: none; max-width: 86%;
+}
+.mbanner.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.mbanner .t {
+  font-weight: 900; letter-spacing: .22em; font-size: clamp(17px, 4.2vh, 30px);
+  color: #eef7f5; text-shadow: 0 2px 14px rgba(0,0,0,.85);
+}
+.mbanner .s {
+  margin-top: 5px; font-size: clamp(10px, 2.1vh, 13px); letter-spacing: .08em;
+  color: #b9c8c5; text-shadow: 0 2px 8px rgba(0,0,0,.8); line-height: 1.35;
+}
+.mbanner::before {
+  content: ''; display: block; width: 120px; height: 2px; margin: 0 auto 8px;
+  background: var(--teal, #3fb5ad); box-shadow: 0 0 10px rgba(63,181,173,.7);
+}
+.mbanner.warning::before { background: #e8a13a; box-shadow: 0 0 10px rgba(232,161,58,.7); }
+.mbanner.warning .t { color: #ffd98a; }
+.mbanner.success::before { background: #59c46a; box-shadow: 0 0 10px rgba(89,196,106,.7); }
+.mbanner.success .t { color: #a8e8b2; }
+.mbanner.mission::before { width: 190px; }
+.mobj {
+  position: absolute; left: 50%; top: calc(44px + env(safe-area-inset-top)); transform: translateX(-50%);
+  font-size: 12px; font-weight: 700; letter-spacing: .14em; color: #cfe8e4;
+  background: rgba(6,16,20,.62); border: 1px solid rgba(63,181,173,.4); border-radius: 2px;
+  padding: 5px 14px; opacity: 0; transition: opacity .25s; pointer-events: none;
+  font-family: 'Segoe UI', system-ui, sans-serif; white-space: nowrap; max-width: 88%;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.mobj.show { opacity: 1; }
+.mmark {
+  position: fixed; left: 0; top: 0; z-index: 11; pointer-events: none;
+  margin: -34px 0 0 -10px; opacity: 0; transition: opacity .2s; will-change: transform;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.mmark.show { opacity: 1; }
+.mmark i {
+  width: 14px; height: 14px; border: 2px solid #3fd6c8; transform: rotate(45deg);
+  background: rgba(63,214,200,.18); box-shadow: 0 0 10px rgba(63,214,200,.65);
+}
+.mmark span { font-size: 8px; font-weight: 800; letter-spacing: .18em; color: #9fe8df; text-shadow: 0 1px 4px #000; }
+
 
 .driveprompt {
   position: absolute; left: 50%; top: 60%; transform: translateX(-50%);
