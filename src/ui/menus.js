@@ -55,10 +55,11 @@ export class Menus {
     this._buildMain();
     this._buildPause();
     this._renderChal();
-    Account.onAccount(() => this._renderAccount());   // live account state
+    Account.onAccount(() => { this._renderAccount(); this._renderWho(); });   // live account state
   }
 
-  persist() { save(this.s); }
+  persist() {
+    queueMicrotask(() => this._renderWho()); save(this.s); }
 
   /* ------------------------------------------------------------- main */
   _buildMain() {
@@ -87,7 +88,7 @@ export class Menus {
         </header>
 
         <div class="hm-hero"><canvas id="hmcv"></canvas><div class="hm-msg" id="hmmsg"></div></div>
-        <div class="hm-who"><b id="hmop">RECRUIT</b><span id="hmtag">STANDARD ISSUE</span></div>
+        <div class="hm-who"><b id="hmop">RECRUIT</b><span id="hmtag">STANDARD ISSUE</span><span id="hmid" class="hm-id"></span></div>
 
         <aside class="hm-left">
           <div class="hm-quick">
@@ -562,7 +563,20 @@ export class Menus {
     });
   }
 
+  /** "NAME · LOGGED IN / GUEST" in the main menu header and pause menu */
+  _renderWho() {
+    const acc = Account.currentAccount();
+    const text = `${this.s.name || acc.name || 'OPERATOR'} \u00b7 ${acc.signedIn && !acc.isGuest ? 'LOGGED IN' : 'GUEST'}`;
+    this.main?.querySelectorAll('#hmid').forEach((e) => { e.textContent = text; });
+    if (this.pause) {
+      let w = this.pause.querySelector('.pm-who');
+      if (!w) { w = document.createElement('div'); w.className = 'pm-who'; this.pause.prepend(w); }
+      w.textContent = text;
+    }
+  }
+
   showPause(kills, seconds) {
+    this._renderWho();
     this.pause.querySelector('#pmk').textContent = kills;
     this.pause.querySelector('#pmt').textContent = fmtTime(seconds);
     this.pause.querySelector('#pmkeys').innerHTML = controlRows(this.hud.isTouch);
