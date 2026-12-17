@@ -22,3 +22,8 @@ The Ferrari was generated with Tripo.
 ## Sound effects (CC0 / public domain)
 Zombie voices, creature growls/roars, gunshots and gun handling sounds come from CC0 packs on OpenGameArt
 (zombie sound pack, 80 CC0 creature SFX, gunshots, War on Water SFX, gun reload click). No attribution required; thanks to the authors.
+
+## Operator skins (uploaded by the owner — add author credit/licence if required)
+- `public/models/skins/army_frank.glb` — "Frank – Army Man" (Mixamo-rigged)
+- `public/models/skins/army_lowpoly.glb` — "Army Man Rigged Model"
+- `public/models/skins/army_uniform.glb` — "Army Uniform"
