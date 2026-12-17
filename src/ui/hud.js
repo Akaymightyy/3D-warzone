@@ -53,10 +53,18 @@ export class HUD {
           <div class="dstats" id="deathstats"></div>
           <div class="newrec hidden" id="newrec">NEW RECORD</div>
           <div class="deploy" id="redeploybtn">REDEPLOY</div>
+          <div class="deploy ghost" id="deathshare">SHARE SCORE</div>
           <div class="deploy ghost" id="deathmenu">MAIN MENU</div>
         </div>
       </div>`);
     this.root.appendChild(this.el.death);
+    this.el.death.querySelector('#deathshare').addEventListener('click', async () => {
+      const text = this._shareText || '';
+      try {
+        if (navigator.share) await navigator.share({ title: 'OVERGROWN', text });
+        else { await navigator.clipboard.writeText(text); this.el.death.querySelector('#deathshare').textContent = 'COPIED!'; }
+      } catch (e) { /* cancelled */ }
+    });
 
     // crosshair + hitmarker + survival stats
     this.el.hud = el(`
@@ -335,15 +343,16 @@ export class HUD {
     this.onQuality && this.onQuality(idx);
   }
 
-  die(kills, seconds) {
+  die(kills, seconds, wave = 0) {
     const rec = this.menus.recordRun(kills, seconds);
     const m = Math.floor(seconds / 60);
     const s = Math.floor(seconds % 60);
     const bm = Math.floor(this.menus.s.bestTime / 60);
     const bs = Math.floor(this.menus.s.bestTime % 60);
     const stats = document.getElementById('deathstats');
-    stats.innerHTML = `${kills} zombies eliminated &nbsp;&bull;&nbsp; survived ${m}m ${s}s`
+    stats.innerHTML = `${wave ? `reached wave ${wave} &nbsp;&bull;&nbsp; ` : ''}${kills} zombies eliminated &nbsp;&bull;&nbsp; survived ${m}m ${s}s`
       + `<div class="bestline">best ${this.menus.s.bestKills} kills &bull; ${bm}m ${bs}s</div>`;
+    this._shareText = `I survived ${m}m ${s}s${wave ? ` and reached wave ${wave}` : ''} with ${kills} kills in OVERGROWN Zombie Warzone. Beat that! ${location.origin}`;
     document.getElementById('newrec').classList.toggle('hidden', !(rec.newBestKills || rec.newBestTime));
     this.el.hud.classList.add('hidden');
     if (this.el.touch) this.el.touch.classList.add('hidden');

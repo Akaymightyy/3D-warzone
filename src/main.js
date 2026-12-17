@@ -121,7 +121,7 @@ function killPlayer() {
   weapon?.setFireHeld(false);
   audio.engineStop();
   game.hideViewmodel(true);
-  setTimeout(() => hud.die(game.kills, game.survived), 900);
+  setTimeout(() => hud.die(game.kills, game.survived, zombieMgr.wave), 900);
 }
 
 function respawnPlayer() {
