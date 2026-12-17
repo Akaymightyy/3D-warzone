@@ -92,6 +92,11 @@ export class Weapon {
       model.position.sub(center);
       model.position.z += 0.28;
       if (def.projectile) { model.position.z -= 0.3; model.position.y -= 0.04; model.position.x += 0.05; }
+      if (def.modelAdjust) {   // per-weapon hand fitting: [scaleMul, dx, dy, dz]
+        const [sm, dx, dy, dz] = def.modelAdjust;
+        model.scale.multiplyScalar(sm);
+        model.position.x += dx; model.position.y += dy; model.position.z += dz;
+      }
       model.updateMatrixWorld(true);
       box.setFromObject(model);
       const muzzleZ = box.min.z;
@@ -496,8 +501,8 @@ export class Weapon {
     const narrow = THREE.MathUtils.clamp(this.camera.aspect / 1.7, 0.4, 1);
     g.position.set(
       THREE.MathUtils.lerp(0.14 * narrow + Math.max(0, this.camera.aspect - 1) * 0.14, def.adsPosition[0], adsLerp),
-      THREE.MathUtils.lerp(-0.16, def.file === 'rifle.glb' ? -0.07 : -0.09, adsLerp),
-      THREE.MathUtils.lerp(-0.86, -0.62, adsLerp)
+      THREE.MathUtils.lerp(-0.16, def.adsY ?? (def.file === 'rifle.glb' ? -0.07 : -0.09), adsLerp),
+      THREE.MathUtils.lerp(-0.86, def.adsZ ?? -0.62, adsLerp)
     );
     g.rotation.set(
       THREE.MathUtils.lerp(hr[0], 0, adsLerp),

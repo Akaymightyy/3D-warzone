@@ -400,7 +400,7 @@ export const CONFIG = {
     {
       file: 'gun_ar15.glb', name: 'AR-15 5.56',
       auto: true, bolt: false, cooldown: 0.092, magSize: 30, reserve: 90, reserveMax: 210,
-      reloadTime: 2.2, damage: 30, adsFov: 55,
+      reloadTime: 2.2, damage: 30, adsFov: 55, adsZ: -0.8,
       hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.115, -0.32],
       hipRotation: [0.02, -0.09, 0.02],
       recoilZ: 0.04, recoilX: 0.018, kickPitch: 0.009, kickYaw: 0.007,
@@ -413,7 +413,7 @@ export const CONFIG = {
       hipPosition: [0.22, -0.26, -0.42], adsPosition: [0.0, -0.16, -0.3],
       hipRotation: [0.02, -0.08, 0.02],
       recoilZ: 0.12, recoilX: 0.05, kickPitch: 0.04, kickYaw: 0.02,
-      flashSize: 0.5, sound: 'rpgLaunch', fitLength: 0.8
+      flashSize: 0.5, sound: 'rpgLaunch', fitLength: 0.8, modelAdjust: [1.3, -0.05, 0.1, 0.3], adsZ: -1.1, adsY: -0.03
     }
   ],
 
