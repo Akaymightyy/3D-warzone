@@ -216,6 +216,12 @@ export class AudioFX {
     if (n && this._play(n, { gain: 0.9, rate: 0.95 + Math.random() * 0.1, wet: 0.25 })) return;
     this.zombieGroan(0.5, 1.9);
   }
+  /** BRUTE ALPHA: same roar samples, pitched down and wet for size */
+  bossRoar() {
+    const n = this._pick('roar', ['02', '04', '05']);
+    if (n && this._play(n, { gain: 1, rate: 0.62, wet: 0.4 })) return;
+    this.zombieGroan(0.9, 0.7);
+  }
   zombieAttack(pan = 0) {
     const n = this._pick('gr', ['01', '02', '03', '04', '05']);
     if (!n || !this._play(n, { gain: 0.9, rate: 0.85 + Math.random() * 0.2, pan })) this.zombieGroan(0.4, 1.2, pan);

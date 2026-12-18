@@ -90,6 +90,10 @@ export class HUD {
           <div class="stat timer" id="survTime">00:00</div>
         </div>
         <div class="vitals">SECTOR 7 &mdash; OUTBREAK DISTRICT</div>
+        <div class="bossbar hidden" id="bossbar">
+          <div class="bossname" id="bossname">BRUTE ALPHA</div>
+          <div class="bosshp"><div class="bossfill" id="bossfill"></div></div>
+        </div>
         <div class="notify" id="notify"></div>
         <div class="mbanner" id="mbanner"></div>
         <div class="mobj" id="mobj"></div>
@@ -147,6 +151,9 @@ export class HUD {
     this.rescueEl = document.getElementById('rescueprompt');
     this.vignetteEl = document.getElementById('vignette');
     this.hitmarkerEl = this.el.hud.querySelector('.hitmarker');
+    this.bossEl = document.getElementById('bossbar');
+    this.bossNameEl = document.getElementById('bossname');
+    this.bossFillEl = document.getElementById('bossfill');
 
     // hints text
     const hints = document.getElementById('hints');
@@ -449,6 +456,15 @@ export class HUD {
       this.hitmarkerEl.classList.remove('show');
       this.hitmarkerEl.classList.remove('kill');
     }, kill ? 260 : 140);
+  }
+
+  /** BRUTE ALPHA boss bar — pass null to hide. */
+  setBoss(b) {
+    if (!this.bossEl) return;
+    if (!b) { this.bossEl.classList.add('hidden'); return; }
+    this.bossEl.classList.remove('hidden');
+    if (b.name) this.bossNameEl.textContent = b.name;
+    this.bossFillEl.style.width = `${Math.round(Math.min(1, Math.max(0, b.pct)) * 100)}%`;
   }
 
   showPause(kills = 0, seconds = 0) {

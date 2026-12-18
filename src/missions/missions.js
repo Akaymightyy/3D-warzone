@@ -226,6 +226,7 @@ export class Missions {
     for (const z of this.zombies.zombies) {
       if (z.active && z.state !== 3) { z.active = false; z.holder.visible = false; }
     }
+    this.game.onBossHp?.(null);   // mission mode: no boss bar
     // house guards, placed around the rescue house (wander until spotted)
     const [hx, hz] = m.objectives[0].pos;
     this.guards = null;

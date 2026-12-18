@@ -105,6 +105,9 @@ const game = {
   },
   onWaveCount(w, left, st) { waveUI.setCount(w, left, st); },
   onSuper() { hud.notify('SOMETHING BIG IS HUNTING YOU'); },
+  onBoss() { hud.notify('BRUTE ALPHA HAS ENTERED THE ZONE'); },
+  onBossDown() { hud.notify('BRUTE ALPHA DOWN — +250 CREDITS'); },
+  onBossHp(z) { hud.setBoss(z ? { name: 'BRUTE ALPHA', pct: z.hp / z.maxHp } : null); },
   onZombieKilled() {
     this.kills++;
     this.supplies?.earn(10);
