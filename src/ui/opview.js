@@ -104,22 +104,23 @@ function poseWithGun(holder, gunObj, gunLen) {
   const C = sL.clone().add(sR).multiplyScalar(0.5);
   const A = wp(B.rUp).distanceTo(wp(B.rFo)) + wp(B.rFo).distanceTo(wp(B.rHa));
 
-  // gun placement + orientation
-  const g = fwd.clone().addScaledVector(up, -0.10).addScaledVector(side, 0.20).normalize();
+  // low-ready ("patrol") carry: stock tucked against the right ribs, muzzle forward and down
+  const g = fwd.clone().multiplyScalar(0.90).addScaledVector(up, -0.42).addScaledVector(side, 0.12).normalize();
   const gz = g.clone().negate();
   const gx = new V().crossVectors(up, gz).normalize();
   const gy = new V().crossVectors(gz, gx).normalize();
-  const len = gunLen * A;
-  const centre = C.clone().addScaledVector(fwd, 0.50 * A).addScaledVector(up, -0.43 * A).addScaledVector(side, -0.02 * A);
+  const len = gunLen * Math.max(A, 0.62 * C.y);   // stylised bodies have short arms: scale the gun by body height too
+  const stock = C.clone().addScaledVector(side, -0.10 * A).addScaledVector(up, -0.22 * A).addScaledVector(fwd, 0.10 * A);
+  const centre = stock.clone().addScaledVector(g, 0.5 * len);
   gunObj.scale.setScalar(len);                                   // caller pre-normalises to unit length
   gunObj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(gx, gy, gz));
   gunObj.position.copy(centre);
   holder.add(gunObj);
 
-  const rHand = centre.clone().addScaledVector(g, -0.10 * len).addScaledVector(gy, -0.08 * A);
-  const lHand = centre.clone().addScaledVector(g, 0.30 * len).addScaledVector(gy, -0.03 * A);
-  solveArm(B.rUp, B.rFo, B.rHa, rHand, side.clone().multiplyScalar(-0.6).addScaledVector(up, -1));
-  solveArm(B.lUp, B.lFo, B.lHa, lHand, side.clone().multiplyScalar(0.7).addScaledVector(up, -1));
+  const rHand = stock.clone().addScaledVector(g, 0.28 * len).addScaledVector(gy, -0.09 * A);   // pistol grip
+  const lHand = stock.clone().addScaledVector(g, 0.52 * len).addScaledVector(gy, -0.04 * A);   // handguard
+  solveArm(B.rUp, B.rFo, B.rHa, rHand, side.clone().multiplyScalar(-0.5).addScaledVector(up, -1).addScaledVector(fwd, -0.4));
+  solveArm(B.lUp, B.lFo, B.lHa, lHand, side.clone().multiplyScalar(0.6).addScaledVector(up, -1).addScaledVector(fwd, -0.2));
   return -Math.atan2(fwd.x, fwd.z);
 }
 
@@ -145,7 +146,8 @@ async function loadGun(def) {
  */
 export function createOpView(canvas, msgEl, opts = {}) {
   const spin = opts.spin ?? 0.5;
-  const sway = opts.sway || 0;
+  let dbg = null; try { dbg = JSON.parse(localStorage.getItem('wz.herodbg')); } catch { /* none */ }
+  const sway = dbg ? 0 : (opts.sway || 0);
   let T = 0;
   const [cy, cz, ly] = opts.cam || [1.05, 5.2, 0.95];
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
@@ -174,12 +176,13 @@ export function createOpView(canvas, msgEl, opts = {}) {
       cur = cloneSkinned(m.holder);            // each view gets its own copy
       cur.rotation.y = 0; scene.add(cur); cur.updateMatrixWorld(true);
       let posed = null;
-      if (gun) posed = poseWithGun(cur, cloneSkinned(gun), (gunDef.fitLength ?? 1) * 1.55);
+      if (gun) posed = poseWithGun(cur, cloneSkinned(gun), (gunDef.fitLength ?? 1) * 1.0);
       if (posed !== null) face = posed + 0.35;   // soldier turns to the camera, slight 3/4 view
       else {
         face = o.face || 0;
         if (m.clips[0]) { mixer = new THREE.AnimationMixer(cur.children[0]); mixer.clipAction(m.clips[0]).play(); }
       }
+      if (dbg) { face = (posed ?? 0) + dbg.yaw; }
       cur.rotation.y = face;
       say('');
     } catch { if (alive) say('PREVIEW UNAVAILABLE'); }
