@@ -10,7 +10,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 export const OPERATORS = [
   { id: 'recruit', name: 'RECRUIT', tag: 'STANDARD ISSUE', price: 0, file: '/models/skins/army_lowpoly.glb', fix: [0, 0, Math.PI / 2], face: Math.PI },
   { id: 'trooper', name: 'TROOPER', tag: 'FULL UNIFORM', price: 1200, file: '/models/skins/army_uniform.glb', zoom: 1.3 },
-  { id: 'frank', name: 'SGT. FRANK', tag: 'SPECIAL FORCES', price: 3000, file: '/models/skins/army_frank.glb', zoom: 1.4 }
+  { id: 'frank', name: 'SGT. FRANK', tag: 'SPECIAL FORCES', price: 3000, file: '/models/skins/army_frank.glb', zoom: 1.15 }
 ];
 export const OP_KEY = 'wz.operators.v1';
 export const OP_EVENT = 'wz-operator';
@@ -49,6 +49,96 @@ async function loadModel(o) {
   return out;
 }
 
+
+/* ------------------------------------------------------------------ soldier pose */
+const V = THREE.Vector3, Q = THREE.Quaternion;
+const clean = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, '');
+const BONE_RX = {
+  lUp: /^(lupperarm|mixamorigleftarm)\d/, lFo: /^(lforearm|mixamorigleftforearm)/, lHa: /^(lhand|mixamoriglefthand)\d/,
+  rUp: /^(rupperarm|mixamorigrightarm)\d/, rFo: /^(rforearm|mixamorigrightforearm)/, rHa: /^(rhand|mixamorigrighthand)\d/
+};
+const wp = (o) => o.getWorldPosition(new V());
+
+function aimBone(bone, child, to) {
+  bone.updateWorldMatrix(true, false);
+  const bp = wp(bone);
+  const dq = new Q().setFromUnitVectors(wp(child).sub(bp).normalize(), to.clone().sub(bp).normalize());
+  const wq = bone.getWorldQuaternion(new Q());
+  const pq = bone.parent.getWorldQuaternion(new Q()).invert();
+  bone.quaternion.copy(pq.multiply(dq).multiply(wq));
+  bone.updateMatrixWorld(true);
+}
+
+/** two-bone IK: put the hand on `target`, elbow bent towards `pole` */
+function solveArm(up, fo, ha, target, pole) {
+  const S = wp(up), l1 = S.distanceTo(wp(fo)), l2 = wp(fo).distanceTo(wp(ha));
+  const d = target.clone().sub(S);
+  const dist = Math.min(d.length(), (l1 + l2) * 0.995);
+  d.normalize();
+  const H = S.clone().addScaledVector(d, dist);
+  const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist);
+  const h = Math.sqrt(Math.max(l1 * l1 - a * a, 0));
+  const p = pole.clone().addScaledVector(d, -pole.dot(d)).normalize();
+  aimBone(up, fo, S.clone().addScaledVector(d, a).addScaledVector(p, h));
+  aimBone(fo, ha, H);
+}
+
+/**
+ * Pose a skinned soldier in a low-ready stance holding `gun` (an Object3D, muzzle toward -Z).
+ * Works from the skeleton itself, so it fits any rigged biped (Mixamo, Biped, …).
+ * Returns the yaw that turns the soldier to face +Z (the camera).
+ */
+function poseWithGun(holder, gunObj, gunLen) {
+  holder.updateMatrixWorld(true);
+  const B = {};
+  holder.traverse((o) => {
+    if (!o.isBone) return;
+    const c = clean(o.name);
+    for (const k in BONE_RX) if (!B[k] && BONE_RX[k].test(c)) B[k] = o;
+  });
+  if (Object.keys(BONE_RX).some((k) => !B[k])) return null;
+  const up = new V(0, 1, 0);
+  const sL = wp(B.lUp), sR = wp(B.rUp);
+  const side = sL.clone().sub(sR).normalize();              // character's left
+  const fwd = new V().crossVectors(side, up).normalize();   // direction he faces
+  const C = sL.clone().add(sR).multiplyScalar(0.5);
+  const A = wp(B.rUp).distanceTo(wp(B.rFo)) + wp(B.rFo).distanceTo(wp(B.rHa));
+
+  // gun placement + orientation
+  const g = fwd.clone().addScaledVector(up, -0.10).addScaledVector(side, 0.20).normalize();
+  const gz = g.clone().negate();
+  const gx = new V().crossVectors(up, gz).normalize();
+  const gy = new V().crossVectors(gz, gx).normalize();
+  const len = gunLen * A;
+  const centre = C.clone().addScaledVector(fwd, 0.50 * A).addScaledVector(up, -0.43 * A).addScaledVector(side, -0.02 * A);
+  gunObj.scale.setScalar(len);                                   // caller pre-normalises to unit length
+  gunObj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(gx, gy, gz));
+  gunObj.position.copy(centre);
+  holder.add(gunObj);
+
+  const rHand = centre.clone().addScaledVector(g, -0.10 * len).addScaledVector(gy, -0.08 * A);
+  const lHand = centre.clone().addScaledVector(g, 0.30 * len).addScaledVector(gy, -0.03 * A);
+  solveArm(B.rUp, B.rFo, B.rHa, rHand, side.clone().multiplyScalar(-0.6).addScaledVector(up, -1));
+  solveArm(B.lUp, B.lFo, B.lHa, lHand, side.clone().multiplyScalar(0.7).addScaledVector(up, -1));
+  return -Math.atan2(fwd.x, fwd.z);
+}
+
+const gunCache = new Map();
+async function loadGun(def) {
+  if (gunCache.has(def.file)) return gunCache.get(def.file);
+  const g = await loader.loadAsync('/models/' + def.file);
+  const m = g.scene;
+  const box = new THREE.Box3().setFromObject(m);
+  const dims = box.getSize(new V());
+  m.scale.multiplyScalar(1 / Math.max(dims.x, dims.y, dims.z));      // unit length
+  const b2 = new THREE.Box3().setFromObject(m);
+  m.position.sub(b2.getCenter(new V()));
+  const wrap = new THREE.Group(); wrap.add(m);
+  wrap.traverse((o) => { o.frustumCulled = false; });
+  gunCache.set(def.file, wrap);
+  return wrap;
+}
+
 /**
  * opts.spin  – turntable speed (rad/s), 0 for a fixed pose
  * opts.cam   – [y, z, lookY]
@@ -71,7 +161,7 @@ export function createOpView(canvas, msgEl, opts = {}) {
 
   const say = (t) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.hidden = !t; } };
 
-  async function show(o) {
+  async function show(o, gunDef) {
     const my = ++token;
     if (cur) scene.remove(cur);
     cur = null; mixer = null;
@@ -79,10 +169,18 @@ export function createOpView(canvas, msgEl, opts = {}) {
     say('LOADING…');
     try {
       const m = await loadModel(o);
+      const gun = gunDef ? await loadGun(gunDef).catch(() => null) : null;
       if (!alive || my !== token) return;
       cur = cloneSkinned(m.holder);            // each view gets its own copy
-      face = o.face || 0; cur.rotation.y = face; scene.add(cur);
-      if (m.clips[0]) { mixer = new THREE.AnimationMixer(cur.children[0]); mixer.clipAction(m.clips[0]).play(); }
+      cur.rotation.y = 0; scene.add(cur); cur.updateMatrixWorld(true);
+      let posed = null;
+      if (gun) posed = poseWithGun(cur, cloneSkinned(gun), (gunDef.fitLength ?? 1) * 1.55);
+      if (posed !== null) face = posed + 0.35;   // soldier turns to the camera, slight 3/4 view
+      else {
+        face = o.face || 0;
+        if (m.clips[0]) { mixer = new THREE.AnimationMixer(cur.children[0]); mixer.clipAction(m.clips[0]).play(); }
+      }
+      cur.rotation.y = face;
       say('');
     } catch { if (alive) say('PREVIEW UNAVAILABLE'); }
   }

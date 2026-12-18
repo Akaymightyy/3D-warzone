@@ -261,7 +261,7 @@ export class Menus {
     const cv = o.querySelector('#hmcv');
     const msg = o.querySelector('#hmmsg');
     const view = createOpView(cv, msg, {
-      spin: 0, sway: 0.35, cam: [0.95, 7.0, 0.85],
+      spin: 0, sway: 0.35, cam: [0.9, 7.2, 0.8],
       pauseWhen: () => o.classList.contains('hidden') || o.querySelector('.mm').classList.contains('sheet-open')
     });
     const apply = () => {
@@ -269,8 +269,9 @@ export class Menus {
       const op = OPERATORS.find((x) => x.id === st.equipped) || OPERATORS[0];
       o.querySelector('#hmop').textContent = op.name;
       o.querySelector('#hmtag').textContent = op.tag;
-      view.show(op);
+      view.show(op, this.defs[this.s.weapon]);     // soldier holds the equipped primary
     };
+    this._heroApply = apply;
     addEventListener(OP_EVENT, apply);
     apply();
   }
@@ -297,6 +298,7 @@ export class Menus {
 
   refresh() {
     this.main.querySelector('#mmeq').textContent = this.defs[this.s.weapon].name;
+    if (this._heroGun !== this.s.weapon) { this._heroGun = this.s.weapon; this._heroApply?.(); }
     const zn = this.main.querySelector('#mmzone');
     if (zn) zn.textContent = (ZONES.find((z) => z.id === this.s.zone) || ZONES[0]).short;
     this.main.querySelector('#mmbk').textContent = this.s.bestKills;
