@@ -547,12 +547,17 @@ export class Menus {
   /** graphics + sound rows (used by both the main menu and pause) */
   _renderSettings(host) {
     const Q = ['AUTO', 'LOW', 'MED', 'HIGH'];
+    const ADMIN_EMAIL = 'awwalabdul891@gmail.com';
     const draw = () => {
+      const admin = Account.currentAccount().email === ADMIN_EMAIL;
       host.innerHTML = `
         <h3 class="mm-h">SETTINGS</h3>
         <div class="row">CALLSIGN<input class="mm-name" maxlength="14" placeholder="OPERATOR" value="${escAttr(this.s.name || '')}"></div>
         <div class="row">GRAPHICS<div class="seg" data-k="q">${Q.map((q, i) => `<button data-v="${i}" class="${i === this.s.quality ? 'on' : ''}">${q}</button>`).join('')}</div></div>
-        <div class="row">SOUND<div class="seg" data-k="s"><button data-v="1" class="${this.s.sound ? 'on' : ''}">ON</button><button data-v="0" class="${this.s.sound ? '' : 'on'}">OFF</button></div></div>`;
+        <div class="row">SOUND<div class="seg" data-k="s"><button data-v="1" class="${this.s.sound ? 'on' : ''}">ON</button><button data-v="0" class="${this.s.sound ? '' : 'on'}">OFF</button></div></div>
+        ${admin ? '<button class="pm-btn mm-admindash">ADMIN DASHBOARD &rarr;</button>' : ''}`;
+      const adm = host.querySelector('.mm-admindash');
+      if (adm) adm.addEventListener('click', () => window.open('admin.html', '_blank', 'noopener'));
       host.querySelectorAll('.mm-name').forEach((inp) => inp.addEventListener('input', () => {
         this.s.name = inp.value.toUpperCase().replace(/[^A-Z0-9 _-]/g, '').trim();
         this.persist();
@@ -568,6 +573,7 @@ export class Menus {
     };
     (this._setHosts ||= []).push(draw);
     const redrawAll = () => this._setHosts.forEach((f) => f());
+    Account.onAccount(() => redrawAll()); // ADMIN button appears/disappears on sign-in/out
     draw();
   }
 
