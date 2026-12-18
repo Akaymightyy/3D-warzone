@@ -97,7 +97,8 @@ const game = {
     waveUI.event(e);
     if (e.type === 'clear') {
       this.supplies?.earn(50);
-      weapon.addAmmo(20);
+      // later waves drain more ammo — the resupply scales with the wave
+      weapon.addAmmo(Math.min(60, 20 + (e.wave || 1) * 2));
       this.health = Math.min(100, this.health + 25);
       hud.setHealth(this.health);
       audio.pickupBlip();
@@ -110,7 +111,12 @@ const game = {
   onBossHp(z) { hud.setBoss(z ? { name: 'BRUTE ALPHA', pct: z.hp / z.maxHp } : null); },
   onZombieKilled() {
     this.kills++;
-    this.supplies?.earn(10);
+    // wave-scaled bounty: 12 CR at wave 1 up to 40 CR late game; routes
+    // through addCredits so the admin creditsMult config applies too
+    const w = this.zombieMgr?.wave || 1;
+    const pay = 10 + 2 * Math.min(15, w);
+    if (hud.menus.addCredits) hud.menus.addCredits(pay);
+    else this.supplies?.earn(pay);
     this.missions?.onKill();
     hud.notify('ZOMBIE DOWN');
   },

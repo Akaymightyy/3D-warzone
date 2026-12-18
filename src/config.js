@@ -412,7 +412,7 @@ export const CONFIG = {
     {
       file: 'rifle.glb', name: '7.62 BOLT-ACTION',
       auto: false, bolt: true, cooldown: 1.15, magSize: 5, reserve: 45, reserveMax: 90,
-      reloadTime: 2.1, damage: 130, adsFov: 50, scope: true, scopeFov: 14,
+      reloadTime: 2.1, damage: 140, adsFov: 50, scope: true, scopeFov: 14,
       hipPosition: [0.26, -0.24, -0.5], adsPosition: [0.0, -0.128, -0.34],
       hipRotation: [0.02, -0.10, 0.02],
       recoilZ: 0.09, recoilX: 0.035, kickPitch: 0.028, kickYaw: 0.014,
@@ -421,7 +421,7 @@ export const CONFIG = {
     {
       file: 'gun_akm.glb', name: 'AKM 7.62',
       auto: true, bolt: false, cooldown: 0.105, magSize: 30, reserve: 60, reserveMax: 180,
-      reloadTime: 2.4, damage: 36, adsFov: 55,
+      reloadTime: 2.4, damage: 40, adsFov: 55,
       hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.118, -0.32],
       hipRotation: [0.02, -0.09, 0.02],
       recoilZ: 0.045, recoilX: 0.02, kickPitch: 0.011, kickYaw: 0.009,
@@ -430,7 +430,7 @@ export const CONFIG = {
     {
       file: 'gun_ar15.glb', name: 'AR-15 5.56',
       auto: true, bolt: false, cooldown: 0.092, magSize: 30, reserve: 90, reserveMax: 210,
-      reloadTime: 2.2, damage: 30, adsFov: 55, adsZ: -0.8,
+      reloadTime: 2.2, damage: 34, adsFov: 55, adsZ: -0.8,
       hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.115, -0.32],
       hipRotation: [0.02, -0.09, 0.02],
       recoilZ: 0.04, recoilX: 0.018, kickPitch: 0.009, kickYaw: 0.007,
