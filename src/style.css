@@ -169,6 +169,17 @@ canvas { touch-action: none; }
   transition: width 0.25s ease;
 }
 .hfill.critical { background: linear-gradient(90deg, #b04a32, #d97050); }
+.hstack { display: flex; flex-direction: column; gap: 3px; }
+.abar {
+  width: 170px; height: 5px; border-radius: 3px;
+  background: rgba(10,12,14,0.55); border: 1px solid rgba(150,190,210,0.35);
+  overflow: hidden;
+}
+.afill {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, #5a7f96, #93bdd2);
+  transition: width 0.25s ease;
+}
 
 .stats {
   position: absolute; top: 46px; right: 22px;
@@ -277,6 +288,7 @@ canvas { touch-action: none; }
   .btn.sprint   { width: 56px; height: 56px; left: calc(30px + env(safe-area-inset-left)); bottom: 162px; }
   .health { left: 50%; transform: translateX(-50%); bottom: 12px; }
   .hbar { width: 140px; }
+  .abar { width: 140px; }
   .ammo { right: auto; left: calc(50% + 130px); bottom: 10px; text-align: left; }
   .mag { font-size: 30px; display: inline-block; }
   .res { display: inline-block; margin-left: 6px; }

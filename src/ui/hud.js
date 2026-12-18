@@ -83,7 +83,10 @@ export class HUD {
         </div>
         <div class="health">
           <div class="hlabel" id="hpNum">100</div>
-          <div class="hbar"><div class="hfill" id="hpFill"></div></div>
+          <div class="hstack">
+            <div class="abar" id="armorbar" hidden><div class="afill" id="armorfill"></div></div>
+            <div class="hbar"><div class="hfill" id="hpFill"></div></div>
+          </div>
         </div>
         <div class="stats">
           <div class="stat kills">KILLS <b id="killCount">0</b></div>
@@ -141,6 +144,8 @@ export class HUD {
     this.wnameEl = document.getElementById('wname');
     this.hpNum = document.getElementById('hpNum');
     this.hpFill = document.getElementById('hpFill');
+    this.armorBarEl = document.getElementById('armorbar');
+    this.armorFillEl = document.getElementById('armorfill');
     this.killCountEl = document.getElementById('killCount');
     this.survTimeEl = document.getElementById('survTime');
     this.notifyEl = document.getElementById('notify');
@@ -314,6 +319,14 @@ export class HUD {
     this.hpNum.textContent = v;
     this.hpFill.style.width = `${v}%`;
     this.hpFill.classList.toggle('critical', v <= 30);
+  }
+
+  /** kevlar vest — hidden while there is no armor on the operator */
+  setArmor(v) {
+    if (!this.armorBarEl) return;
+    const a = Math.max(0, Math.min(100, Math.round(v)));
+    this.armorBarEl.hidden = a <= 0;
+    this.armorFillEl.style.width = `${a}%`;
   }
 
   setStats(kills, seconds) {

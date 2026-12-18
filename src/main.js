@@ -137,7 +137,14 @@ const game = {
   },
   damagePlayer(dmg) {
     if (this.dead || this.mode === 'drive') return;
-    this.health = Math.max(0, this.health - dmg);
+    // kevlar plate: soaks 60% of every hit while the vest holds
+    const soak = Math.min(this.armor || 0, dmg * 0.6);
+    if (soak > 0) {
+      this.armor -= soak;
+      this.supplies?.setArmor?.(this.armor);
+      hud.setArmor(this.armor);
+    }
+    this.health = Math.max(0, this.health - (dmg - soak));
     hud.setHealth(this.health);
     hud.hurt();
     audio.hurtGrunt();
@@ -228,6 +235,12 @@ let controls, weapon, zombieMgr, pickups, truck, effects, houses;
   truck.saveHome();
   game.truck = truck;
   game.supplies = createSupplies({ game, hud, audio, menus: hud.menus });
+  // kevlar: live armor value mirrors the persisted vest in the wallet
+  game.armor = game.supplies.armor;
+  game.supplies.onPlate = () => {
+    game.armor = game.supplies.armor;
+    hud.setArmor(game.armor);
+  };
   game.operators = createOperators({ game, audio, menus: hud.menus });
   hud.menus.addCredits = (n) => game.supplies?.earn(Math.round(n * (gameCfg?.creditsMult || 1)));   // battle pass + daily payouts
   hud.menus.spendCredits = (n) => !!game.supplies?.spend(n);   // store: weapons + upgrades

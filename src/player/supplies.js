@@ -12,9 +12,10 @@ export const KITS = [
 const COOLDOWN = 8;
 export const GRENADE_MAX = 4;
 const GRENADE_PRICE = 150;
+const PLATE_PRICE = 350;   // KEVLAR: refills the vest to 100
 
 export function createSupplies({ game, hud, audio, menus }) {
-  let s = { credits: 200, basic: 1, advanced: 0, emergency: 0, gren: 2 };
+  let s = { credits: 200, basic: 1, advanced: 0, emergency: 0, gren: 2, armor: 0 };
   try { s = { ...s, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* first run */ }
   const save = (cloud = true) => {
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ }
@@ -23,6 +24,7 @@ export function createSupplies({ game, hud, audio, menus }) {
   };
   let using = null, cool = 0;
   let grenHook = null;               // grenades.js refreshes its touch button through this
+  let plateHook = null;              // main.js syncs the live armor value through this
 
   const btn = document.createElement('div');
   btn.className = 'btn medkit';
@@ -68,15 +70,29 @@ export function createSupplies({ game, hud, audio, menus }) {
       card(`data-id="${k.id}"`, `${k.name} +${k.heal} HP`, `${k.price} CREDITS &middot; OWNED ${s[k.id]}/${k.max}`, s.credits < k.price || s[k.id] >= k.max)).join('');
     const grenRow = card(`data-gren="1"`, 'FRAG GRENADE &mdash; AoE BLAST',
       `${GRENADE_PRICE} CREDITS &middot; OWNED ${s.gren}/${GRENADE_MAX}`, s.credits < GRENADE_PRICE || s.gren >= GRENADE_MAX);
+    const plateRow = card(`data-plate="1"`, 'KEVLAR PLATE &mdash; SOAKS 60% DAMAGE',
+      s.armor >= 100 ? 'VEST FULL &#10003;' : `${PLATE_PRICE} CREDITS &middot; ARMOR ${Math.round(s.armor)}/100`,
+      s.credits < PLATE_PRICE || s.armor >= 100);
     shop.innerHTML = `<h3 class="mm-h">ARMOURY &middot; ${s.credits} CREDITS</h3>`
       + `<p class="s" style="margin:0 0 6px">WEAPONS &amp; UPGRADES</p>${gunRows}`
       + `<p class="s" style="margin:10px 0 6px">FIELD MEDKITS</p>${kitRows}`
       + `<p class="s" style="margin:10px 0 6px">THROWABLES</p>${grenRow}`
+      + `<p class="s" style="margin:10px 0 6px">PROTECTION</p>${plateRow}`
       + '<p class="s">Earn credits: zombies 12-40, wave bonus, daily challenges, battle pass.</p>';
   }
   shop.addEventListener('click', (e) => {
-    const card = e.target.closest('[data-id],[data-gun],[data-upg],[data-gren]');
+    const card = e.target.closest('[data-id],[data-gun],[data-upg],[data-gren],[data-plate]');
     if (!card) return;
+    // kevlar plate: refill the vest to 100
+    if (card.dataset.plate != null) {
+      if (s.credits < PLATE_PRICE || s.armor >= 100) return;
+      s.credits -= PLATE_PRICE; s.armor = 100;
+      save(); drawShop();
+      hud.notify('KEVLAR PLATED — 100 ARMOR');
+      audio.pickupBlip();
+      plateHook?.();
+      return;
+    }
     // frag grenade refill
     if (card.dataset.gren != null) {
       if (s.credits < GRENADE_PRICE || s.gren >= GRENADE_MAX) return;
@@ -157,6 +173,17 @@ export function createSupplies({ game, hud, audio, menus }) {
       if (s.gren <= 0) return false;
       s.gren--; save(); grenHook?.();
       return true;
+    },
+    /* ---- kevlar: main.js reads armor at boot and reports soaked damage back */
+    get armor() { return s.armor; },
+    set onPlate(fn) { plateHook = fn; },
+    setArmor(n) {
+      const v = Math.max(0, Math.min(100, n));
+      if (v === s.armor) return;
+      s.armor = v; save();
+      if (v <= 0) hud.notify('KEVLAR VEST SHREDDED');
+      plateHook?.();
+      drawShop();
     },
     /** Cloud wallet is authoritative at boot: adopt players/{uid}.credits.
       * Undefined = no cloud wallet yet (first run / migration) -> push local up. */
