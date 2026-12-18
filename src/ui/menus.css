@@ -98,6 +98,16 @@
 .lo-btn { margin-top: 10px; width: 100%; padding: 9px; background: transparent; border: 1px solid var(--acc); color: var(--acc2);
   font: inherit; font-weight: 800; letter-spacing: .24em; font-size: 11px; cursor: pointer; border-radius: 2px; }
 .lo-btn.done { background: rgba(232,86,26,.18); color: #fff; }
+.lo-btn.buy { border-color: #d9a53a; color: #ffd479; }
+
+/* gun store: locked loadout cards + upgrade rows */
+.lo-card.locked { opacity: .55; }
+.lo-card.locked .n { color: #8fa0a0; }
+.lo-card.shop { display: block; width: 100%; }
+.upgs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 10px; }
+.lo-upg { padding: 7px 8px; background: rgba(217,165,58,.08); border: 1px solid rgba(217,165,58,.5); border-radius: 2px;
+  color: #ffd479; font: inherit; font-weight: 700; font-size: 9px; letter-spacing: .14em; cursor: pointer; }
+.lo-upg:disabled { opacity: .45; cursor: default; }
 
 /* settings rows */
 .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 11px; letter-spacing: .18em; }

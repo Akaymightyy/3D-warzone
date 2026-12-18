@@ -1,5 +1,7 @@
-/** Warzone Credits + medkit inventory. Wallet syncs to players/{uid}.credits. */
+/** Warzone Credits + medkit inventory. Wallet syncs to players/{uid}.credits.
+ *  Also hosts the ARMOURY store pane: medkits, weapons + upgrades. */
 import { saveProfile } from '../backend/save.js';
+import { UPGRADE_MAX } from '../config.js';
 
 const KEY = 'wz-supplies-v1';
 export const KITS = [
@@ -40,14 +42,60 @@ export function createSupplies({ game, hud, audio, menus }) {
     if (btn.textContent !== text) btn.textContent = text;
   }
   function drawShop() {
-    shop.innerHTML = `<h3 class="mm-h">ARMOURY &middot; ${s.credits} CREDITS</h3>` + KITS.map((k) =>
-      `<button class="lo-card shop" data-id="${k.id}" ${s.credits < k.price || s[k.id] >= k.max ? 'disabled' : ''}>
-        <div class="n">${k.name} +${k.heal} HP</div>
-        <div class="s">${k.price} CREDITS &middot; OWNED ${s[k.id]}/${k.max}</div></button>`).join('') +
-      '<p class="s">Earn credits: 10 per zombie, bonus for each wave cleared.</p>';
+    const W = menus.defs;
+    const card = (attrs, title, sub, off) =>
+      `<button class="lo-card shop" ${attrs} ${off ? 'disabled' : ''}>
+        <div class="n">${title}</div>
+        <div class="s">${sub}</div></button>`;
+    // weapons: standard issue rides free, the rest wait in the store
+    const gunRows = W.map((w, i) => {
+      const own = menus.gunOwned(i);
+      const tag = w.auto ? 'AUTO' : w.bolt ? 'BOLT' : w.projectile ? 'LAUNCHER' : 'SEMI';
+      const dmgLv = menus.upgradeLevel(i, 'dmg'), magLv = menus.upgradeLevel(i, 'mag');
+      const upgs = own && (dmgLv < UPGRADE_MAX || magLv < UPGRADE_MAX)
+        ? `<div class="upgs">` +
+          (dmgLv < UPGRADE_MAX ? card(`data-upg="${i}:dmg"`, `DMG+ LV ${dmgLv + 1}/${UPGRADE_MAX} &mdash; ${w.name}`, `${menus.upgradeCost(i, 'dmg')} CREDITS`, s.credits < menus.upgradeCost(i, 'dmg')) : '') +
+          (magLv < UPGRADE_MAX ? card(`data-upg="${i}:mag"`, `MAG+ LV ${magLv + 1}/${UPGRADE_MAX} &mdash; ${w.name}`, `${menus.upgradeCost(i, 'mag')} CREDITS`, s.credits < menus.upgradeCost(i, 'mag')) : '') +
+          `</div>` : '';
+      return (i === 0
+        ? card('', `${w.name}`, 'STANDARD ISSUE &#10003;', true)
+        : card(`data-gun="${i}"`, `${w.name} &mdash; ${tag}`, own ? 'OWNED &#10003;' : `${w.price} CREDITS`, own || s.credits < w.price)) + upgs;
+    }).join('');
+    const kitRows = KITS.map((k) =>
+      card(`data-id="${k.id}"`, `${k.name} +${k.heal} HP`, `${k.price} CREDITS &middot; OWNED ${s[k.id]}/${k.max}`, s.credits < k.price || s[k.id] >= k.max)).join('');
+    shop.innerHTML = `<h3 class="mm-h">ARMOURY &middot; ${s.credits} CREDITS</h3>`
+      + `<p class="s" style="margin:0 0 6px">WEAPONS &amp; UPGRADES</p>${gunRows}`
+      + `<p class="s" style="margin:10px 0 6px">FIELD MEDKITS</p>${kitRows}`
+      + '<p class="s">Earn credits: zombies 12-40, wave bonus, daily challenges, battle pass.</p>';
   }
   shop.addEventListener('click', (e) => {
-    const k = KITS.find((x) => x.id === e.target.closest('[data-id]')?.dataset.id);
+    const card = e.target.closest('[data-id],[data-gun],[data-upg]');
+    if (!card) return;
+    // weapon unlock
+    if (card.dataset.gun != null) {
+      const w = menus.defs[+card.dataset.gun];
+      if (!w || menus.gunOwned(+card.dataset.gun) || s.credits < w.price) return;
+      s.credits -= w.price;
+      save();
+      menus.unlockGun(+card.dataset.gun);
+      hud.notify(`${w.name} UNLOCKED — EQUIP IT IN WEAPONS`);
+      audio.pickupBlip();
+      drawShop(); draw();
+      return;
+    }
+    // weapon upgrade
+    if (card.dataset.upg != null) {
+      const [gi, kind] = card.dataset.upg.split(':');
+      const w = menus.defs[+gi];
+      if (menus.buyUpgrade(+gi, kind)) {
+        hud.notify(`${w.name} ${kind.toUpperCase()}+ FITTED`);
+        audio.pickupBlip();
+      } else hud.notify('NOT ENOUGH CREDITS');
+      drawShop(); draw();
+      return;
+    }
+    // medkits
+    const k = KITS.find((x) => x.id === card.dataset.id);
     if (!k || s.credits < k.price || s[k.id] >= k.max) return;
     s.credits -= k.price; s[k.id]++; save(); drawShop(); draw(); audio.pickupBlip();
   });

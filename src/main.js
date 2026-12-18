@@ -8,7 +8,7 @@ import './style.css';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { CONFIG } from './config.js';
+import { CONFIG, applyWeaponUpgrades } from './config.js';
 import { applyZone, buildAshfordExtras } from './world/zone-ashford.js';
 import { createHouses } from './world/houses.js';
 import { burnShared } from './world/burn.js';
@@ -46,6 +46,10 @@ const hud = new HUD(document.body);
 const waveUI = new WaveUI(hud);
 const quality = new Quality();
 const audio = new AudioFX();
+
+// gun store: apply bought DMG+/MAG+ levels before anything reads weapon stats,
+// and give the menu a wallet-backed spend() for the WEAPONS tab buy buttons
+applyWeaponUpgrades(CONFIG.weapons, hud.menus.s.upg);
 
 // item 4/7: the deploy zone must be applied BEFORE the renderer reads
 // CONFIG.mood (fog colour/density) — read the persisted choice directly
@@ -145,6 +149,9 @@ const game = {
     return this.truck ? this.truck.collider : null;
   }
 };
+// gun store: the weapon sim asks this before raising any gun
+// (menus.s.guns is the owned list; index 0 bolt is standard issue)
+game.gunOwned = (i) => hud.menus.gunOwned(i);
 
 function controls_pos() {
   return new THREE.Vector3(
@@ -221,6 +228,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects, houses;
   game.supplies = createSupplies({ game, hud, audio, menus: hud.menus });
   game.operators = createOperators({ game, audio, menus: hud.menus });
   hud.menus.addCredits = (n) => game.supplies?.earn(Math.round(n * (gameCfg?.creditsMult || 1)));   // battle pass + daily payouts
+  hud.menus.spendCredits = (n) => !!game.supplies?.spend(n);   // store: weapons + upgrades
   // co-op room helpers (multiplayer lobby lives in the menu sheet)
   hud.inCoopRun = () => hud.el.start.classList.contains('hidden') && !game.dead;
   hud.onCoopStart = () => {
@@ -524,6 +532,8 @@ let controls, weapon, zombieMgr, pickups, truck, effects, houses;
     lifeKills: hud.menus.s.lifeKills || 0,
     missionsDone: hud.menus.s.missionsDone || [],
     credits: game.supplies?.credits || 0,
+    guns: hud.menus.s.guns || [0],
+    upg: hud.menus.s.upg || {},
     weapon: hud.menus.s.weapon, sound: hud.menus.s.sound,
     quality: hud.menus.s.quality, lastSeen: Date.now()
   });

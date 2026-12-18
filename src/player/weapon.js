@@ -244,6 +244,11 @@ export class Weapon {
   /* ------------------------------------------------------------ actions */
   switchTo(idx) {
     if (idx === this.cur || idx < 0 || idx >= this.defs.length) return;
+    // gun store: locked weapons refuse to raise (buy them in the ARMOURY)
+    if (!this.game.gunOwned?.(idx)) {
+      this.hud.notify(`${this.defs[idx].name} LOCKED — BUY IT IN THE STORE`);
+      return;
+    }
     if (this.switching >= 0) return;
     if (this.state.reloading) { this.state.reloading = false; }
     this.pendingSwitch = idx;
@@ -252,7 +257,12 @@ export class Weapon {
   }
 
   cycleWeapon(dir = 1) {
-    this.switchTo((this.cur + dir + this.defs.length) % this.defs.length);
+    // walk the wheel until the next OWNED weapon (locked slots are skipped)
+    const L = this.defs.length;
+    for (let n = 1; n <= L; n++) {
+      const idx = ((this.cur + dir * n) % L + L) % L;
+      if (this.game.gunOwned?.(idx)) return this.switchTo(idx);
+    }
   }
 
   setFireHeld(v) { this.fireHeld = v; }

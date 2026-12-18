@@ -407,10 +407,12 @@ export const CONFIG = {
     ]
   },
 
-  /* ---------------------------------------------- arsenal */
+  /* ---------------------------------------------- arsenal
+     price = store cost in Warzone Credits (0 = standard issue, everyone owns it).
+     Weapon + upgrade purchases live in the ARMOURY store pane. */
   weapons: [
     {
-      file: 'rifle.glb', name: '7.62 BOLT-ACTION',
+      file: 'rifle.glb', name: '7.62 BOLT-ACTION', price: 0,
       auto: false, bolt: true, cooldown: 1.15, magSize: 5, reserve: 45, reserveMax: 90,
       reloadTime: 2.1, damage: 140, adsFov: 50, scope: true, scopeFov: 14,
       hipPosition: [0.26, -0.24, -0.5], adsPosition: [0.0, -0.128, -0.34],
@@ -419,7 +421,7 @@ export const CONFIG = {
       flashSize: 0.3, sound: 'gunshot', fitLength: 1.05
     },
     {
-      file: 'gun_akm.glb', name: 'AKM 7.62',
+      file: 'gun_akm.glb', name: 'AKM 7.62', price: 800,
       auto: true, bolt: false, cooldown: 0.105, magSize: 30, reserve: 60, reserveMax: 180,
       reloadTime: 2.4, damage: 40, adsFov: 55,
       hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.118, -0.32],
@@ -428,7 +430,7 @@ export const CONFIG = {
       flashSize: 0.26, sound: 'rifleAuto', fitLength: 1.0
     },
     {
-      file: 'gun_ar15.glb', name: 'AR-15 5.56',
+      file: 'gun_ar15.glb', name: 'AR-15 5.56', price: 1200,
       auto: true, bolt: false, cooldown: 0.092, magSize: 30, reserve: 90, reserveMax: 210,
       reloadTime: 2.2, damage: 34, adsFov: 55, adsZ: -0.8,
       hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.115, -0.32],
@@ -437,7 +439,7 @@ export const CONFIG = {
       flashSize: 0.24, sound: 'rifleAuto', fitLength: 1.0
     },
     {
-      file: 'gun_rpg.glb', name: 'RPG-7',
+      file: 'gun_rpg.glb', name: 'RPG-7', price: 2500,
       auto: false, bolt: false, cooldown: 2.4, magSize: 1, reserve: 3, reserveMax: 8,
       reloadTime: 3.2, damage: 0, adsFov: 60, projectile: true,
       hipPosition: [0.22, -0.26, -0.42], adsPosition: [0.0, -0.16, -0.3],
@@ -558,3 +560,29 @@ export const CONFIG = {
     ivyMul: [0.5, 0.8, 1.0]
   }
 };
+
+/* ---------------------------------------------- armoury upgrades (store)
+ * Per-weapon DMG+ / MAG+ levels bought with credits. Applied to the live
+ * CONFIG.weapons defs from a stored { [idx]: { dmg, mag } } map — every
+ * reader (weapon sim, loadout cards, co-op payloads) sees the same numbers.
+ * Levels: DMG +12% each, MAG/reserve +25% each, 3 levels max. */
+export const UPGRADE_MAX = 3;
+export const UPGRADE_COSTS = [400, 700, 1100];   // credits per level
+
+export function applyWeaponUpgrades(defs, upg = {}) {
+  for (let i = 0; i < defs.length; i++) {
+    const def = defs[i];
+    if (!def._base) {
+      def._base = {
+        damage: def.damage, magSize: def.magSize,
+        reserve: def.reserve, reserveMax: def.reserveMax
+      };
+    }
+    const u = upg[i] || {};
+    const m = 1 + 0.25 * (u.mag || 0);
+    def.damage = Math.round(def._base.damage * (1 + 0.12 * (u.dmg || 0)));
+    def.magSize = Math.round(def._base.magSize * m);
+    def.reserve = Math.round(def._base.reserve * m);
+    def.reserveMax = Math.round(def._base.reserveMax * m);
+  }
+}

@@ -4,7 +4,7 @@
  * onLoadoutPick, onSound, setQuality).
  */
 import './menus.css';
-import { CONFIG } from '../config.js';
+import { CONFIG, applyWeaponUpgrades, UPGRADE_MAX, UPGRADE_COSTS } from '../config.js';
 import { MISSIONS } from '../missions/missions.js';
 import { ZONES } from '../world/zones.js';
 import * as Account from '../backend/auth.js';
@@ -51,10 +51,20 @@ export class Menus {
       zone: 'sector-7',   // item 7: last selected deploy zone (persisted)
       lifeKills: 0, chal: null, bp: { claimed: [] }
     }, load());
+    // gun store: which weapons this operator owns (indices into CONFIG.weapons).
+    // Old saves keep every gun up to the one equipped (RPG included if that was
+    // the loadout); fresh operators start with the bolt-action only.
+    if (!Array.isArray(this.s.guns)) {
+      this.s.guns = [0, 1, 2, 3].slice(0, Math.max(1, (this.s.weapon || 0) + 1));
+    }
+    if (!this.s.upg || typeof this.s.upg !== 'object') this.s.upg = {};
     this.defs = CONFIG.weapons;
+    applyWeaponUpgrades(this.defs, this.s.upg);   // bought upgrades apply everywhere at once
     this.sel = Math.min(this.s.weapon, this.defs.length - 1);
     this.fetchRanks = null;          // injected by main.js when cloud is up
     this.addCredits = null;          // injected by main.js: (n) => supplies.earn(n)
+    this.spendCredits = null;        // injected by main.js: (n) => supplies.spend(n)
+    this.gunChanged = null;          // injected by main.js: refresh held weapon after a purchase
     this._buildMain();
     this._buildPause();
     this._renderChal();
@@ -270,6 +280,32 @@ export class Menus {
     this._renderCampaign();
   }
 
+  /** gun store helpers — supplies.js (the ARMOURY pane) drives the wallet */
+  gunOwned(i) { return (this.s.guns || [0]).includes(i); }
+
+  unlockGun(i) {
+    if (this.gunOwned(i)) return;
+    this.s.guns = [...(this.s.guns || [0]), i];
+    this.persist(); this.refresh();
+    this._renderLoadout();
+    this.gunChanged?.();
+  }
+
+  buyUpgrade(i, kind) {              // kind: 'dmg' | 'mag' — returns true on success
+    const cur = this.s.upg[i] || (this.s.upg[i] = {});
+    const lv = cur[kind] || 0;
+    if (lv >= UPGRADE_MAX) return false;
+    if (!this.spendCredits?.(UPGRADE_COSTS[lv])) return false;
+    cur[kind] = lv + 1;
+    applyWeaponUpgrades(this.defs, this.s.upg);
+    this.persist();
+    this._renderLoadout();
+    return true;
+  }
+
+  upgradeCost(i, kind) { return UPGRADE_COSTS[(this.s.upg[i]?.[kind] || 0)]; }
+  upgradeLevel(i, kind) { return this.s.upg[i]?.[kind] || 0; }
+
   /** big 3D operator in the middle of the home screen (equipped skin) */
   _startHero() {
     const o = this.main;
@@ -337,6 +373,19 @@ export class Menus {
     this.s.bestKills = Math.max(this.s.bestKills || 0, cloud.bestKills || 0);
     this.s.bestTime = Math.max(this.s.bestTime || 0, cloud.bestTime || 0);
     this.s.lifeKills = Math.max(this.s.lifeKills || 0, cloud.lifeKills || 0);
+    // purchases follow the account: weapons owned on any device stay owned,
+    // upgrade levels take the best of both devices
+    const hadGuns = (this.s.guns || []).length;
+    this.s.guns = [...new Set([...(this.s.guns || [0]), ...(cloud.guns || [])])];
+    if (cloud.upg) {
+      for (const [k, v] of Object.entries(cloud.upg)) {
+        const cur = this.s.upg[k] || (this.s.upg[k] = {});
+        cur.dmg = Math.max(cur.dmg || 0, v.dmg || 0);
+        cur.mag = Math.max(cur.mag || 0, v.mag || 0);
+      }
+      applyWeaponUpgrades(this.defs, this.s.upg);
+    }
+    if ((this.s.guns || []).length !== hadGuns) this._renderLoadout();
     this.s.missionsDone = [...new Set([
       ...(this.s.missionsDone || []), ...(cloud.missionsDone || [])
     ])];
@@ -540,30 +589,65 @@ export class Menus {
     const maxMag = Math.max(...D.map((d) => d.magSize));
     const draw = () => {
       const d = D[this.sel];
+      const owned = this.gunOwned(this.sel);
       const bar = (label, v, max, txt) =>
         `<div class="st">${label}<i><u style="width:${Math.max(6, (v / max) * 100)}%"></u></i><span>${txt}</span></div>`;
+      const upgBtn = (kind, label) => {
+        const lv = this.upgradeLevel(this.sel, kind);
+        const maxed = lv >= UPGRADE_MAX;
+        const cost = this.upgradeCost(this.sel, kind);
+        return `<button class="lo-upg" data-upg="${kind}" ${maxed || !owned ? 'disabled' : ''}>
+          ${label} LV ${lv}/${UPGRADE_MAX}${maxed ? ' &middot; MAX' : ` &middot; ${cost} CR`}</button>`;
+      };
       pane.innerHTML = `
         <h3 class="mm-h">PRIMARY WEAPON</h3>
         <div class="lo">
-          <div class="lo-list">${D.map((w, i) => `
-            <button class="lo-card ${i === this.sel ? 'on' : ''}" data-i="${i}">
+          <div class="lo-list">${D.map((w, i) => {
+            const own = this.gunOwned(i);
+            return `
+            <button class="lo-card ${i === this.sel ? 'on' : ''} ${own ? '' : 'locked'}" data-i="${i}">
               <div class="n">${w.name}</div>
-              <div class="s">${w.auto ? 'AUTO' : w.bolt ? 'BOLT' : 'SEMI'} &middot; MAG ${w.magSize}</div>
-            </button>`).join('')}</div>
+              <div class="s">${own ? `${w.auto ? 'AUTO' : w.bolt ? 'BOLT' : w.projectile ? 'LAUNCHER' : 'SEMI'} &middot; MAG ${w.magSize}`
+                : `LOCKED &middot; ${w.price} CR`}</div>
+            </button>`;
+          }).join('')}</div>
           <div class="lo-det">
             <h4>${d.name}</h4>
             ${bar('DAMAGE', d.damage, maxDmg, d.damage)}
             ${bar('RATE', rpm(d), maxRpm, rpm(d))}
             ${bar('MAGAZINE', d.magSize, maxMag, d.magSize)}
             ${bar('RESERVE', d.reserve, 210, d.reserve)}
-            <button class="lo-btn ${this.sel === this.s.weapon ? 'done' : ''}" id="loeq">${this.sel === this.s.weapon ? 'EQUIPPED' : 'EQUIP'}</button>
+            ${owned ? `
+            <div class="lo-upgs">${upgBtn('dmg', 'DMG+')}${upgBtn('mag', 'MAG+')}</div>
+            <button class="lo-btn ${this.sel === this.s.weapon ? 'done' : ''}" id="loeq"
+              ${this.sel === this.s.weapon ? 'disabled' : ''}>${this.sel === this.s.weapon ? 'EQUIPPED' : 'EQUIP'}</button>`
+            : `<button class="lo-btn buy" id="lobuy">${d.price} CREDITS &mdash; UNLOCK</button>
+               <p class="s">Buy weapons and upgrades in the WEAPONS tab or the STORE.</p>`}
           </div>
         </div>`;
       pane.querySelectorAll('.lo-card').forEach((c) =>
         c.addEventListener('click', () => { this.sel = +c.dataset.i; draw(); }));
-      pane.querySelector('#loeq').addEventListener('click', () => {
+      pane.querySelector('#loeq')?.addEventListener('click', () => {
         this.s.weapon = this.sel; this.persist(); this.refresh(); draw();
       });
+      pane.querySelector('#lobuy')?.addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        if (this.spendCredits?.(d.price)) {
+          this.unlockGun(this.sel);
+          this.hud.notify?.(`${d.name} UNLOCKED`);
+          btn.disabled = true;
+        } else {
+          this.hud.notify?.('NOT ENOUGH CREDITS');
+        }
+        draw();
+      });
+      pane.querySelectorAll('[data-upg]').forEach((b) =>
+        b.addEventListener('click', () => {
+          if (this.buyUpgrade(this.sel, b.dataset.upg)) {
+            this.hud.notify?.(`UPGRADE FITTED — ${this.defs[this.sel].name}`);
+          } else this.hud.notify?.('NOT ENOUGH CREDITS');
+          draw();
+        }));
     };
     draw();
   }
