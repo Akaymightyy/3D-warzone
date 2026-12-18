@@ -389,8 +389,17 @@ export class HUD {
 
   /** persistent objective line, e.g. "REACH THE RESCUE HOUSE · 84m" */
   setObjective(text, dist = null) {
-    if (!text) { this.objEl.classList.remove('show'); return; }
-    this.objEl.textContent = dist != null ? `${text} · ${Math.round(dist)}m` : text;
+    // missions call this every frame — only touch the DOM when the
+    // visible text actually changes (rounded distance included)
+    if (!text) {
+      if (this._objShown) { this.objEl.classList.remove('show'); this._objShown = false; this._objText = ''; }
+      return;
+    }
+    const t = dist != null ? `${text} · ${Math.round(dist)}m` : text;
+    if (t === this._objText && this._objShown) return;
+    this._objText = t;
+    this._objShown = true;
+    this.objEl.textContent = t;
     this.objEl.classList.add('show');
   }
 

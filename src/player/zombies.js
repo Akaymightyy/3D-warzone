@@ -673,12 +673,15 @@ export class ZombieManager {
     }
   }
 
-  /** Remote visual tick: keep death anims + playback moving between snapshots. */
+  /** Remote visual tick: keep death anims + playback moving between snapshots.
+    * Same distance LOD as the host loop: far mirrors animate at 8 Hz. */
   _remoteTick(dt) {
+    const pp = this.game.playerPos;
     for (const z of this.zombies) {
       if (!z.active) continue;
       if (z.state === STATE.DEAD) this._updateDead(z, dt);
-      else this._animOnly(z, dt);
+      else if (z.pos.distanceTo(pp) > 42) this._animOnly(z, dt);
+      else if (z.mixer) z.mixer.update(dt);
     }
   }
 
@@ -988,7 +991,13 @@ export class ZombieManager {
   }
 
   _animOnly(z, dt) {
-    if (z.mixer) z.mixer.update(dt);
+    // distance LOD: far zombies animate at ~8 Hz instead of every frame —
+    // big mixer-time win on phones with a full street
+    z._animT = (z._animT || 0) + dt;
+    if (z._animT < 0.125) return;
+    const step = z._animT;
+    z._animT = 0;
+    if (z.mixer) z.mixer.update(step);
   }
 
   _play(z, key, timeScale = 1, once = false) {
@@ -1076,7 +1085,9 @@ export class ZombieManager {
   _updateDead(z, dt) {
     z.deadT += dt;
     if (z.mixer && z.act.dieBack) {
-      z.mixer.update(dt);
+      // death clip runs ~2 s then clamps — freeze the mixer after that
+      // (corpses linger ~10 s; every wasted update costs skinning time)
+      if (z.deadT < 2.5) z.mixer.update(dt);
       if (z.deadT > 10) this._recycle(z);      // keep corpses a while, then clear
       return;
     }
