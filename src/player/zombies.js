@@ -589,10 +589,14 @@ export class ZombieManager {
   /** Admin multiplier (config/game.zombieHpMult, clamped 0.5-3). */
   setHpMult(m) { this.hpMult = Math.min(3, Math.max(0.5, +m || 1)); }
 
+  /** Client-side optimistic hit FX: blood puff at the impact point before
+   *  the host confirms damage (mirrored hp gets reconciled by the stream). */
+  fxHit(p) { this._blood(p); }
+
   setRemote(on) {
     this.remote = !!on;
     if (on) { this.wavesEnabled = false; this.wState = 'rest'; this.restT = 1e9; }
-    else { this.restT = 3; }
+    else { this.wavesEnabled = true; this.restT = 3; }   // back to solo / new host: waves resume
   }
 
   /** HOST: compact per-zombie states for the RTDB stream (~8 writes/s). */

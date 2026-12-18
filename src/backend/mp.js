@@ -235,7 +235,10 @@ function subscribe() {
     meta = m;
     if (!m) return;                       // room wiped elsewhere
     isHost = m.hostUid === mpUid();
-    if (isHost && prevHost !== mpUid()) startHostLoops();
+    if (isHost && prevHost !== mpUid()) {
+      startHostLoops();
+      emit(eventL, { type: 'host-promoted' });   // sim authority moved here
+    }
     if (m.state !== prev) emitRoom();     // lobby <-> playing transitions
     if ((m.wave || 0) !== prevWave) emit(eventL, { type: 'wave', wave: m.wave });
     emitRoom();
@@ -347,10 +350,9 @@ function startHostLoops() {
  * by the host after 10 s.
  */
 function handleHostEvent(e, id) {
-  if (e.type === 'shot' && zombieProvider) {
-    emit(eventL, { ...e, hostResolve: true });   // game raycasts + applies dmg
-  }
-  // 10 s after arrival, drop the event node (host is the janitor)
+  // the generic events listener above already delivers the event to the
+  // game (which raycasts + applies damage via the hitZombie hook); this
+  // only schedules the cleanup
   setTimeout(() => { if (room && isHost) rtRemove(`rooms/${room}/events/${id}`); }, EVENT_TTL_MS);
 }
 
@@ -385,6 +387,7 @@ async function tryHostMigration() {
     isHost = true;
     startHostLoops();
     if (meta?.isPublic) rtUpdate(`publicRooms/${room}`, { hostUid: mpUid(), updatedAt: now() });
+    emit(eventL, { type: 'host-promoted' });   // sim authority moved here
     emitRoom();
   }
 }

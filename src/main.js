@@ -87,7 +87,11 @@ const game = {
     this.zombieMgr?.alert(this.playerPos);
   },
   zombieDamage(z, amount, point) {
-    return this.zombieMgr ? this.zombieMgr.damage(z, amount, point) : false;
+    // co-op aware: routes through the hitZombie hook (clients forward to the
+    // host), falling back to the local sim for single-player
+    return this.hitZombie
+      ? this.hitZombie(z, amount, point)
+      : (this.zombieMgr ? this.zombieMgr.damage(z, amount, point) : false);
   },
   onWave(e) {
     waveUI.event(e);
@@ -244,31 +248,42 @@ let controls, weapon, zombieMgr, pickups, truck, effects, houses;
   game.onHostWave = (w) => MP.setWave(w);
   // damage split: the host's zombie pool is authoritative; clients forward
   // their hits as validated shot events and let the host decide
-  const baseHitZombie = game.hitZombie?.bind(game);
+  const baseDamage = (z, amount, point) =>
+    zombieMgr ? zombieMgr.damage(z, amount, point, true) : false;
   game.hitZombie = (z, amount, point) => {
     if (MP.inRoom() && game.mode === 'walk' && !game.dead
       && window.__mp.snapshot()?.meta.state === 'playing') {
-      if (MP.amHost()) return baseHitZombie(z, amount, point);
-      if (z?.netid) MP.sendEvent('shot', {
-        x: +camera.position.x.toFixed(1), y: +camera.position.y.toFixed(1),
-        z: +camera.position.z.toFixed(1), yaw: +(controls.yaw || 0).toFixed(2),
-        w: hud.menus.s.weapon, target: z.netid, dmg: Math.round(Math.min(200, amount))
-      });
+      if (MP.amHost()) return baseDamage(z, amount, point);
+      if (z?.netid) {
+        MP.sendEvent('shot', {
+          x: +camera.position.x.toFixed(1), y: +camera.position.y.toFixed(1),
+          z: +camera.position.z.toFixed(1), yaw: +(controls.yaw || 0).toFixed(2),
+          w: hud.menus.s.weapon, target: z.netid, dmg: Math.round(Math.min(200, amount))
+        });
+        if (point) zombieMgr.fxHit(point);   // optimistic blood; host confirms the kill
+      }
       return false;   // the host decides
     }
-    return baseHitZombie(z, amount, point);
+    return baseDamage(z, amount, point);
   };
+  const fxPoint = new THREE.Vector3();   // reused scratch vector (no per-shot GC)
   MP.onEvent((e) => {
     const selfUid = window.__mp.snapshot()?.selfUid || window.__mp.debugInfo().joinedUid;
     // host resolves forwarded shots: validate range, apply to the sim, credit
     if (e.type === 'shot' && e.target && e.uid !== selfUid && MP.amHost()) {
       const z = zombieMgr.zombies.find((q) => q.netid === e.target);
       if (z?.active && Math.hypot(z.pos.x - e.x, z.pos.z - e.z) < 80) {
-        const killed = zombieMgr.damage(z, Math.max(0, Math.min(200, e.dmg || 0)), null, false);
+        fxPoint.set(z.pos.x, 1.2, z.pos.z);
+        const killed = zombieMgr.damage(z, Math.max(0, Math.min(200, e.dmg || 0)), fxPoint, false);
         if (killed) MP.hostCreditKill(e.uid);
       }
     }
     if (e.type === 'zstate' && zombieMgr.remote) zombieMgr.applyNet(e.z);   // host's zombie stream
+    // host migration finished here: this client now runs the simulation
+    if (e.type === 'host-promoted') {
+      zombieMgr.setRemote(false);
+      hud.notify('YOU ARE NOW HOST — SIMULATION MOVED HERE');
+    }
     if (e.type === 'wave' && !MP.amHost()) hud.notify(`WAVE ${e.wave} — INCOMING`);
     if (e.type === 'death') {
       const down = window.__mp.snapshot()?.players.find((p) => p.uid === e.uid);

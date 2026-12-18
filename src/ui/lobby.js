@@ -126,11 +126,12 @@ export function createLobby({ menus, hud, audio }) {
   function roomViewHtml(snap) {
     const playing = snap.meta.state === 'playing';
     const ended = snap.meta.state === 'ended';
+    const zone = String(snap.meta.zone || 'sector-7').toUpperCase();
     return `
       <h3 class="mm-h">ROOM ${snap.code}${snap.isHost ? ' &middot; YOU ARE HOST' : ''}</h3>
-      <p class="mm-p">${playing ? 'Match in progress — deploy!' :
+      <p class="mm-p">${playing ? `Match in progress &mdash; deploy! <b>WAVE ${snap.meta.wave || 1}</b> &middot; ${zone}` :
         ended ? 'Match over. Leave the room to start another.' :
-        'Waiting in lobby. Everyone must be READY before the host can start.'}</p>
+        `Waiting in lobby &middot; ${zone}. Everyone must be READY before the host can start.`}</p>
       <div class="mp-codelabel">ROOM CODE &mdash; TAP TO COPY</div>
       <button class="mp-codebig" id="mp-copy">${snap.code}</button>
       <button class="lo-btn" id="mp-wa">SHARE ON WHATSAPP</button>
