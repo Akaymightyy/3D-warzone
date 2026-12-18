@@ -102,6 +102,7 @@ const game = {
     waveUI.event(e);
     if (e.type === 'clear') {
       this.supplies?.earn(50);
+      hud.menus.addXp?.(40 + 10 * Math.min(15, e.wave || 1));
       // later waves drain more ammo — the resupply scales with the wave
       weapon.addAmmo(Math.min(60, 20 + (e.wave || 1) * 2));
       this.health = Math.min(100, this.health + 25);
@@ -112,7 +113,7 @@ const game = {
   onWaveCount(w, left, st) { waveUI.setCount(w, left, st); },
   onSuper() { hud.notify('SOMETHING BIG IS HUNTING YOU'); },
   onBoss() { hud.notify('BRUTE ALPHA HAS ENTERED THE ZONE'); },
-  onBossDown() { hud.notify('BRUTE ALPHA DOWN — +250 CREDITS'); },
+  onBossDown() { hud.notify('BRUTE ALPHA DOWN — +250 CREDITS'); hud.menus.addXp?.(150); },
   onBossHp(z) { hud.setBoss(z ? { name: 'BRUTE ALPHA', pct: z.hp / z.maxHp } : null); },
   onZombieKilled() {
     this.kills++;
@@ -127,6 +128,7 @@ const game = {
     if (hud.menus.addCredits) hud.menus.addCredits(pay);
     else this.supplies?.earn(pay);
     this.missions?.onKill();
+    hud.menus.addXp?.(10 + Math.min(this.streak || 1, 6) * 2);
     hud.notify('ZOMBIE DOWN');
   },
   heal(amount) {
@@ -559,6 +561,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects, houses;
     bestKills: hud.menus.s.bestKills || 0,
     bestTime: hud.menus.s.bestTime || 0,
     lifeKills: hud.menus.s.lifeKills || 0,
+    xp: hud.menus.s.xp || 0,
     missionsDone: hud.menus.s.missionsDone || [],
     credits: game.supplies?.credits || 0,
     guns: hud.menus.s.guns || [0],

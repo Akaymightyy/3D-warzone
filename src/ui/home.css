@@ -210,3 +210,9 @@
 .mp-codelabel { font-size: 11px; letter-spacing: .2em; opacity: .8; margin-top: 4px; }
 .mp-codebig { display: block; width: 100%; margin: 6px 0 8px; padding: 10px 0; background: #05090b; color: #fff;
   border: 1px solid rgba(255,255,255,.35); font-family: inherit; font-style: italic; font-weight: 900; font-size: 38px; line-height: 1; letter-spacing: .4em; text-indent: .4em; cursor: pointer; }
+
+.hm-lv { gap: 8px; }
+.hm-lv em { font-style: normal; font-weight: 800; letter-spacing: .06em; color: #ffd36a; }
+.hm-lv .xpb { width: 54px; height: 5px; background: rgba(255,255,255,.15); display: inline-block; }
+.hm-lv .xpb i { display: block; height: 100%; width: 0; background: #ffd36a; }
+@media (max-height: 420px) { .hm-lv em { font-size: 9px; } .hm-lv .xpb { width: 34px; } }

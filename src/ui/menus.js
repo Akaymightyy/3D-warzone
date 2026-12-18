@@ -106,6 +106,7 @@ export class Menus {
             <button data-proxy="ARMOURY"><svg class="ic" viewBox="0 0 14 14" aria-hidden="true"><rect x="2.2" y="4.2" width="9.6" height="7.8"/><path d="M2.2 7.4 h9.6 M5.8 4.2 v3.2"/></svg>STORE</button>
           </nav>
           <div class="hm-cur">
+            <span class="hm-chip hm-lv" title="Rank"><em id="hmlv">LV 1</em><span class="xpb"><i id="hmxp"></i></span></span>
             <span class="hm-chip"><i class="coin"></i><b id="hmcred">0</b></span>
             <button class="hm-gear" data-tab="settings" aria-label="Settings">&#9881;</button>
           </div>
@@ -348,7 +349,34 @@ export class Menus {
     if (name === 'battlepass') this._renderBattlepass();
   }
 
+  /* ---------------------------------------------- player level / rank */
+  static RANKS = ['RECRUIT', 'PRIVATE', 'CORPORAL', 'SERGEANT', 'LIEUTENANT', 'CAPTAIN', 'MAJOR', 'COLONEL', 'GENERAL', 'LEGEND'];
+  /** total xp needed to reach level L (L1 = 0) */
+  static xpFor(L) { return Math.round(60 * Math.pow(L - 1, 1.6)); }
+  static levelOf(xp) { let L = 1; while (L < 55 && xp >= Menus.xpFor(L + 1)) L++; return L; }
+  static rankOf(L) { return Menus.RANKS[Math.min(9, Math.floor((L - 1) / 6))]; }
+  /** grant XP; each level-up pays credits and shows a banner */
+  addXp(n) {
+    const before = Menus.levelOf(this.s.xp || 0);
+    this.s.xp = (this.s.xp || 0) + Math.round(n);
+    const after = Menus.levelOf(this.s.xp);
+    this._paintLevel();
+    if (after > before) {
+      const gift = 100 * (after - before);
+      this.addCredits?.(gift);
+      this.hud?.notify?.(`RANK UP — LV ${after} ${Menus.rankOf(after)} · +${gift} CR`);
+    }
+  }
+  _paintLevel() {
+    const xp = this.s.xp || 0, L = Menus.levelOf(xp);
+    const a = Menus.xpFor(L), b = Menus.xpFor(L + 1);
+    const lv = this.main?.querySelector('#hmlv'), bar = this.main?.querySelector('#hmxp');
+    if (lv) lv.textContent = `LV ${L} ${Menus.rankOf(L)}`;
+    if (bar) bar.style.width = (L >= 55 ? 100 : Math.round(100 * (xp - a) / (b - a))) + '%';
+  }
+
   refresh() {
+    this._paintLevel();
     this.main.querySelector('#mmeq').textContent = this.defs[this.s.weapon].name;
     if (this._heroGun !== this.s.weapon) { this._heroGun = this.s.weapon; this._heroApply?.(); }
     const zn = this.main.querySelector('#mmzone');
@@ -374,6 +402,7 @@ export class Menus {
     this.s.bestKills = Math.max(this.s.bestKills || 0, cloud.bestKills || 0);
     this.s.bestTime = Math.max(this.s.bestTime || 0, cloud.bestTime || 0);
     this.s.lifeKills = Math.max(this.s.lifeKills || 0, cloud.lifeKills || 0);
+    this.s.xp = Math.max(this.s.xp || 0, cloud.xp || 0);
     // purchases follow the account: weapons owned on any device stay owned,
     // upgrade levels take the best of both devices
     const hadGuns = (this.s.guns || []).length;
