@@ -1,0 +1,230 @@
+/**
+ * ENTERABLE HOUSES (item 5) — Ashford residential interiors.
+ *
+ * Procedural bungalow shells with a hallway, living room, bedroom and
+ * kitchen. Walls, furniture and closed doors register 2D obstacle rects
+ * (nav.js-style) in game.obstacles; opening a door splices its obstacle
+ * out. One cheap point light per house, dark rooms stay dark.
+ *
+ * Zone data: CONFIG.openHouses (axis-aligned: rotY 0 or ±PI/2).
+ * Doors integrate with the E/USE interact chain in main.js.
+ */
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+import { concreteTexture } from './textures.js';
+
+const WOOD = 0x6d5334;
+const WALL = 0x8d8577;
+
+export function createHouses(scene, shootables, obstacles, game) {
+  const housesSpec = CONFIG.openHouses;
+  if (!housesSpec?.length) return null;          // sector 7: none (untouched)
+
+  const wallTex = concreteTexture('#a39a8c', 7);
+  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x5c5148, roughness: 1 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x3c3a36, roughness: 1 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: WOOD, roughness: 0.9 });
+  const clothMat = new THREE.MeshStandardMaterial({ color: 0x4a5568, roughness: 1 });
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0xffdf9e, emissive: 0xffc964, emissiveIntensity: 0.9 });
+
+  const doors = [];
+  const doorRects = new Map();                   // door -> obstacle rect entry
+
+  /* box helper: mesh + optional obstacle + shootable */
+  const box = (w, h, d, x, y, z, mat, opts = {}) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.userData.shootable = !opts.noShoot;
+    scene.add(m);
+    if (!opts.noShoot) shootables.push(m);
+    if (opts.obstacle) {
+      // axis-aligned rect from footprint (rotY only 0 / ±PI/2 → swap dims)
+      const swap = Math.abs(Math.sin(opts.rotY || 0)) > 0.5;
+      const hw = (swap ? d : w) / 2, hd = (swap ? w : d) / 2;
+      const rect = [x - hw, z - hd, x + hw, z + hd];
+      obstacles.push({ rect });
+      m.userData.obstacleRect = rect;
+    }
+    return m;
+  };
+
+  /* ------------------------------------------------- one bungalow shell */
+  // footprint w (x) x d (z), walls 0.3 thick, door on `face` side
+  const buildHouse = (spec) => {
+    const { x, z, w = 10, d = 8, face = 'S', seedName = 'HOUSE' } = spec;
+    const H = 3.2, T = 0.3;
+    const g = new THREE.Group();
+    scene.add(g);
+
+    // floor + roof
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.24, d), floorMat);
+    floor.position.set(x, 0.12, z);
+    floor.receiveShadow = true;
+    g.add(floor);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.3, d + 0.6), roofMat);
+    roof.position.set(x, H + 0.15, z);
+    roof.castShadow = true;
+    g.add(roof);
+
+    // outer walls: door opening (1.6 wide) in the middle of `face`
+    const seg = (w, d, x, z) => box(w, H, d, x, H / 2, z, wallMat, { obstacle: true });
+    const dw = 1.6;
+    const wx0 = x - w / 2 + T / 2, wx1 = x + w / 2 - T / 2;
+    const wz0 = z - d / 2 + T / 2, wz1 = z + d / 2 - T / 2;
+    const sideLen = w - dw;
+
+    if (face === 'S' || face === 'N') {
+      const fz = face === 'S' ? wz1 : wz0;
+      seg(sideLen / 2, T, x - (dw + sideLen / 2) / 2, fz);   // left of door
+      seg(sideLen / 2, T, x + (dw + sideLen / 2) / 2, fz);   // right of door
+      box(dw, H - 2.2, T, x, 2.2 + (H - 2.2) / 2, fz, wallMat, { obstacle: true }); // lintel
+      // back wall solid
+      seg(w, T, x, face === 'S' ? wz0 : wz1);
+      // side walls with inner doorway (1.4 wide) between hall and rooms
+      const s1 = d / 2 - 1.1, s2 = d - 2.8 - s1;
+      seg(T, s1, wx0, wz0 + s1 / 2); seg(T, s1, wx1, wz0 + s1 / 2);
+      seg(T, s2, wx0, wz1 - s2 / 2); seg(T, s2, wx1, wz1 - s2 / 2);
+    } else {
+      const fx = face === 'E' ? wx1 : wx0;
+      seg(T, sideLen / 2, fx, z - (dw + sideLen / 2) / 2);
+      seg(T, sideLen / 2, fx, z + (dw + sideLen / 2) / 2);
+      box(T, H - 2.2, dw, fx, 2.2 + (H - 2.2) / 2, z, wallMat, { obstacle: true });
+      seg(T, d, face === 'E' ? wx0 : wx1, z);
+      const s1 = w / 2 - 1.1, s2 = w - 2.8 - s1;
+      seg(s1, T, wx0 + s1 / 2, wz0); seg(s1, T, wx1 - s1 / 2, wz0);
+      seg(s2, T, wx0 + s2 / 2, wz1); seg(s2, T, wx1 - s2 / 2, wz1);
+    }
+
+    // interior divider: hallway + rooms, doorway gap in the middle
+    const dwx = 1.4;
+    if (face === 'S' || face === 'N') {
+      seg(w - 2 * T - dwx, T, x - dwx / 2, z + (face === 'S' ? -1.1 : 1.1) - (face === 'S' ? 0 : 0) + (face === 'S' ? 1.1 : -1.1) * 0);
+      // simpler: divider 1.1m from door wall, gap centered
+    }
+    // divider wall across the house with a centered doorway
+    const divZ = face === 'S' ? z + d / 2 - 3.4 : face === 'N' ? z - d / 2 + 3.4 : null;
+    const divX = face === 'E' ? x + w / 2 - 3.4 : face === 'W' ? x - w / 2 + 3.4 : null;
+    if (divZ !== null) {
+      const leftW = (w - 2 * T) / 2 - dwx / 2;
+      seg(leftW, T, x - dwx / 2 - leftW / 2, divZ);
+      seg(leftW, T, x + dwx / 2 + leftW / 2, divZ);
+    } else {
+      const leftD = (d - 2 * T) / 2 - dwx / 2;
+      seg(T, leftD, divX, z - dwx / 2 - leftD / 2);
+      seg(T, leftD, divX, z + dwx / 2 + leftD / 2);
+    }
+
+    /* ---- furniture + room dressing ---- */
+    const sgn = face === 'S' || face === 'E' ? 1 : -1;
+    if (face === 'S' || face === 'N') {
+      // living room (door side): sofa + table
+      box(2.6, 0.55, 1.0, x - w / 4, 0.5, divZ - sgn * 1.0, clothMat, { obstacle: true });
+      box(1.4, 0.42, 0.8, x - w / 4, 0.34, divZ - sgn * 2.4, woodMat, { obstacle: true });
+      // kitchen (far corner): counter + fridge
+      box(2.4, 0.9, 0.6, x + w / 4 - 0.4, 0.45, wz0 + (face === 'S' ? 0.55 : d - 0.55), woodMat, { obstacle: true });
+      box(0.7, 1.8, 0.65, wx0 + 0.7, 0.9, wz0 + (face === 'S' ? 0.6 : d - 0.6), clothMat, { obstacle: true });
+      // bedroom (far side): bed + wardrobe
+      box(1.5, 0.5, 2.2, x - w / 4, 0.4, divZ + sgn * 1.6, clothMat, { obstacle: true });
+      box(1.1, 1.9, 0.5, x + w / 4 - 0.3, 0.95, divZ + sgn * 0.6, woodMat, { obstacle: true });
+    } else {
+      box(1.0, 0.55, 2.6, divX - sgn * 1.0, 0.5, z - d / 4, clothMat, { obstacle: true });
+      box(0.8, 0.42, 1.4, divX - sgn * 2.4, 0.34, z - d / 4, woodMat, { obstacle: true });
+      box(0.6, 0.9, 2.4, wx0 + (face === 'E' ? 0.55 : w - 0.55), 0.45, z + d / 4 - 0.4, woodMat, { obstacle: true });
+      box(0.65, 1.8, 0.7, wx0 + (face === 'E' ? 0.6 : w - 0.6), 0.9, wz0 + 0.7, clothMat, { obstacle: true });
+      box(2.2, 0.5, 1.5, divX + sgn * 1.6, 0.4, z - d / 4, clothMat, { obstacle: true });
+      box(0.5, 1.9, 1.1, divX + sgn * 0.6, 0.95, z + d / 4 - 0.3, woodMat, { obstacle: true });
+    }
+
+    /* ---- ceiling lamp (cheap emissive + one point light) ---- */
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), lampMat);
+    lamp.position.set(x, H - 0.4, z);
+    g.add(lamp);
+    const pl = new THREE.PointLight(0xffc964, 0.85, 9, 2);
+    pl.position.set(x, H - 0.5, z);
+    g.add(pl);
+
+    /* ---- interior dressing: blood stain + trash ---- */
+    const stain = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.8, 1.3),
+      new THREE.MeshBasicMaterial({ color: 0x4a120c, transparent: true, opacity: 0.75, depthWrite: false })
+    );
+    stain.rotation.x = -Math.PI / 2;
+    stain.position.set(x + 0.8, 0.245, z - 0.6);
+    g.add(stain);
+
+    /* ---- front door: hinged panel + removable obstacle ---- */
+    const hinge = new THREE.Group();
+    const fz = face === 'S' ? z + d / 2 : face === 'N' ? z - d / 2 : null;
+    const fx = face === 'E' ? x + w / 2 : face === 'W' ? x - w / 2 : null;
+    if (fz !== null) {
+      hinge.position.set(x - dw / 2, 0, fz);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(dw, 2.2, 0.09), woodMat);
+      panel.position.set(dw / 2, 1.1, 0);
+      panel.castShadow = true;
+      panel.userData.shootable = true;
+      hinge.add(panel);
+    } else {
+      hinge.position.set(fx, 0, z - dw / 2);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.2, dw), woodMat);
+      panel.position.set(0, 1.1, dw / 2);
+      panel.castShadow = true;
+      panel.userData.shootable = true;
+      hinge.add(panel);
+    }
+    scene.add(hinge);
+    shootables.push(hinge.children[0]);
+
+    const cx = fz !== null ? x : fx;
+    const cz = fz !== null ? fz : z;
+    const rect = fz !== null ? [x - dw / 2, cz - 0.15, x + dw / 2, cz + 0.15]
+                             : [cx - 0.15, z - dw / 2, cx + 0.15, z + dw / 2];
+    obstacles.push({ rect });
+    const entry = obstacles[obstacles.length - 1];
+    const door = {
+      open: false, hinge, cx, cz,
+      baseRotY: fz !== null ? 0 : Math.PI / 2,
+      faceSign: 1,
+      entry,
+      toggle() {
+        this.open = !this.open;
+        hinge.rotation.y = this.open ? -Math.PI * 0.55 * (fz !== null ? 1 : 1) : 0;
+        if (this.open) {
+          const i = obstacles.indexOf(entry);
+          if (i >= 0) obstacles.splice(i, 1);        // nav re-checks live array
+        } else if (!obstacles.includes(entry)) {
+          obstacles.push(entry);
+        }
+      }
+    };
+    doors.push(door);
+    return door;
+  };
+
+  for (const spec of housesSpec) buildHouse(spec);
+
+  /* ------------------------------------------------ interact integration */
+  const nearest = (pos) => {
+    let best = null, bd = 2.3;
+    for (const d of doors) {
+      const dist = Math.hypot(pos.x - d.cx, pos.z - d.cz);
+      if (dist < bd) { bd = dist; best = d; }
+    }
+    return best;
+  };
+
+  return {
+    doors,
+    /** shows "OPEN/CLOSE DOOR" when near — called each frame from main.js */
+    prompt(pos) { return nearest(pos); },
+    /** E/USE pressed: toggle the nearest door, true when handled */
+    interact(pos) {
+      const d = nearest(pos);
+      if (!d) return false;
+      d.toggle();
+      return true;
+    }
+  };
+}

@@ -72,10 +72,8 @@ const LAYOUT = {
   buildings: [
     // Elm Ave west side (design A + B alternating)
     { x: -16.5, z: 18,   w: 10, d: 8,  h: 6.4, floors: 2, seed: 41, rotY: -Math.PI / 2 },  // A
-    { x: -16.5, z: 4,    w: 9,  d: 7,  h: 3.4, floors: 1, seed: 42, rotY: -Math.PI / 2 },  // B
     { x: -16.5, z: -12,  w: 10, d: 8,  h: 6.4, floors: 2, seed: 43, rotY: -Math.PI / 2 },  // A
     // Elm Ave east side (B + A)
-    { x: 16.5,  z: 16,   w: 9,  d: 7,  h: 3.4, floors: 1, seed: 44, rotY: Math.PI / 2 },   // B
     { x: 16.5,  z: 0,    w: 10, d: 8,  h: 6.4, floors: 2, seed: 45, rotY: Math.PI / 2 },   // A
     { x: 16.5,  z: -16,  w: 9,  d: 7,  h: 3.4, floors: 1, seed: 46, rotY: Math.PI / 2 },   // B
     // Rowhouse St corners (design C: corner houses, two facades)
@@ -87,6 +85,13 @@ const LAYOUT = {
     { x: 24,    z: -30,  w: 12, d: 6.5, h: 6.4, floors: 2, seed: 51, rotY: Math.PI },      // D
     // Culvert Rd danger end (B, collapsed-looking)
     { x: 38,    z: -46,  w: 9,  d: 7,  h: 3.4, floors: 1, seed: 52, rotY: Math.PI / 2 }    // B
+  ],
+
+  // --------------------------------------- enterable houses (item 5)
+  // shells built by src/world/houses.js (doors, rooms, furniture, lights)
+  openHouses: [
+    { x: -16.5, z: 4,  w: 9, d: 7, face: 'S', seedName: '14 ELM' },
+    { x: 16.5,  z: 16, w: 9, d: 7, face: 'E', seedName: '7 ELM' }
   ],
 
   // --------------------------------------------------- overgrowth / trees
@@ -204,7 +209,7 @@ const LAYOUT = {
  * (weapons, zombie tuning, quality tiers) stays shared.
  */
 const KEYS = ['mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
-  'poles', 'cableSpans', 'sandbagWalls', 'fallenLog', 'brokenSlabs', 'van', 'ferrari', 'car',
+  'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'fallenLog', 'brokenSlabs', 'van', 'ferrari', 'car',
   'jeeps', 'ammoPickups'];
 
 export function applyZone(CONFIG, zoneId) {

@@ -10,6 +10,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { CONFIG } from './config.js';
 import { applyZone, buildAshfordExtras } from './world/zone-ashford.js';
+import { createHouses } from './world/houses.js';
 import { burnShared } from './world/burn.js';
 import { LockOn } from './player/lockon.js';
 import { Radar } from './ui/radar.js';
@@ -172,7 +173,7 @@ function respawnPlayer() {
 }
 
 /* ------------------------------------------------------------- boot */
-let controls, weapon, zombieMgr, pickups, truck, effects;
+let controls, weapon, zombieMgr, pickups, truck, effects, houses;
 
 (async () => {
   hud.setProgress(0.05, 'growing the overgrown district...');
@@ -187,7 +188,10 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   }, loader);
   game.shootables = world.shootables;
   game.obstacles = world.obstacles;
-  if (isAshford) buildAshfordExtras(scene, world.shootables, game.obstacles);
+  if (isAshford) {
+    buildAshfordExtras(scene, world.shootables, game.obstacles);
+    houses = createHouses(scene, world.shootables, game.obstacles, game);
+  }
 
   hud.setProgress(0.52, 'burning the wreckage...');
   effects = buildEffects(scene, quality);
@@ -570,6 +574,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
       return;
     }
     if (missions.rescueAvail && missions.doRescue()) return;   // free the hostage
+    if (houses?.interact(controls.position)) { hud.showUsePrompt(false); return; }   // door toggled
     if (truck.canEnter(controls.position)) {
       game.mode = 'drive';
       truck.enter();
@@ -580,6 +585,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
     }
   }
   game.tryInteract = tryInteract;
+  if (import.meta.env.DEV) window.__dbg = { game, controls, houses, hud };   // dev probe
 
   // debug hook
   window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, THREE, lockon, nav: { isWalkable, isRoad, districtAt } };
@@ -670,7 +676,9 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
 
       // drive prompt while walking near the truck
       if (game.mode === 'walk') {
-        hud.showDrivePrompt(truck.canEnter(game.playerPos));
+        const door = houses?.prompt(game.playerPos);
+        if (door) hud.showUsePrompt(true, door.open ? 'CLOSE DOOR' : 'OPEN DOOR');
+        else hud.showDrivePrompt(truck.canEnter(game.playerPos));
       }
     }
 

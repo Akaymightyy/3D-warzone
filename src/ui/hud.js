@@ -394,13 +394,19 @@ export class HUD {
     this.markEl.style.transform = `translate(${pos.x}px, ${pos.y}px)`;
   }
 
-  showDrivePrompt(show, driving = false) {
+  showDrivePrompt(show, driving = false, label = null) {
     this.driveEl.classList.toggle('hidden', !show);
     if (show) {
+      const verb = label || (driving ? 'EXIT' : 'DRIVE');
       this.driveEl.innerHTML = this.isTouch
-        ? (driving ? 'TAP <b>USE</b> — EXIT' : 'TAP <b>USE</b> — DRIVE')
-        : (driving ? 'PRESS <b>E</b> — EXIT' : 'PRESS <b>E</b> — DRIVE');
+        ? `TAP <b>USE</b> — ${verb}`
+        : `PRESS <b>E</b> — ${verb}`;
     }
+  }
+
+  /** item 5: door prompt uses the same chip */
+  showUsePrompt(show, label = null) {
+    this.showDrivePrompt(show, false, label);
   }
 
   /** "PRESS E — RESCUE SURVIVOR" while standing next to the hostage */
