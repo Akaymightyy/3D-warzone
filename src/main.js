@@ -585,7 +585,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects, houses;
     }
   }
   game.tryInteract = tryInteract;
-  if (import.meta.env.DEV) window.__dbg = { game, controls, houses, hud };   // dev probe
+  if (import.meta.env.DEV) window.__dbg = { game, controls, houses, hud }; window.__r = renderer;   // dev probe
 
   // debug hook
   window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, THREE, lockon, nav: { isWalkable, isRoad, districtAt } };

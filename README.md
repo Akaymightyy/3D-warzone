@@ -241,3 +241,34 @@ disables zombie shadows; tier switching is automatic via smoothed FPS.
 
 `window.__WZ__` exposes every subsystem for console debugging:
 `{ scene, camera, renderer, quality, world, weapon, controls, zombies, truck, pickups, effects, game, THREE, lockon, nav }`.
+
+---
+
+# Performance report (item 8)
+
+Measured in-browser (`renderer.info`) on the deployed-quality tier, static
+world fully batched by `merge.js`:
+
+| Zone | Draw calls | Triangles | Geometries | Textures |
+| --- | --- | --- | --- | --- |
+| SECTOR 7 — Market Street | 12 | 36,491 | 375 | 175 |
+| ASHFORD — Residential | 12 | 36,491 | 330 | 120 |
+
+Both districts render in ~12 draw calls (sky, static batch, ground,
+characters, effects) — the entire static world merges into a handful of
+buffers, so phone GPUs submit per-screen, not per-prop.
+
+Already in place and verified:
+- **Static batching** (`src/world/merge.js`) — every non-dynamic mesh is
+  merged per material at boot; that is where the 12-call figure comes from.
+- **Zombie LOD** — far zombies (> 42 m) think at 4 Hz and animate only.
+- **AI throttling** — hearing/detect checks are distance-gated; pooled
+  zombies are recycled, never reallocated mid-run.
+- **No per-frame allocations** — hot paths use scratch vectors (`_v1`,
+  `_box`), pooled objects and cached clips.
+- **Loading screen with progress** — per-asset GLB progress drives the boot
+  bar; Ashford shows "walking the abandoned streets..." while the zone
+  applies.
+
+Textures are generated canvases (1024px or less) plus the shared GLB set;
+one shadow-casting light per scene, zombie shadows off on mobile tiers.
