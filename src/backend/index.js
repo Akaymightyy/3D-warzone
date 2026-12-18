@@ -79,7 +79,10 @@ export async function initBackend() {
     ]);
     app = initializeApp(firebaseConfig);
     _auth = authMod.getAuth(app);
-    _db = fsMod.getFirestore(app);
+    // auto long-polling: on phones/networks where the streaming channel is blocked the
+    // default transport retries forever (endless "loading"); this falls back by itself.
+    try { _db = fsMod.initializeFirestore(app, { experimentalAutoDetectLongPolling: true }); }
+    catch { _db = fsMod.getFirestore(app); }
     window.__fsMod = fsMod;   // shared module handle for save.js / net.js
     window.__authMod = authMod;
   } catch (err) {
@@ -94,7 +97,7 @@ export async function initBackend() {
   // 1) Anonymous sign-in. If the provider is not enabled we fall back to a
   //    local id — writes will then fail until Anonymous Auth is switched on.
   try {
-    const cred = await withTimeout(auth.signInAnonymously(_auth), 8000, 'auth');
+    const cred = await withTimeout(auth.signInAnonymously(_auth), 7000, 'auth');
     state.uid = cred.user.uid;
     state.anonymousAuth = true;
   } catch (err) {
@@ -115,7 +118,7 @@ export async function initBackend() {
   //    A timeout almost always means the database was never created — the SDK
   //    retries forever against a non-existent instance.
   try {
-    await withTimeout(fs.getDoc(fs.doc(_db, 'meta', 'ping')), 15000, 'firestore');
+    await withTimeout(fs.getDoc(fs.doc(_db, 'meta', 'ping')), 9000, 'firestore');
     setState({ ready: true, mode: 'cloud', reason: 'ONLINE' });
   } catch (err) {
     const code = err?.code || '';
