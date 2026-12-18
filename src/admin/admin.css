@@ -41,6 +41,9 @@ textarea.ad-in { resize: vertical; }
 .ad-btn.sm { padding: 6px 10px; font-size: 10px; }
 .ad-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
 .ad-row .ad-in { flex: 1; min-width: 120px; }
+.ad-row.coins { margin-top: 2px; padding-top: 6px; border-top: 1px dashed var(--cardl); }
+.ad-row.coins .ad-in.coin { flex: 0 0 110px; min-width: 90px; padding: 6px 8px; font-size: 12px; }
+.ad-coin-lab { font-size: 9px; font-weight: 900; letter-spacing: .14em; color: #ffe27a; }
 .ad-top { display: flex; justify-content: space-between; align-items: center; padding-top: 18px; }
 .ad-top b { font-style: italic; letter-spacing: .12em; color: var(--hg); }
 .ad-top span { color: var(--dim); font-size: 11px; margin-left: 10px; }

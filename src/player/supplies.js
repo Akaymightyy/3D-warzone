@@ -1,4 +1,6 @@
-/** Warzone Credits + medkit inventory (saved on this device). */
+/** Warzone Credits + medkit inventory. Wallet syncs to players/{uid}.credits. */
+import { saveProfile } from '../backend/save.js';
+
 const KEY = 'wz-supplies-v1';
 export const KITS = [
   { id: 'basic', name: 'BASIC MEDKIT', heal: 30, price: 100, max: 5, time: 1.5 },
@@ -10,7 +12,11 @@ const COOLDOWN = 8;
 export function createSupplies({ game, hud, audio, menus }) {
   let s = { credits: 200, basic: 1, advanced: 0, emergency: 0 };
   try { s = { ...s, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* first run */ }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ } menus.setCredits?.(s.credits); };
+  const save = (cloud = true) => {
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ }
+    menus.setCredits?.(s.credits);
+    if (cloud) saveProfile({ credits: s.credits });   // throttled 12s + pending flush
+  };
   let using = null, cool = 0;
 
   const btn = document.createElement('div');
@@ -81,6 +87,18 @@ export function createSupplies({ game, hud, audio, menus }) {
     earn(n) { s.credits += n; save(); },
     get credits() { return s.credits; },
     spend(n) { if (s.credits < n) return false; s.credits -= n; save(); return true; },
+    /** Cloud wallet is authoritative at boot: adopt players/{uid}.credits.
+      * Undefined = no cloud wallet yet (first run / migration) -> push local up. */
+    adoptCloud(n) {
+      if (!Number.isFinite(n)) { save(); return; }
+      n = Math.max(0, Math.round(n));
+      if (n === s.credits) return;
+      const d = n - s.credits;
+      s.credits = n;
+      save(false);                                   // cloud already holds this value
+      hud.notify?.(d > 0 ? `WALLET UPDATED — +${d} CREDITS` : `WALLET UPDATED — ${d} CREDITS`);
+      drawShop();
+    },
     reset() { using = null; cool = 0; btn.classList.remove('active'); draw(); }
   };
 }

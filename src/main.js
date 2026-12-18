@@ -498,6 +498,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects, houses;
     bestTime: hud.menus.s.bestTime || 0,
     lifeKills: hud.menus.s.lifeKills || 0,
     missionsDone: hud.menus.s.missionsDone || [],
+    credits: game.supplies?.credits || 0,
     weapon: hud.menus.s.weapon, sound: hud.menus.s.sound,
     quality: hud.menus.s.quality, lastSeen: Date.now()
   });
@@ -518,7 +519,9 @@ let controls, weapon, zombieMgr, pickups, truck, effects, houses;
       hud.menus.persist();
     }
     if (st0.mode === 'cloud') {
-      hud.menus.syncFromCloud(await Save.loadProfile());
+      const prof = await Save.loadProfile();
+      hud.menus.syncFromCloud(prof);
+      game.supplies?.adoptCloud?.(prof?.credits);   // admin coin edits land on sign-in
       Save.saveProfile(cloudProfile(), true);
       if (netJoined) { leaveNet(); joinNet(hud.menus.s.name); }
     }
@@ -548,7 +551,9 @@ let controls, weapon, zombieMgr, pickups, truck, effects, houses;
     /* ---- Firestore slow lane: cloud saves, zone ranks, global presence ---- */
     if (st.mode !== 'cloud') return;   // game stays fully playable offline
     hud.menus.fetchRanks = () => Save.fetchLeaderboard(10);
-    hud.menus.syncFromCloud(await Save.loadProfile());
+    const prof = await Save.loadProfile();
+    hud.menus.syncFromCloud(prof);
+    game.supplies?.adoptCloud?.(prof?.credits);   // cloud wallet wins at boot (admin add/deduct)
     const ban = await Save.checkBan();
     if (ban?.banned) hud.notify(`ACCOUNT BANNED — ${String(ban.reason || 'rule violation').slice(0, 40)}`);
     else Save.saveProfile(cloudProfile(), true);   // push the merged profile up

@@ -165,6 +165,7 @@ const panes = {
     state._players = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     el.innerHTML = `
       <input class="ad-in wide" id="ad-search" placeholder="Filter by name / uid…">
+      <p class="ad-fine">COINS row — type an amount, then + ADD or − DEDUCT. Writes players/{uid}.credits; the player picks it up on next launch or sign-in. Every move is logged.</p>
       <div id="ad-plist"></div>`;
     const draw = () => {
       const f = (document.getElementById('ad-search').value || '').toLowerCase();
@@ -174,13 +175,19 @@ const panes = {
           const b = banMap[p.id];
           const susp = b?.suspUntil && new Date(b.suspUntil.seconds * 1000) > new Date();
           return `<div class="ad-pl">
-            <div><b>${p.name || '?'}</b><span>${p.id.slice(0, 10)} · best ${p.bestKills || 0} kills · ${fsDate(p.updatedAt)}</span></div>
+            <div><b>${p.name || '?'}</b><span>${p.id.slice(0, 10)} · ${p.credits ?? 0} coins · best ${p.bestKills || 0} kills · ${fsDate(p.updatedAt)}</span></div>
             <span class="ad-flag ${b ? 'bad' : ''}">${b ? (susp ? 'SUSPENDED' : 'BANNED') : 'OK'}</span>
             <div class="ad-row">
               <button class="ad-btn sm" data-act="ban" data-uid="${p.id}" ${b ? 'disabled' : ''}>BAN</button>
               <button class="ad-btn sm" data-act="susp" data-uid="${p.id}" ${b ? 'disabled' : ''}>SUSPEND 24H</button>
               <button class="ad-btn sm ghost" data-act="unban" data-uid="${p.id}" ${!b ? 'disabled' : ''}>UNBAN</button>
               <button class="ad-btn sm ghost" data-act="reset" data-uid="${p.id}">RESET PROGRESS</button>
+            </div>
+            <div class="ad-row coins">
+              <span class="ad-coin-lab">COINS</span>
+              <input class="ad-in coin" id="ad-coin-${p.id}" type="number" min="1" max="1000000" step="1" placeholder="amount">
+              <button class="ad-btn sm" data-act="grant" data-uid="${p.id}">+ ADD</button>
+              <button class="ad-btn sm ghost" data-act="deduct" data-uid="${p.id}">− DEDUCT</button>
             </div>
           </div>`;
         }).join('') || '<p class="ad-fine">No players yet.</p>';
@@ -307,6 +314,23 @@ async function playerAction(act, uid) {
       await rtRemove(`banned/${uid}`);
       await log('player.unban', uid.slice(0, 10));
       status('Player unbanned.');
+    } else if (act === 'grant' || act === 'deduct') {
+      const inp = document.getElementById(`ad-coin-${uid}`);
+      const amt = Math.floor(Number(inp?.value));
+      if (!Number.isFinite(amt) || amt <= 0 || amt > 1000000) {
+        status('Type a coin amount first (1 – 1,000,000).');
+        return;
+      }
+      const snap = await getDoc(doc(db, 'players', uid));
+      const cur = snap.exists() ? Math.max(0, Math.floor(snap.data().credits || 0)) : 0;
+      const next = act === 'grant' ? cur + amt : Math.max(0, cur - amt);
+      await setDoc(doc(db, 'players', uid), {
+        credits: next, coinsUpdatedAt: serverTimestamp(), updatedAt: serverTimestamp()
+      }, { merge: true });
+      await log(act === 'grant' ? 'coins.grant' : 'coins.deduct', `${uid.slice(0, 10)} ${cur}->${next}`);
+      status(`Coins ${cur} -> ${next} (${act === 'grant' ? '+' : '-'}${amt}). Player picks it up on next launch / sign-in.`);
+      panes.players();
+      return;
     } else if (act === 'reset') {
       if (!confirm('Reset this player\'s progress?')) return;
       await updateDoc(doc(db, 'players', uid), {

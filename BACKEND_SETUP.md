@@ -254,3 +254,21 @@ The test account created during verification
 (`wzadmin-test@outbreak.dev`) is harmless — it has no admin doc, so it sees
 ACCESS DENIED like everyone else. Delete it in Authentication → Users if
 you want a tidy list.
+
+## 6) Coins wallet — admin ADD / DEDUCT
+
+Every player's credits now live in the cloud as `players/{uid}.credits`
+(the in-game ARMOURY / OPERATORS / BATTLE PASS currency). In-game earnings
+push there automatically (throttled writes), and the cloud wallet is the
+source of truth at launch and sign-in.
+
+To give or take coins: **/admin → PLAYERS → COINS row** — type an amount,
+press **+ ADD** or **− DEDUCT**. The row shows the player's current balance
+and the write is clamped at 0 (no negative wallets). Every grant/deduct is
+appended to **ADMIN LOG** (`coins.grant` / `coins.deduct`).
+
+Notes:
+- An online player picks up admin edits on next launch or account
+  sign-in (last-write-wins: their own earnings during a running session
+  can overwrite an edit made mid-session).
+- No rules change needed — admins could already update `players/{uid}`.
