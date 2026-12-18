@@ -6,6 +6,7 @@
 import './menus.css';
 import { CONFIG } from '../config.js';
 import { MISSIONS } from '../missions/missions.js';
+import { ZONES } from '../world/zones.js';
 import * as Account from '../backend/auth.js';
 import './home.css';
 import { OPERATORS, loadOpState, createOpView, OP_EVENT } from './opview.js';
@@ -46,6 +47,7 @@ export class Menus {
     this.hud = hud;
     this.s = Object.assign({
       weapon: 0, sound: true, quality: 0, bestKills: 0, bestTime: 0,
+      zone: 'sector-7',   // item 7: last selected deploy zone (persisted)
       lifeKills: 0, chal: null, bp: { claimed: [] }
     }, load());
     this.defs = CONFIG.weapons;
@@ -100,6 +102,7 @@ export class Menus {
           </div>
           <button class="hm-card" data-tab="campaign"><b>CAMPAIGN</b><span>Operations M01&ndash;M04</span></button>
           <button class="hm-card" data-tab="loadout"><b>PRIMARY</b><span id="mmeq">&mdash;</span></button>
+          <button class="hm-card" data-tab="zones"><b>DEPLOY ZONE</b><span id="mmzone">&mdash;</span></button>
           <button class="hm-card" data-tab="ranks"><b>ZONE RANKS</b><span>Global leaderboard</span></button>
           <button class="hm-card" data-tab="howto"><b>HOW TO PLAY</b><span>Controls &amp; tips</span></button>
         </aside>
@@ -140,6 +143,7 @@ export class Menus {
             </div>
           </div>
           <div class="mm-panel" data-pane="loadout" hidden></div>
+          <div class="mm-panel" data-pane="zones" hidden></div>
           <div class="mm-panel" data-pane="ranks" hidden></div>
           <div class="mm-panel" data-pane="account" hidden></div>
           <div class="mm-panel" data-pane="settings" hidden></div>
@@ -171,6 +175,44 @@ export class Menus {
     this._renderCampaign();
     this._renderSettings(o.querySelector('[data-pane="settings"]'));
     this.refresh();
+  }
+
+  /** zone select pane (item 7): preview card per zone, saved last choice. */
+  _renderZones() {
+    const pane = this.main.querySelector('[data-pane="zones"]');
+    if (!pane) return;
+    pane.innerHTML = `
+      <h3 class="mm-h">DEPLOY ZONE</h3>
+      <p class="mm-p">Pick where you drop. Progress and ranks are kept per zone; your choice is saved on this device and on your account.</p>
+      <div class="zn-grid">${ZONES.map((z) => {
+        const active = this.s.zone === z.id && z.ready;
+        const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        return `
+        <div class="zn-card ${active ? 'on' : ''} ${z.ready ? '' : 'locked'}">
+          <div class="zn-img"><img src="${z.img}" alt="${esc(z.short)}" loading="lazy"></div>
+          <div class="zn-body">
+            <b>${esc(z.name)}</b>
+            <span class="zn-tag">${esc(z.tag)}</span>
+            <p>${esc(z.desc)}</p>
+            <div class="zn-best">
+              <i>BEST HERE</i>
+              <span>${this.s.zoneBest?.[z.id]?.kills || 0} KILLS &middot; WAVE ${this.s.zoneBest?.[z.id]?.wave || 0}</span>
+            </div>
+            ${z.ready
+              ? `<button class="zn-sel" data-zid="${z.id}" ${active ? 'disabled' : ''}>${active ? '&#10003; ACTIVE ZONE' : 'SELECT ZONE'}</button>`
+              : `<button class="zn-sel" disabled>RECON PENDING</button>`}
+          </div>
+        </div>`;
+      }).join('')}</div>`;
+    pane.querySelectorAll('[data-zid]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const z = ZONES.find((x) => x.id === b.dataset.zid);
+        if (!z || !z.ready) return;
+        this.s.zone = z.id;
+        this.persist();
+        this._renderZones();
+        this.refresh();
+      }));
   }
 
   /** campaign pane: live missions deploy, locked ones wait for content */
@@ -248,12 +290,15 @@ export class Menus {
     this.main.querySelector('.mm').classList.toggle('sheet-open', !!name);
     if (!name) this._renderChal();     // back to PLAY: refresh challenge progress
     if (name === 'ranks') this._loadRanks();
+    if (name === 'zones') this._renderZones();
     if (name === 'account') this._renderAccount();
     if (name === 'battlepass') this._renderBattlepass();
   }
 
   refresh() {
     this.main.querySelector('#mmeq').textContent = this.defs[this.s.weapon].name;
+    const zn = this.main.querySelector('#mmzone');
+    if (zn) zn.textContent = (ZONES.find((z) => z.id === this.s.zone) || ZONES[0]).short;
     this.main.querySelector('#mmbk').textContent = this.s.bestKills;
     this.main.querySelector('#mmbt').textContent = fmtTime(this.s.bestTime);
   }
@@ -582,11 +627,18 @@ export class Menus {
     this.pause.querySelector('#pmkeys').innerHTML = controlRows(this.hud.isTouch);
   }
 
-  recordRun(kills, seconds) {
+  recordRun(kills, seconds, zoneId = null) {
     const newBestKills = kills > this.s.bestKills;
     const newBestTime = seconds > this.s.bestTime;
     if (newBestKills) this.s.bestKills = kills;
     if (newBestTime) this.s.bestTime = seconds;
+    // item 7: per-zone bests for the zone-select cards
+    const zid = zoneId || this.s.zone || 'sector-7';
+    this.s.zoneBest = this.s.zoneBest || {};
+    const zb = this.s.zoneBest[zid] || { kills: 0, wave: 0 };
+    if (kills > (zb.kills || 0)) zb.kills = kills;
+    if ((this.hud?.game?.waveMgr?.wave || 0) > (zb.wave || 0)) zb.wave = this.hud?.game?.waveMgr?.wave || 0;
+    this.s.zoneBest[zid] = zb;
     this.s.lifeKills = (this.s.lifeKills || 0) + kills;   // battle pass XP
     this.persist(); this.refresh();
     this._renderChal();

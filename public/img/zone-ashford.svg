@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="216" viewBox="0 0 480 216">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d2a31"/><stop offset="1" stop-color="#07141a"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="216" fill="url(#g)"/>
+  <g stroke="#3fb5ad" stroke-width="1.2" fill="none" opacity="0.55">
+    <path d="M40 190 L40 120 L90 96 L90 190 Z M110 190 V104 L170 84 V190 Z M190 190 V128 L250 110 V190 Z"/>
+    <path d="M300 190 V116 L360 100 L360 190 Z M380 190 V132 L440 118 V190 Z"/>
+    <path d="M0 190 H480"/>
+  </g>
+  <g fill="#3fb5ad" opacity="0.28">
+    <rect x="52" y="130" width="12" height="14"/><rect x="70" y="130" width="12" height="14"/>
+    <rect x="124" y="116" width="12" height="14"/><rect x="146" y="116" width="12" height="14"/>
+    <rect x="312" y="126" width="12" height="14"/><rect x="334" y="126" width="12" height="14"/>
+  </g>
+  <text x="240" y="70" text-anchor="middle" font-family="monospace" font-size="15" letter-spacing="6" fill="#e8561a">ASHFORD</text>
+  <text x="240" y="92" text-anchor="middle" font-family="monospace" font-size="9" letter-spacing="3" fill="#7d9c9c">RECON PENDING — DEPLOYS WITH CONTENT DROP</text>
+</svg>
