@@ -44,12 +44,17 @@ export async function getRtdbAsync() {
       }
       _mod = await import('firebase/database');
       const { getApp } = await import('./index.js');
-      _db = _mod.getDatabase(getApp(), DATABASE_URL);
+      // the menu asks for the database before the Firebase app exists: wait for it
+      let app = getApp();
+      for (let i = 0; i < 150 && !app; i++) { await new Promise((r) => setTimeout(r, 100)); app = getApp(); }
+      if (!app) throw Object.assign(new Error('Firebase app never started'), { code: 'no-app' });
+      _db = _mod.getDatabase(app, DATABASE_URL);
       Object.assign(rtdbState, { ok: true, reason: 'ONLINE' });
     } catch (err) {
       console.warn('[rtdb] unavailable', err?.code || err);
       Object.assign(rtdbState, { ok: false, reason: 'RTDB UNAVAILABLE' });
       _db = null; _mod = null;
+      connecting = null;               // never remember a failure: the next call retries
     }
     return _db;
   })();

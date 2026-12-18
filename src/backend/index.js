@@ -128,13 +128,14 @@ export async function initBackend() {
         ready: true, mode: 'local',
         reason: 'PUBLISH FIRESTORE RULES (see BACKEND_SETUP.md)'
       });
-    } else if (code === 'failed-precondition' || code.includes('not been used') ||
-               code === 'unavailable' || code === 'not-found' ||
-               code === 'deadline-exceeded' || code.includes('timed out')) {
+    } else if (code === 'failed-precondition' || code.includes('not been used') || code === 'not-found') {
       setState({
         ready: true, mode: 'local',
         reason: 'CREATE FIRESTORE DATABASE (see BACKEND_SETUP.md)'
       });
+    } else if (code === 'unavailable' || code === 'deadline-exceeded' || code.includes('timed out')) {
+      // could not reach it at all: a weak/blocked connection, not a missing database
+      setState({ ready: true, mode: 'local', reason: 'CANNOT REACH THE SERVER — CHECK YOUR CONNECTION' });
     } else {
       setState({ ready: true, mode: 'local', reason: 'BACKEND UNREACHABLE' });
     }

@@ -33,6 +33,7 @@ export function createLobby({ menus, hud, audio }) {
     b.addEventListener('click', () => { hud.menus._tab('mp'); draw(); }));
 
   let joining = false;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   const draw = () => {
     pane.innerHTML = roomHtml();
@@ -55,6 +56,8 @@ export function createLobby({ menus, hud, audio }) {
   function lobbyHtml() {
     return `
       <h3 class="mm-h">MULTIPLAYER</h3>
+      <div class="mp-status"><b>${state.uid && !String(state.uid).startsWith('loc-') ? 'ONLINE' : 'NOT SIGNED IN'} &middot; ${esc((hud.menus.s.name || 'OPERATOR').toUpperCase())}</b>
+        <span>Create a room and share the code, or join a friend.</span></div>
       <p class="mm-p">Co-op outbreak survival for 2&ndash;4 operators. The room host runs the
       zombie simulation — kills, damage and waves are decided there. Private rooms are
       joinable only with their 6-character code.</p>
@@ -128,6 +131,9 @@ export function createLobby({ menus, hud, audio }) {
       <p class="mm-p">${playing ? 'Match in progress — deploy!' :
         ended ? 'Match over. Leave the room to start another.' :
         'Waiting in lobby. Everyone must be READY before the host can start.'}</p>
+      <div class="mp-codelabel">ROOM CODE &mdash; TAP TO COPY</div>
+      <button class="mp-codebig" id="mp-copy">${snap.code}</button>
+      <button class="lo-btn" id="mp-wa">SHARE ON WHATSAPP</button>
       <div class="mp-list" id="mp-players">${snap.players.map((p) => `
         <div class="mp-pl ${p.uid === state.uid ? 'me' : ''}">
           <b>${p.name}${p.uid === state.uid ? ' (YOU)' : snap.meta.hostUid === p.uid ? ' (HOST)' : ''}</b>
@@ -158,6 +164,15 @@ export function createLobby({ menus, hud, audio }) {
   function wire() {
     const snap = MP.snapshot();
     const $ = (id) => pane.querySelector(id);
+    if ($('#mp-copy')) $('#mp-copy').addEventListener('click', (e) => {
+      const code = snap?.code || '';
+      navigator.clipboard?.writeText(code).then(() => { e.currentTarget.textContent = 'COPIED'; setTimeout(draw, 900); },
+        () => err('Press and hold the code to copy it'));
+    });
+    if ($('#mp-wa')) $('#mp-wa').addEventListener('click', () => {
+      const text = `Join my 3D WARZONE co-op room! Room code: ${snap?.code}  ${location.origin}`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    });
     if ($('#mp-diag')) $('#mp-diag').addEventListener('click', diagnose);
     if ($('#mp-create')) $('#mp-create').addEventListener('click', async (e) => {
       e.currentTarget.disabled = true;

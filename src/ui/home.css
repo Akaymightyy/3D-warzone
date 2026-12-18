@@ -202,3 +202,11 @@
 
 /* daily rows share the class name "ch" with the HUD crosshair pieces — undo its look here */
 .hm-box .ch { background: none; box-shadow: none; transition: none; }
+
+/* ---- room code + status card (same flow as Kay Super Racing) */
+.mp-status { border-left: 3px solid #4be37a; background: rgba(8,16,20,.7); padding: 10px 14px; margin: 6px 0 10px; }
+.mp-status b { display: block; color: #4be37a; font-style: italic; letter-spacing: .08em; }
+.mp-status span { font-size: 11px; letter-spacing: .12em; opacity: .75; text-transform: uppercase; }
+.mp-codelabel { font-size: 11px; letter-spacing: .2em; opacity: .8; margin-top: 4px; }
+.mp-codebig { display: block; width: 100%; margin: 6px 0 8px; padding: 10px 0; background: #05090b; color: #fff;
+  border: 1px solid rgba(255,255,255,.35); font-family: inherit; font-style: italic; font-weight: 900; font-size: 38px; line-height: 1; letter-spacing: .4em; text-indent: .4em; cursor: pointer; }
