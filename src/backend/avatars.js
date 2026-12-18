@@ -11,7 +11,10 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const TINTS = [0xd97b29, 0x4f9d8b, 0xa9553b, 0x7f6fb0, 0x8fae3d, 0xc9b458];
 const HUMANS = ['/models/female-doctor-with-tablet.glb', '/models/male-nurse.glb'];
-const GUNS = ['/models/rifle.glb', '/models/gun_akm.glb'];   // weapon idx 0-1 -> rifle, else akm
+// item 3: per-weapon remote models (rifle.glb has no standalone GLB on
+// disk — the bolt-action falls back to the akm silhouette); loaded once
+const GUN_FOR = ['gun_akm.glb', 'gun_akm.glb', 'gun_ar15.glb', 'gun_rpg.glb'];
+const gunCache = {};
 
 function hashHue(uid) {
   let h = 0;
@@ -76,8 +79,8 @@ export class RemoteAvatars {
       }
       a.data = p;
       a.root.userData.missing = 0;
-      // weapon swap (equipped weapon changed mid-match)
-      const gi = (p.weapon || 0) <= 1 ? 0 : 1;
+      // weapon swap (equipped weapon changed mid-match) — exact model per slot
+      const gi = p.weapon || 0;
       if (a._gunIdx !== gi) this._swapGun(a, gi);
       // downed pose
       if (p.alive === false && !a._down) {
@@ -148,17 +151,30 @@ export class RemoteAvatars {
     a._gunIdx = i;
     a._pendGun = i;
     if (!a.body || a.body === a.fallback) return;   // body still loading
-    if (a.gun) { a.body.remove(a.gun); a.gun = null; }
-    loadGLB(GUNS[i]).then((m) => {
+    if (a.gun) { a.gun.parent?.remove(a.gun); a.gun = null; }
+    const file = GUN_FOR[i] || GUN_FOR[0];
+    if (!gunCache[file]) gunCache[file] = loadGLB(`/models/${file}`);
+    gunCache[file].then((m) => {
       if (a._disposed || !a.body || a.body === a.fallback) return;
       const gun = m.scene.clone(true);
       gun.traverse((o) => { o.castShadow = false; o.frustumCulled = false; });
-      // right-hand carry pose (approximate: models are normalized to 1.75 m)
+      // item 3: parent to the actual right-hand bone when the GLB has one
+      // (gun follows the animation); otherwise the two-hand carry offset
+      let hand = null;
+      a.body.traverse((o) => {
+        if (!hand && o.isBone && /hand|wrist/i.test(o.name)) hand = o;
+      });
       gun.scale.setScalar(0.9);
-      gun.position.set(0.26, 1.28, -0.28);
-      gun.rotation.set(0, Math.PI / 2, 0);
+      if (hand) {
+        gun.position.set(0.02, 0.05, -0.14);
+        gun.rotation.set(0, Math.PI / 2, 0);
+        hand.add(gun);
+      } else {
+        gun.position.set(0.26, 1.28, -0.28);
+        gun.rotation.set(0, Math.PI / 2, 0);
+        a.body.add(gun);
+      }
       a.gun = gun;
-      a.body.add(gun);
     }).catch(() => { /* no gun is fine */ });
   }
 
