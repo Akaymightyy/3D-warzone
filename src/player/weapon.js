@@ -377,7 +377,9 @@ export class Weapon {
     r.obj.visible = true;
   }
 
-  _explode(point) {
+  /** shared blast: RPG and frag grenades both land here.
+    * dmg falls off from `dmg + 18%` at the centre to 0 at `radius`. */
+  explodeAt(point, dmg = 260, radius = 6.5) {
     this.boomSprite.position.copy(point);
     this.boomSprite.scale.set(5, 5, 1);
     this.boomSprite.material.opacity = 1;
@@ -394,9 +396,9 @@ export class Weapon {
     // AoE on zombies
     for (const z of this.game.zombieTargets()) {
       const d = z.pos.distanceTo(point);
-      if (d < 6.5) {
-        const dmg = 260 * (1 - d / 6.5) + 40;
-        this.game.zombieDamage(z, dmg, z.pos.clone().setY(1));
+      if (d < radius) {
+        const hit = Math.round(dmg * (1 - d / radius) + dmg * 0.18);
+        this.game.zombieDamage(z, hit, z.pos.clone().setY(1));
       }
     }
     // scorch puffs
@@ -422,6 +424,8 @@ export class Weapon {
     s.pts.material.opacity = 1;
     s.life = 0.5;
   }
+
+  _explode(point) { this.explodeAt(point); }
 
   reload() {
     const st = this.state;

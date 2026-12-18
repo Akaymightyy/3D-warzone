@@ -10,9 +10,11 @@ export const KITS = [
   { id: 'emergency', name: 'EMERGENCY MEDKIT', heal: 100, price: 400, max: 2, time: 0.5 }
 ];
 const COOLDOWN = 8;
+export const GRENADE_MAX = 4;
+const GRENADE_PRICE = 150;
 
 export function createSupplies({ game, hud, audio, menus }) {
-  let s = { credits: 200, basic: 1, advanced: 0, emergency: 0 };
+  let s = { credits: 200, basic: 1, advanced: 0, emergency: 0, gren: 2 };
   try { s = { ...s, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* first run */ }
   const save = (cloud = true) => {
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ }
@@ -20,6 +22,7 @@ export function createSupplies({ game, hud, audio, menus }) {
     if (cloud) saveProfile({ credits: s.credits });   // throttled 12s + pending flush
   };
   let using = null, cool = 0;
+  let grenHook = null;               // grenades.js refreshes its touch button through this
 
   const btn = document.createElement('div');
   btn.className = 'btn medkit';
@@ -63,14 +66,26 @@ export function createSupplies({ game, hud, audio, menus }) {
     }).join('');
     const kitRows = KITS.map((k) =>
       card(`data-id="${k.id}"`, `${k.name} +${k.heal} HP`, `${k.price} CREDITS &middot; OWNED ${s[k.id]}/${k.max}`, s.credits < k.price || s[k.id] >= k.max)).join('');
+    const grenRow = card(`data-gren="1"`, 'FRAG GRENADE &mdash; AoE BLAST',
+      `${GRENADE_PRICE} CREDITS &middot; OWNED ${s.gren}/${GRENADE_MAX}`, s.credits < GRENADE_PRICE || s.gren >= GRENADE_MAX);
     shop.innerHTML = `<h3 class="mm-h">ARMOURY &middot; ${s.credits} CREDITS</h3>`
       + `<p class="s" style="margin:0 0 6px">WEAPONS &amp; UPGRADES</p>${gunRows}`
       + `<p class="s" style="margin:10px 0 6px">FIELD MEDKITS</p>${kitRows}`
+      + `<p class="s" style="margin:10px 0 6px">THROWABLES</p>${grenRow}`
       + '<p class="s">Earn credits: zombies 12-40, wave bonus, daily challenges, battle pass.</p>';
   }
   shop.addEventListener('click', (e) => {
-    const card = e.target.closest('[data-id],[data-gun],[data-upg]');
+    const card = e.target.closest('[data-id],[data-gun],[data-upg],[data-gren]');
     if (!card) return;
+    // frag grenade refill
+    if (card.dataset.gren != null) {
+      if (s.credits < GRENADE_PRICE || s.gren >= GRENADE_MAX) return;
+      s.credits -= GRENADE_PRICE; s.gren++;
+      save(); drawShop(); draw();
+      grenHook?.(); audio.pickupBlip();
+      hud.notify('FRAG GRENADE PICKED UP');
+      return;
+    }
     // weapon unlock
     if (card.dataset.gun != null) {
       const w = menus.defs[+card.dataset.gun];
@@ -135,6 +150,14 @@ export function createSupplies({ game, hud, audio, menus }) {
     earn(n) { s.credits += n; save(); },
     get credits() { return s.credits; },
     spend(n) { if (s.credits < n) return false; s.credits -= n; save(); return true; },
+    /* ---- frag grenades (physics live in grenades.js; the count lives here) */
+    get grenades() { return s.gren; },
+    set onGren(fn) { grenHook = fn; },
+    useGrenade() {
+      if (s.gren <= 0) return false;
+      s.gren--; save(); grenHook?.();
+      return true;
+    },
     /** Cloud wallet is authoritative at boot: adopt players/{uid}.credits.
       * Undefined = no cloud wallet yet (first run / migration) -> push local up. */
     adoptCloud(n) {

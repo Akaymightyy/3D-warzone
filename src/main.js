@@ -20,6 +20,7 @@ import { AudioFX } from './core/audio.js';
 import { buildWorld } from './world/index.js';
 import { buildEffects } from './world/effects.js';
 import { createSupplies } from './player/supplies.js';
+import { createGrenades } from './player/grenades.js';
 import { createOperators } from './ui/operators.js';
 import { Missions } from './missions/missions.js';
 import { mergeStatic } from './world/merge.js';
@@ -180,6 +181,7 @@ function respawnPlayer() {
   audio.engineStop();
   zombieMgr.reset();
   game.supplies.reset();
+  game.grenades?.reset();
   waveUI.reset();
   weapon.reset();
   pickups.reset();
@@ -411,6 +413,10 @@ let controls, weapon, zombieMgr, pickups, truck, effects, houses;
   weapon = weaponInst;
   game.weapon = weaponInst;
   await weapon.load(loader);
+  // frag grenades: pooled throwables, count + purchase live in supplies
+  game.grenades = createGrenades({
+    game, camera, controls, audio, hud, weapon: weaponInst, supplies: game.supplies
+  });
   // compile every shader now, so the first zombie or gun swap doesn't freeze
   hud.setProgress(0.95, 'warming up...');
   const hidden = [];
@@ -679,6 +685,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects, houses;
 
       zombieMgr.update(dt, game.playerPos, !game.dead);
       game.supplies.update(dt);
+      game.grenades?.update(dt);
       radar.update(dt);
       pickups.update(dt, game.playerPos);
 

@@ -35,10 +35,11 @@ export function controlRows(touch) {
   const rows = touch ? [
     ['L STICK', 'Move'], ['RIGHT SIDE', 'Look'], ['FIRE', 'Shoot'],
     ['AIM', 'Zoom / scope'], ['R', 'Reload'], ['LOCK', 'Lock on zombie'],
-    ['SWAP', 'Switch weapon'], ['USE', 'Truck in / out']
+    ['SWAP', 'Switch weapon'], ['USE', 'Truck in / out'], ['NADE', 'Frag grenade']
   ] : [
     ['WASD', 'Move'], ['MOUSE', 'Look'], ['LMB / RMB', 'Fire / Aim'], ['R', 'Reload'],
-    ['Q', 'Lock on zombie'], ['1-4', 'Weapons'], ['E', 'Truck in / out'], ['SHIFT', 'Sprint']
+    ['Q', 'Lock on zombie'], ['1-4', 'Weapons'], ['E', 'Truck in / out'], ['SHIFT', 'Sprint'],
+    ['H', 'Medkit'], ['G', 'Frag grenade']
   ];
   return rows.map(([k, v]) => `<div class="kr"><b>${k}</b><span>${v}</span></div>`).join('');
 }

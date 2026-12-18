@@ -1,0 +1,143 @@
+/**
+ * FRAG GRENADES — pooled throwables (G key / NADE touch button).
+ * Arc physics with one bounce, 2.2 s fuse, blast reuses the weapon's
+ * explosion FX + co-op-aware zombie damage routing (game.zombieDamage).
+ * The grenade COUNT lives in the supplies wallet — bought in the ARMOURY.
+ */
+import * as THREE from 'three';
+
+const MAX = 4;
+const FUSE = 2.2;
+const SPEED = 13;
+const UP_KICK = 3.6;
+const GRAVITY = 12;
+const BOUNCE_DAMP = 0.42;
+
+export function createGrenades({ game, camera, controls, audio, hud, weapon, supplies }) {
+  const root = camera.parent;          // same space the rockets live in
+
+  // pool: small olive sphere + darker band
+  const pool = [];
+  for (let i = 0; i < MAX; i++) {
+    const g = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0x465233, roughness: 0.65, metalness: 0.25 })
+    );
+    const band = new THREE.Mesh(
+      new THREE.TorusGeometry(0.09, 0.016, 6, 12),
+      new THREE.MeshStandardMaterial({ color: 0x2c331f, roughness: 0.7 })
+    );
+    band.rotation.x = Math.PI / 2;
+    g.add(band);
+    g.visible = false;
+    root.add(g);
+    pool.push({
+      obj: g, vel: new THREE.Vector3(), fuse: 0,
+      bounces: 0, active: false
+    });
+  }
+
+  // touch button (desktop throws with G)
+  let btn = null;
+  const fireBtn = document.getElementById('btnFire');
+  if (fireBtn) {
+    btn = document.createElement('div');
+    btn.className = 'btn gren';
+    btn.textContent = 'NADE 0';
+    fireBtn.parentElement.appendChild(btn);
+    btn.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); tryThrow(); }, { passive: false });
+    btn.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); tryThrow(); });
+  }
+
+  const refresh = () => {
+    const n = supplies?.grenades ?? 0;
+    if (btn && btn.textContent !== `NADE ${n}`) btn.textContent = `NADE ${n}`;
+  };
+  supplies.onGren = refresh;
+  refresh();
+
+  const raycaster = new THREE.Raycaster();
+  raycaster.far = 3;   // short sweep per physics step
+
+  function tryThrow() {
+    if (!game || game.dead || game.paused || game.mode === 'drive') return;
+    if (hud.el.start && !hud.el.start.classList.contains('hidden')) return;   // menu open
+    if (!supplies?.useGrenade()) { hud.notify('NO GRENADES — BUY IN THE STORE'); return; }
+    const g = pool.find((x) => !x.active) || pool[0];
+    const dir = new THREE.Vector3();
+    camera.getWorldDirection(dir);
+    const start = camera.localToWorld(new THREE.Vector3(0.18, -0.12, -0.3));
+    g.obj.position.copy(start);
+    g.vel.copy(dir).multiplyScalar(SPEED);
+    g.vel.y += UP_KICK;
+    g.fuse = FUSE;
+    g.bounces = 0;
+    g.active = true;
+    g.obj.visible = true;
+    audio.dryClick();           // pin-off click
+  }
+
+  function detonate(g) {
+    g.active = false;
+    g.obj.visible = false;
+    const p = g.obj.position.clone();
+    weapon.explodeAt(p, 180, 5.2);
+    game.onGunshot?.();          // the blast wakes the horde
+  }
+
+  function update(dt) {
+    for (const g of pool) {
+      if (!g.active) continue;
+      g.fuse -= dt;
+      if (g.fuse <= 0) { detonate(g); continue; }
+
+      const prev = g.obj.position.clone();
+      g.vel.y -= GRAVITY * dt;
+      g.obj.position.addScaledVector(g.vel, dt);
+      g.obj.rotation.x += dt * 9;
+      g.obj.rotation.z += dt * 7;
+
+      // ground/wall check: sweep the step against solid world geometry
+      const step = g.obj.position.distanceTo(prev);
+      raycaster.set(prev, g.obj.position.clone().sub(prev).normalize());
+      raycaster.far = Math.max(step, 0.15);
+      const hits = raycaster.intersectObjects(weapon._solidTargets(), false);
+      if (hits.length && g.bounces < 2) {
+        const n = hits[0].face
+          ? hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld)
+          : new THREE.Vector3(0, 1, 0);
+        g.obj.position.copy(hits[0].point).addScaledVector(n, 0.1);
+        g.vel.reflect(n).multiplyScalar(BOUNCE_DAMP);
+        g.bounces++;
+        audio.hitThud();
+      } else if (hits.length) {
+        detonate(g);          // third contact: pop where it lies
+        continue;
+      }
+      if (g.obj.position.y < 0.09) {   // road level safety net
+        g.obj.position.y = 0.09;
+        if (Math.abs(g.vel.y) > 1.5 && g.bounces < 2) {
+          g.vel.y = Math.abs(g.vel.y) * BOUNCE_DAMP;
+          g.bounces++;
+          g.vel.x *= BOUNCE_DAMP; g.vel.z *= BOUNCE_DAMP;
+          audio.hitThud();
+        } else if (g.fuse < FUSE - 0.35) {
+          g.vel.set(0, 0, 0);   // resting
+        }
+      }
+    }
+  }
+
+  function reset() {
+    for (const g of pool) { g.active = false; g.obj.visible = false; }
+    refresh();
+  }
+
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyG' || e.repeat) return;
+    if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
+    tryThrow();
+  });
+
+  return { update, throwOne: tryThrow, reset, refresh, max: MAX };
+}
