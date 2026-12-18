@@ -416,3 +416,21 @@ html, body { position: fixed; inset: 0; overscroll-behavior: none; }
 .streak span { font-size: clamp(11px, 3.4vh, 16px); font-weight: 800; color: #fff; letter-spacing: .1em; }
 .streak.show { animation: streakpop 2.2s ease-out forwards; }
 @keyframes streakpop { 0% { opacity: 0; transform: translateX(-50%) scale(1.6); } 12% { opacity: 1; transform: translateX(-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) translateY(-10px); } }
+
+/* ===== touch controls: one clean thumb layout (landscape) =====
+   Right thumb: FIRE at the corner, AIM / RELOAD / SWAP in an arc around it.
+   Left thumb: stick + RUN. Grenade and medkit sit high on the right, under the kill counter. */
+@media (pointer: coarse) and (orientation: landscape) {
+  .btn { --sa: env(safe-area-inset-right, 0px); --sl: env(safe-area-inset-left, 0px); margin-bottom: var(--sb, 0px); }
+  .btn.fire     { width: 78px; height: 78px; right: calc(22px + var(--sa)); bottom: 36px; left: auto; top: auto; }
+  .btn.aim,
+  .btn.drive    { width: 58px; height: 58px; right: calc(112px + var(--sa)); bottom: 18px; left: auto; top: auto; }
+  .btn.reload,
+  .btn.rev      { width: 48px; height: 48px; right: calc(120px + var(--sa)); bottom: 88px; left: auto; top: auto; }
+  .btn.weapon   { width: 46px; height: 46px; right: calc(128px + var(--sa)); bottom: 144px; left: auto; top: auto; font-size: 10px; }
+  .btn.interact { width: 52px; height: 52px; right: calc(184px + var(--sa)); bottom: 52px; left: auto; top: auto; }
+  .btn.lock     { width: 46px; height: 46px; right: calc(184px + var(--sa)); bottom: 112px; left: auto; top: auto; }
+  .btn.gren     { width: 46px; height: 46px; right: calc(20px + var(--sa)); top: 96px; left: auto; bottom: auto; }
+  .btn.medkit   { width: 46px; height: 46px; right: calc(74px + var(--sa)); top: 96px; left: auto; bottom: auto; }
+  .btn.sprint   { width: 52px; height: 52px; left: calc(172px + var(--sl)); bottom: 34px; right: auto; top: auto; }
+}
