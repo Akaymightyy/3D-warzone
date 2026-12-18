@@ -19,8 +19,8 @@ export const ZONES = [
     id: 'ashford',
     name: 'ASHFORD — RESIDENTIAL DISTRICT',
     short: 'ASHFORD',
-    tag: 'Abandoned homes · new zone',
-    desc: 'Enterable houses, dark alleys and overgrown yards. Enterable interiors coming in the next drop.',
+    tag: 'Abandoned homes · enterable interiors',
+    desc: 'Enterable houses, dark alleys and overgrown yards. Two operations run here: sweep the garden caches and walk the 7 ELM survivor home.',
     img: './img/zone-ashford.jpg',
     ready: true
   }

@@ -14,6 +14,7 @@ export const MISSIONS = [
   {
     id: 'm01',
     name: 'THE RESCUE OPERATION',
+    zone: 'sector-7',
     brief: 'A rescue team went dark in the residential district. A military distress call is still repeating on the hour. Find the house, clear the guards, bring the survivor back to the safe zone.',
     reward: 150,
     npc: 'male-nurse.glb',
@@ -27,6 +28,7 @@ export const MISSIONS = [
   {
     id: 'm02',
     name: 'SUPPLY RUN',
+    zone: 'sector-7',
     brief: 'Reach the military depot, pull ammo and medical supplies, survive the ambush on the way back.',
     reward: 200,
     startGuards: false, survivor: false,
@@ -40,6 +42,7 @@ export const MISSIONS = [
   {
     id: 'm03',
     name: 'THE LOST SQUAD',
+    zone: 'sector-7',
     brief: 'Check the last known position of the lost squad. Investigate the abandoned vehicles and extract any survivors.',
     reward: 250,
     startGuards: false, survivor: true,
@@ -54,6 +57,7 @@ export const MISSIONS = [
   {
     id: 'm04',
     name: 'NIGHTFALL',
+    zone: 'sector-7',
     brief: 'Restore power to the industrial facility under heavy infestation, then get out before the horde closes in.',
     reward: 300,
     startGuards: false, survivor: false,
@@ -63,6 +67,35 @@ export const MISSIONS = [
       { id: 'power',  type: 'hold', text: 'RESTORE THE POWER — STAY IN THE YARD',   pos: [-57, -66], radius: 6, time: 12, enter: ['objective', 'HOLD THE SWITCHYARD — RESTORING POWER'] },
       { id: 'escape', type: 'goto', text: 'GET OUT BEFORE THE HORDE CLOSES IN',        pos: [0, -4],    radius: 8, spawn: 8, enter: ['warning', 'POWER RESTORED — THE HORDE IS COMING'] }
     ]
+  },
+  {
+    id: 'm05',
+    name: 'GARDEN SWEEP',
+    zone: 'ashford',
+    brief: 'The community garden fed the neighbourhood before the outbreak. Sweep the infestation and recover the food caches before the horde finds them.',
+    reward: 250,
+    startGuards: false, survivor: false,
+    objectives: [
+      { id: 'reach',   type: 'goto',    text: 'REACH THE COMMUNITY GARDEN',           pos: [-58, 5],  radius: 9, enter: ['objective', 'NEW OBJECTIVE: REACH THE COMMUNITY GARDEN'] },
+      { id: 'clear',   type: 'kill',    text: 'CLEAR THE GARDEN INFESTATION',         pos: [-58, 5],  count: 5, spawn: 5, enter: ['warning', 'WARNING: INFESTED GROUNDS'] },
+      { id: 'collect', type: 'collect', text: 'RECOVER THE FOOD CACHES',              pos: [-58, 5],  count: 3, enter: ['objective', 'CACHES MARKED — GRAB THE SUPPLIES'] },
+      { id: 'return',  type: 'goto',    text: 'HAUL THE CACHES TO THE ELM CHECKPOINT', pos: [0, 24],   radius: 8, spawn: 6, enter: ['warning', 'CACHES SECURED — THE HORDE IS DRAWN TO YOU'] }
+    ]
+  },
+  {
+    id: 'm06',
+    name: 'HOUSE TO HOUSE',
+    zone: 'ashford',
+    brief: 'A distress call came from 7 ELM. A survivor is trapped inside with the dead beating on the windows. Get in, get them out, walk them to the checkpoint.',
+    reward: 300,
+    startGuards: false, survivor: true,
+    npc: 'female-doctor-with-tablet.glb',
+    objectives: [
+      { id: 'reach',   type: 'goto',  text: 'REACH 7 ELM STREET HOUSE',              pos: [16.5, 16], radius: 8, enter: ['objective', 'NEW OBJECTIVE: REACH 7 ELM'] },
+      { id: 'clear',   type: 'kill',  text: 'CLEAR THE HOUSE SWARM',                 pos: [16.5, 16], count: 4, spawn: 4, enter: ['warning', 'WARNING: SWARM AROUND THE HOUSE'] },
+      { id: 'rescue',  type: 'goto',  text: 'RESCUE THE SURVIVOR',                   pos: [14.2, 17.6], radius: 2.9, needsUse: true, rescueSpot: [14.2, 17.6], enter: ['objective', 'SURVIVOR TRAPPED INSIDE 7 ELM — FIND THEM'] },
+      { id: 'extract', type: 'escort', text: 'ESCORT THE SURVIVOR TO THE ELM CHECKPOINT', pos: [0, 24], radius: 8, superSpawn: 1, enter: ['success', 'SURVIVOR FREE — GET TO THE CHECKPOINT'] }
+    ]
   }
 ];
 
@@ -71,7 +104,7 @@ const loadLS = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; 
 
 /* ------------------------------------------------------------ manager */
 export class Missions {
-  constructor({ scene, game, hud, zombieMgr, camera, nav, audio, onDone }) {
+  constructor({ scene, game, hud, zombieMgr, camera, nav, audio, onDone, zone = 'sector-7' }) {
     this.scene = scene;
     this.game = game;
     this.hud = hud;
@@ -79,6 +112,7 @@ export class Missions {
     this.camera = camera;
     this.nav = nav;
     this.onDone = onDone;
+    this.zone = zone;          // deployed zone: only its missions are offered
     this.active = null;        // mission def
     this.idx = -1;             // objective index
     this.kills = 0;            // kills since current kill-objective started
@@ -172,16 +206,18 @@ export class Missions {
   /* ------------------------------------------------------------- api */
   isDone(id) { return this.done.has(id); }
 
-  /** sequential unlock: a mission needs the previous one completed */
+  /** sequential unlock: a mission needs the previous one of its zone completed */
   isUnlocked(id) {
-    const i = MISSIONS.findIndex((x) => x.id === id);
+    const list = MISSIONS.filter((x) => !x.zone || x.zone === this.zone);
+    const i = list.findIndex((x) => x.id === id);
     if (i <= 0) return true;
-    return this.done.has(MISSIONS[i - 1].id);
+    return this.done.has(list[i - 1].id);
   }
 
   start(id) {
     const m = MISSIONS.find((x) => x.id === id);
     if (!m || m.locked || !this.isUnlocked(id)) return false;
+    if (m.zone && m.zone !== this.zone) return false;   // wrong deployed zone
     this.abort();
     this.active = m;
     this.idx = -1;
@@ -621,12 +657,13 @@ export class Missions {
       const s = loadLS(); s.missionsDone = [...this.done];
       localStorage.setItem(LS, JSON.stringify(s));
     } catch { /* private mode */ }
-    // campaign cleared: every playable operation finished -> bonus + fanfare
-    const playable = MISSIONS.filter((x) => !x.locked && x.objectives.length);
-    if (playable.length > 1 && playable.every((x) => this.done.has(x.id))) {
+    // campaign cleared: every operation in THIS zone finished -> bonus + fanfare
+    const here = MISSIONS.filter((x) => (!x.zone || x.zone === this.zone) && !x.locked && x.objectives.length);
+    if (here.length > 1 && here.every((x) => this.done.has(x.id))) {
+      const zn = this.zone === 'ashford' ? 'ASHFORD' : 'SECTOR 7';
       this.game.supplies?.earn(500);
       this.audio?.fanfare?.();
-      this.hud.banner('success', 'CAMPAIGN CLEARED', 'SECTOR 7 IS SECURED — +500 BONUS CREDITS');
+      this.hud.banner('success', 'CAMPAIGN CLEARED', `${zn} IS SECURED — +500 BONUS CREDITS`);
     }
     this.onDone?.(m.id);
     this.active = null;

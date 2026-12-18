@@ -70,7 +70,12 @@ export function createHouses(scene, shootables, obstacles, game) {
     g.add(roof);
 
     // outer walls: door opening (1.6 wide) in the middle of `face`
-    const seg = (w, d, x, z) => box(w, H, d, x, H / 2, z, wallMat, { obstacle: true });
+    const wallRects = [];          // structural wall rects (safehouse AI data)
+    const seg = (w, d, x, z) => {
+      const m = box(w, H, d, x, H / 2, z, wallMat, { obstacle: true });
+      if (m.userData.obstacleRect) wallRects.push(m.userData.obstacleRect);
+      return m;
+    };
     const dw = 1.6;
     const wx0 = x - w / 2 + T / 2, wx1 = x + w / 2 - T / 2;
     const wz0 = z - d / 2 + T / 2, wz1 = z + d / 2 - T / 2;
@@ -200,6 +205,29 @@ export function createHouses(scene, shootables, obstacles, game) {
       }
     };
     doors.push(door);
+
+    /* ---- safehouse wiring (item: zone-aware missions) ----
+       The designated open house becomes CONFIG.rescueHouse so the mission
+       system (hostage rescue + escort navigation through doors/walls) works
+       on THIS house's real geometry instead of the sector-7 default. */
+    if (spec.safehouse) {
+      const sgnX = face === 'E' ? 1 : face === 'W' ? -1 : 0;
+      const sgnZ = face === 'S' ? 1 : face === 'N' ? -1 : 0;
+      const doorFront = sgnX ? [fx, z] : [x, fz];
+      const roomDoor = sgnX ? [divX, z] : [x, divZ];
+      const outX = sgnX ? fx + sgnX * 2.2 : x;
+      const outZ = sgnZ ? fz + sgnZ * 2.2 : z;
+      const roomNode = sgnX ? [divX + sgnX * 1.9, z] : [x, divZ + sgnZ * 1.9];
+      const cornerA = sgnX ? [outX, z - 4.2] : [x - 4.2, outZ];
+      const cornerB = sgnX ? [outX, z + 4.2] : [x + 4.2, outZ];
+      CONFIG.rescueHouse = {
+        x, z, w, d, wallH: H, seedName: spec.seedName,
+        doorFront, doorRoom: roomDoor,
+        hostage: spec.hostage || [x - w / 4, z],
+        doors: [roomDoor, roomNode, doorFront, cornerA, cornerB],
+        walls: wallRects
+      };
+    }
     return door;
   };
 

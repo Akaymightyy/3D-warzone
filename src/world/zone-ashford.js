@@ -88,10 +88,13 @@ const LAYOUT = {
   ],
 
   // --------------------------------------- enterable houses (item 5)
-  // shells built by src/world/houses.js (doors, rooms, furniture, lights)
+  // shells built by src/world/houses.js (doors, rooms, furniture, lights).
+  // safehouse: the M06 hostage hides inside this one — houses.js wires its
+  // real wall/door geometry into CONFIG.rescueHouse for the escort AI.
   openHouses: [
     { x: -16.5, z: 4,  w: 9, d: 7, face: 'S', seedName: '14 ELM' },
-    { x: 16.5,  z: 16, w: 9, d: 7, face: 'E', seedName: '7 ELM' }
+    { x: 16.5,  z: 16, w: 9, d: 7, face: 'E', seedName: '7 ELM',
+      safehouse: true, hostage: [14.2, 17.6] }
   ],
 
   // --------------------------------------------------- overgrowth / trees

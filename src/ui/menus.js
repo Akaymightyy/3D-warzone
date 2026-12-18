@@ -226,26 +226,30 @@ export class Menus {
       }));
   }
 
-  /** campaign pane: live missions deploy, locked ones wait for content */
+  /** campaign pane: live missions deploy, locked ones wait for content.
+    * Zone-aware: only the deployed zone's operations show. */
   _renderCampaign() {
     const pane = this.main.querySelector('[data-pane="campaign"]');
     const done = new Set(this.s.missionsDone || []);
-    const playable = MISSIONS.filter((m) => !m.locked && m.objectives.length);
+    const zoneId = this.s.zone || 'sector-7';
+    const zshort = (ZONES.find((z) => z.id === zoneId) || ZONES[0]).short;
+    const list = MISSIONS.filter((m) => !m.zone || m.zone === zoneId);
+    const playable = list.filter((m) => !m.locked && m.objectives.length);
     const cleared = playable.length > 0 && playable.every((m) => done.has(m.id));
     pane.innerHTML = `
-      <h3 class="mm-h">CAMPAIGN</h3>
-      ${cleared ? '<div class="cmp-clear">&#9733; CAMPAIGN CLEARED — SECTOR 7 SECURED &nbsp;&middot;&nbsp; +500 BONUS &#10003;</div>' : ''}
+      <h3 class="mm-h">CAMPAIGN &middot; ${zshort}</h3>
+      ${cleared ? `<div class="cmp-clear">&#9733; CAMPAIGN CLEARED — ${zshort} SECURED &nbsp;&middot;&nbsp; +500 BONUS &#10003;</div>` : ''}
       <p class="mm-p">${cleared
-        ? 'All operations complete. Free roam continues under endless waves — or replay any operation.'
+        ? 'All operations complete here. Free roam continues under endless waves — or replay any operation.'
         : 'Pick an operation. Rewards land in your Warzone Credits.'}</p>
-      <div class="cmp">${MISSIONS.map((m, i) => {
+      <div class="cmp">${list.map((m, i) => {
         const isDone = done.has(m.id);
         // sequential unlock: live content behind a completed previous mission
-        const live = !m.locked && (i === 0 || done.has(MISSIONS[i - 1].id));
+        const live = !m.locked && (i === 0 || done.has(list[i - 1].id));
         const tag = isDone ? 'COMPLETED &#10003;'
           : live ? 'DEPLOY &#9656;'
           : m.locked ? 'COMING SOON'
-          : `FINISH ${MISSIONS[i - 1].id.toUpperCase()} FIRST`;
+          : `FINISH ${list[i - 1].id.toUpperCase()} FIRST`;
         return `<button class="cmp-m ${live ? '' : 'locked'} ${isDone ? 'done' : ''}" data-mission="${m.id}" ${live ? '' : 'disabled'}>
           <b>${m.id.toUpperCase()}</b><span>${m.name}</span>
           <i>${tag}</i>

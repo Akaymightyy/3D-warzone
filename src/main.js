@@ -450,6 +450,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects, houses;
   const missions = new Missions({
     scene, game, hud, zombieMgr, camera, audio,
     nav: { isWalkable },
+    zone: zoneId,   // deployed zone decides which missions are offered
     onDone: (id) => hud.menus.markMissionDone(id)
   });
   game.missions = missions;
