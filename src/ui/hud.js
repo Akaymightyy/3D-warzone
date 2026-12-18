@@ -319,6 +319,7 @@ export class HUD {
     this.hpNum.textContent = v;
     this.hpFill.style.width = `${v}%`;
     this.hpFill.classList.toggle('critical', v <= 30);
+    this.vignetteEl.classList.toggle('low', v > 0 && v <= 30);
   }
 
   /** kevlar vest — hidden while there is no armor on the operator */
@@ -449,7 +450,47 @@ export class HUD {
     }
   }
 
-  hurt() {
+  /** red wedge on a ring round the crosshair pointing at whatever hit us (angle: 0 = ahead, +PI/2 = right) */
+  _dmgArrow(ang) {
+    if (!this._ring) {
+      this._ring = document.createElement('div');
+      this._ring.className = 'dmgring';
+      this.el.hud.appendChild(this._ring);
+      this._arrows = [];
+    }
+    let a = this._arrows.find((x) => !x.busy);
+    if (!a) {
+      if (this._arrows.length >= 6) a = this._arrows[0];
+      else {
+        a = { el: document.createElement('i') };
+        this._ring.appendChild(a.el);
+        this._arrows.push(a);
+      }
+    }
+    a.busy = true;
+    a.el.style.transform = `rotate(${ang}rad) translateY(calc(var(--ring) * -1))`;
+    a.el.classList.remove('on'); void a.el.offsetWidth; a.el.classList.add('on');
+    clearTimeout(a.t);
+    a.t = setTimeout(() => { a.busy = false; a.el.classList.remove('on'); }, 1500);
+  }
+
+  /** kill streak call-out, resets when 4 s pass without a kill */
+  streak(n) {
+    if (!this._streakEl) {
+      this._streakEl = document.createElement('div');
+      this._streakEl.className = 'streak';
+      this.el.hud.appendChild(this._streakEl);
+    }
+    const names = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'MULTI KILL', 'MEGA KILL', 'ULTRA KILL', 'RAMPAGE'];
+    if (n < 2) { this._streakEl.classList.remove('show'); return; }
+    this._streakEl.innerHTML = `<b>${names[Math.min(n, 7)]}</b><span>&times;${n}</span>`;
+    this._streakEl.classList.remove('show'); void this._streakEl.offsetWidth; this._streakEl.classList.add('show');
+    clearTimeout(this._streakT);
+    this._streakT = setTimeout(() => this._streakEl.classList.remove('show'), 2200);
+  }
+
+  hurt(ang = null) {
+    if (ang != null && isFinite(ang)) this._dmgArrow(ang);
     try { navigator.vibrate && navigator.vibrate([50, 30, 50]); } catch (e) {}
     this.vignetteEl.classList.add('flash');
     setTimeout(() => this.vignetteEl.classList.remove('flash'), 260);

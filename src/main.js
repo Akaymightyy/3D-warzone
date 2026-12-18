@@ -116,6 +116,10 @@ const game = {
   onBossHp(z) { hud.setBoss(z ? { name: 'BRUTE ALPHA', pct: z.hp / z.maxHp } : null); },
   onZombieKilled() {
     this.kills++;
+    const now = performance.now();
+    this.streak = (now - (this._lastKillT || 0) < 4200) ? (this.streak || 0) + 1 : 1;
+    this._lastKillT = now;
+    hud.streak(this.streak);
     // wave-scaled bounty: 12 CR at wave 1 up to 40 CR late game; routes
     // through addCredits so the admin creditsMult config applies too
     const w = this.zombieMgr?.wave || 1;
@@ -135,7 +139,7 @@ const game = {
     weapon?.addAmmo(amount);
     hud.notify(`+${amount} AMMO`);
   },
-  damagePlayer(dmg) {
+  damagePlayer(dmg, src) {
     if (this.dead || this.mode === 'drive') return;
     // kevlar plate: soaks 60% of every hit while the vest holds
     const soak = Math.min(this.armor || 0, dmg * 0.6);
@@ -146,7 +150,13 @@ const game = {
     }
     this.health = Math.max(0, this.health - (dmg - soak));
     hud.setHealth(this.health);
-    hud.hurt();
+    let ang = null;
+    if (src) {                                       // screen angle of the attacker: 0 = ahead, +90 = right
+      const f = new THREE.Vector3(); camera.getWorldDirection(f);
+      const dx = src.x - camera.position.x, dz = src.z - camera.position.z;
+      ang = Math.atan2(dx * -f.z + dz * f.x, dx * f.x + dz * f.z);
+    }
+    hud.hurt(ang);
     audio.hurtGrunt();
     if (this.health <= 0) killPlayer();
   },

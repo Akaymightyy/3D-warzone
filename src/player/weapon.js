@@ -362,6 +362,10 @@ export class Weapon {
       const p = origin.clone().addScaledVector(dir, zDist);
       const head = zHead;
       const killed = this.game.zombieDamage(zHit, def.damage * (head ? 2 : 1), p);
+      if (!killed && !zHit.boss) {                         // hit reaction: stumble + small push back
+        zHit.stagger = head ? 0.45 : 0.25;
+        zHit.pos.addScaledVector(dir, 0.1);
+      }
       this._spawnTracer(origin, dir, zDist, p);
       this.hud.hitMarker(killed || head);
       this.audio.hitFlesh();

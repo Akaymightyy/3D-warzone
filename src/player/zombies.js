@@ -931,7 +931,7 @@ export class ZombieManager {
             this.audio.zombieAttack();
             setTimeout(() => {
               if (z.state === STATE.ATTACK && z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.6) {
-                this.game.damagePlayer(cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]));
+                this.game.damagePlayer(cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]), z.pos);
               }
             }, 320);
           }
@@ -953,7 +953,7 @@ export class ZombieManager {
               z.holder.position.y = 0;
               if (z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.7) {
                 const base = cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]);
-                this.game.damagePlayer(base * (z.boss ? 2.2 : z.variant === 'X' ? 1.7 : 1));
+                this.game.damagePlayer(base * (z.boss ? 2.2 : z.variant === 'X' ? 1.7 : 1), z.pos);
               }
             }
           }
@@ -1017,6 +1017,7 @@ export class ZombieManager {
     const dx = target.x - z.pos.x, dz = target.z - z.pos.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.05) return;
+    if (z.stagger > 0) { z.stagger -= dt; speed *= 0.2; }          // flinch: shot zombies stumble
     const step = Math.min(speed * dt, d);
     z.pos.x += (dx / d) * step;
     z.pos.z += (dz / d) * step;
