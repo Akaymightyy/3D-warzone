@@ -7,6 +7,7 @@
  * the last network snapshot (~100 ms behind, hides the 10 Hz cadence).
  */
 import * as THREE from 'three';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const TINTS = [0xd97b29, 0x4f9d8b, 0xa9553b, 0x7f6fb0, 0x8fae3d, 0xc9b458];
@@ -46,6 +47,7 @@ function nameSprite(name, tint) {
 }
 
 const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);   // models are meshopt-compressed
 const cache = new Map();   // url -> {scene, clips}
 async function loadGLB(url) {
   if (cache.has(url)) return cache.get(url);
