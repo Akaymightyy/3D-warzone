@@ -42,7 +42,7 @@
         },
         "players": {
           "$uid": {
-            ".write": "auth != null && ((auth.uid === $uid && (root.child('rooms').child($code).child('meta').child('state').val() === 'lobby' || data.exists()) && (root.child('rooms').child($code).child('players').numChildren() < root.child('rooms').child($code).child('meta').child('maxPlayers').val() || data.exists())) || data.parent().parent().child('meta/hostUid').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)",
+            ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || data.parent().parent().child('meta').child('hostUid').val() === auth.uid || (auth.uid === $uid && (data.exists() || root.child('rooms').child($code).child('meta').child('state').val() === 'lobby')))",
             ".validate": "newData.hasChildren(['name','ready','team','weapon','hp','alive','kills','joinedAt'])",
             "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 16" },
             "ready": { ".validate": "newData.isBoolean()" },
