@@ -135,6 +135,16 @@ export async function checkBan() {
   } catch { return null; }
 }
 
+/** Does admins/{uid} exist? (players can read only their own doc; nobody can write it) */
+export async function checkAdmin() {
+  const db = getDb();
+  if (!db || !state.uid) return false;
+  try {
+    const snap = await fs().getDoc(fs().doc(db, 'admins', state.uid));
+    return snap.exists();
+  } catch { return false; }
+}
+
 /** config/game (maintenance flag, notice, multipliers) — read once at boot. */
 export async function fetchGameConfig() {
   const db = getDb();

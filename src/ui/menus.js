@@ -8,6 +8,7 @@ import { CONFIG } from '../config.js';
 import { MISSIONS } from '../missions/missions.js';
 import { ZONES } from '../world/zones.js';
 import * as Account from '../backend/auth.js';
+import { checkAdmin } from '../backend/save.js';
 import './home.css';
 import { OPERATORS, loadOpState, createOpView, OP_EVENT } from './opview.js';
 
@@ -57,7 +58,17 @@ export class Menus {
     this._buildMain();
     this._buildPause();
     this._renderChal();
-    Account.onAccount(() => { this._renderAccount(); this._renderWho(); });   // live account state
+    Account.onAccount((a) => {
+      this._renderAccount(); this._renderWho();
+      // admin = the admins/{uid} document exists (same rule the dashboard uses)
+      this.isAdmin = false;
+      if (a.signedIn && !a.isGuest) {
+        const uid = a.uid;
+        checkAdmin().then((ok) => {
+          if (ok && Account.currentAccount().uid === uid) { this.isAdmin = true; this._renderAccount(); this.main?.querySelectorAll('.mm-admindash').forEach((b) => { b.hidden = false; }); }
+        });
+      }
+    });   // live account state
   }
 
   persist() {
@@ -374,10 +385,17 @@ export class Menus {
     const profile = `
       <div class="ac-box">
         <h4 class="ac-sub">PROFILE &middot; ${real ? 'LOGGED IN' : 'GUEST (NOT LOGGED IN)'}</h4>
+        ${acc.uid ? `<p class="mm-p">YOUR ID (needed for admin setup): <b id="acuid" style="user-select:all;word-break:break-all">${acc.uid}</b></p>
+        <button class="ac-btn ghost" id="accopyuid">COPY ID</button>` : ''}
+        ${this.isAdmin ? '<button class="ac-btn main mm-admindash">OPEN ADMIN DASHBOARD &rarr;</button>' : ''}
         <input class="ac-in" id="acname" maxlength="14" placeholder="OPERATOR" value="${escAttr(this.s.name || acc.name || '')}">
         <button class="ac-btn" id="acsavename">SAVE USERNAME</button>
       </div>`;
     const bindProfile = () => {
+      pane.querySelector('#accopyuid')?.addEventListener('click', () => {
+        navigator.clipboard?.writeText(acc.uid).then(() => err('ID COPIED'), () => err('Press and hold the ID to copy it'));
+      });
+      pane.querySelector('.mm-admindash')?.addEventListener('click', () => window.open('admin.html', '_blank', 'noopener'));
       const save = pane.querySelector('#acsavename');
       save?.addEventListener('click', async () => {
         const name = (pane.querySelector('#acname').value || '').toUpperCase().replace(/[^A-Z0-9 _-]/g, '').trim();
@@ -549,7 +567,7 @@ export class Menus {
     const Q = ['AUTO', 'LOW', 'MED', 'HIGH'];
     const ADMIN_EMAIL = 'awwalabdul891@gmail.com';
     const draw = () => {
-      const admin = Account.currentAccount().email === ADMIN_EMAIL;
+      const admin = this.isAdmin || Account.currentAccount().email === ADMIN_EMAIL;
       host.innerHTML = `
         <h3 class="mm-h">SETTINGS</h3>
         <div class="row">CALLSIGN<input class="mm-name" maxlength="14" placeholder="OPERATOR" value="${escAttr(this.s.name || '')}"></div>
