@@ -12,6 +12,12 @@ import { state, getAuth } from './index.js';
 
 const authMod = () => window.__authMod;
 
+/** The Google credential hidden inside an 'already in use' error (modular SDK keeps it here, not on err.credential). */
+const googleCred = (err) => {
+  try { return authMod().GoogleAuthProvider.credentialFromError(err) || err?.credential || null; }
+  catch { return err?.credential || null; }
+};
+
 let accListeners = new Set();
 let accountsInited = false;
 let reAnon = false;            // re-anonymous sign-in in flight (sign-out race)
@@ -147,7 +153,12 @@ export async function initAccounts() {
     }
   } catch (err) {
     console.warn('[auth] redirect result', err?.code || err);
-    if (pending) redirectNote = friendly(err);
+    const cred = (err?.code === 'auth/credential-already-in-use' || err?.code === 'auth/email-already-in-use')
+      ? googleCred(err) : null;
+    if (cred) {
+      try { await am.signInWithCredential(auth, cred); emit(auth.currentUser); }
+      catch (e2) { if (pending) redirectNote = friendly(e2); }
+    } else if (pending) redirectNote = friendly(err);
   }
   return { ...current };
 }
@@ -165,9 +176,10 @@ export async function signInGoogle() {
         await am.linkWithPopup(user, provider);
         return;
       } catch (err) {
-        if (err?.code === 'auth/credential-already-in-use' && err?.credential) {
-          await am.signInWithCredential(auth, err.credential);
-          return;
+        // this Google account already exists: sign in to it instead of linking
+        if (err?.code === 'auth/credential-already-in-use' || err?.code === 'auth/email-already-in-use') {
+          const cred = googleCred(err);
+          if (cred) { await am.signInWithCredential(auth, cred); return; }
         }
         if (err?.code === 'auth/popup-blocked' ||
             err?.code === 'auth/operation-not-supported-in-this-environment') {

@@ -6,7 +6,7 @@
  */
 import './home.css';
 import { state } from '../backend/index.js';
-import { rtdbState, getRtdb, getRtdbAsync } from '../backend/rtdb.js';
+import { rtdbState, getRtdb, getRtdbAsync, rtMod } from '../backend/rtdb.js';
 import * as MP from '../backend/mp.js';
 
 export function createLobby({ menus, hud, audio }) {
@@ -42,10 +42,10 @@ export function createLobby({ menus, hud, audio }) {
   function roomHtml() {
     if (!rtdbState.ok && !getRtdb()) {
       return `<h3 class="mm-h">MULTIPLAYER</h3>
-        <p class="mm-p">Connecting to the Realtime Database&hellip;</p>`;
+        <p class="mm-p">Connecting to the Realtime Database&hellip; (${rtdbState.reason})</p>${diagBox()}`;
     }
     if (!state.uid) {
-      return `<h3 class="mm-h">MULTIPLAYER</h3><p class="mm-p">Offline — multiplayer needs the cloud backend.</p>`;
+      return `<h3 class="mm-h">MULTIPLAYER</h3><p class="mm-p">Offline — multiplayer needs the cloud backend.</p>${diagBox()}`;
     }
     const snap = MP.snapshot();
     if (!snap) return lobbyHtml();
@@ -79,7 +79,45 @@ export function createLobby({ menus, hud, audio }) {
       </div>
       <h4 class="mp-sub">PUBLIC ROOMS</h4>
       <div class="mp-list" id="mp-list">${lastRooms.length ? '' : '<p class="mm-p">Scanning&hellip;</p>'}</div>
-      <div class="mp-err" id="mp-err" hidden></div>`;
+      <div class="mp-err" id="mp-err" hidden></div>${diagBox()}`;
+  }
+
+  const diagBox = () => `<button class="lo-btn ghost" id="mp-diag">TEST CONNECTION</button>
+    <pre class="mp-err" id="mp-diagout" style="white-space:pre-wrap" hidden></pre>`;
+
+  /** Say exactly which link in the chain is broken (account, database address, rules). */
+  async function diagnose() {
+    const out = pane.querySelector('#mp-diagout');
+    if (!out) return;
+    out.hidden = false;
+    const lines = [];
+    const show = () => { out.textContent = lines.join('\n'); };
+    const slow = (p) => Promise.race([p, new Promise((_, r) => setTimeout(() => r({ code: 'timed out after 8 s' }), 8000))]);
+    lines.push(!state.uid ? '1. Account: none yet' : state.uid.startsWith('loc-')
+      ? '1. Account: NOT signed in to Firebase (Anonymous sign-in is off or blocked)' : '1. Account: OK');
+    show();
+    const db = await getRtdbAsync();
+    lines.push(db ? '2. Realtime Database library: OK' : `2. Realtime Database library: FAILED (${rtdbState.reason})`);
+    show();
+    const m = rtMod();
+    if (db && m && state.uid) {
+      try {
+        await slow(m.get(m.ref(db, `presence/${state.uid}`)));
+        lines.push('3. Read from database: OK');
+      } catch (e) {
+        lines.push(`3. Read from database: FAILED — ${e.code || e.message}` + (String(e.code).includes('imed out')
+          ? '\n   The database address in src/backend/config.js is probably wrong or blocked (see Realtime Database → Data → the URL at the top).'
+          : /denied/i.test(String(e.code)) ? '\n   Publish database.rules.json in Realtime Database → Rules.' : ''));
+      }
+      show();
+      try {
+        await slow(m.set(m.ref(db, `presence/${state.uid}`), true));
+        lines.push('4. Write to database: OK — multiplayer should work');
+      } catch (e) {
+        lines.push(`4. Write to database: FAILED — ${e.code || e.message}`);
+      }
+      show();
+    }
   }
 
   function roomViewHtml(snap) {
@@ -120,6 +158,7 @@ export function createLobby({ menus, hud, audio }) {
   function wire() {
     const snap = MP.snapshot();
     const $ = (id) => pane.querySelector(id);
+    if ($('#mp-diag')) $('#mp-diag').addEventListener('click', diagnose);
     if ($('#mp-create')) $('#mp-create').addEventListener('click', async (e) => {
       e.currentTarget.disabled = true;
       const r = await MP.createRoom({
