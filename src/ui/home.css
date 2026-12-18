@@ -187,3 +187,18 @@
   .hm-tabs button { padding-inline: 8px; letter-spacing: .12em; font-size: 11px; }
   .hm-tabs button .ic { margin-right: 4px; }
 }
+
+/* ---- short landscape phones: 7 tabs + 6 cards must fit without overlap */
+@media (max-height: 420px) {
+  .hm-top { padding-right: 150px; }
+  .hm-tabs button { font-size: 10px; padding: .5em .7em; letter-spacing: .06em; }
+  .hm-tabs .ic { display: none; }
+  .hm-left { gap: 3px; }
+  .hm-quick { height: clamp(70px, 24vh, 100px); }
+  .hm-card { display: flex; align-items: center; justify-content: space-between; padding: 5px 10px; }
+  .hm-card span { margin: 0; font-size: 8px; }
+  .hm-card b { font-size: 10px; }
+}
+
+/* daily rows share the class name "ch" with the HUD crosshair pieces — undo its look here */
+.hm-box .ch { background: none; box-shadow: none; transition: none; }

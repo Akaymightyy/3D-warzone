@@ -261,7 +261,7 @@ export class Menus {
     const cv = o.querySelector('#hmcv');
     const msg = o.querySelector('#hmmsg');
     const view = createOpView(cv, msg, {
-      spin: 0, sway: 0.35, cam: [1.0, 5.8, 0.9],
+      spin: 0, sway: 0.35, cam: [0.95, 7.0, 0.85],
       pauseWhen: () => o.classList.contains('hidden') || o.querySelector('.mm').classList.contains('sheet-open')
     });
     const apply = () => {
