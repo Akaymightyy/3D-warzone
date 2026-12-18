@@ -15,6 +15,8 @@ const authMod = () => window.__authMod;
 let accListeners = new Set();
 let accountsInited = false;
 let reAnon = false;            // re-anonymous sign-in in flight (sign-out race)
+let redirectNote = '';
+export function takeAuthNote() { const n = redirectNote; redirectNote = ''; return n; }
 let anonDisabled = false;      // console flag: anonymous provider is off
 let phoneVerifier = null;
 let confirmation = null;       // pending phone confirmationResult
@@ -136,8 +138,16 @@ export async function initAccounts() {
   });
 
   // returning from a mobile full-page Google sign-in
-  try { await am.getRedirectResult(auth); } catch (err) {
+  let pending = false;
+  try { pending = sessionStorage.getItem('wz-auth-redirect') === '1'; sessionStorage.removeItem('wz-auth-redirect'); } catch { /* private mode */ }
+  try {
+    const res = await am.getRedirectResult(auth);
+    if (pending && !res) {
+      redirectNote = 'Sign-in did not finish: your browser blocked the return from Google. Use EMAIL / PASSWORD below, or open the game in Chrome (not inside another app).';
+    }
+  } catch (err) {
     console.warn('[auth] redirect result', err?.code || err);
+    if (pending) redirectNote = friendly(err);
   }
   return { ...current };
 }
@@ -161,6 +171,7 @@ export async function signInGoogle() {
         }
         if (err?.code === 'auth/popup-blocked' ||
             err?.code === 'auth/operation-not-supported-in-this-environment') {
+          try { sessionStorage.setItem('wz-auth-redirect', '1'); } catch { /* private mode */ }
           await am.linkWithRedirect(user, provider);
           return;
         }
@@ -172,6 +183,7 @@ export async function signInGoogle() {
     } catch (err) {
       if (err?.code === 'auth/popup-blocked' ||
           err?.code === 'auth/operation-not-supported-in-this-environment') {
+          try { sessionStorage.setItem('wz-auth-redirect', '1'); } catch { /* private mode */ }
         await am.signInWithRedirect(auth, provider);
       } else { throw err; }
     }

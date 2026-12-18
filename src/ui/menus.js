@@ -461,6 +461,8 @@ export class Menus {
       <div id="ac-recaptcha"></div>`;
 
     bindProfile();
+    const note = Account.takeAuthNote();
+    if (note) setTimeout(() => err(note), 0);
     const val = (id) => (pane.querySelector(id)?.value || '').trim();
     // Account.* methods never throw — they resolve { ok, error }; the
     // onAccount listener re-renders this pane when the identity changes.
