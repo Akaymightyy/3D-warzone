@@ -446,6 +446,33 @@ export const CONFIG = {
       hipRotation: [0.02, -0.08, 0.02],
       recoilZ: 0.12, recoilX: 0.05, kickPitch: 0.04, kickYaw: 0.02,
       flashSize: 0.5, sound: 'rpgLaunch', fitLength: 0.8, modelAdjust: [1.3, -0.05, 0.1, 0.3], adsZ: -1.1, adsY: -0.03
+    },
+    {
+      proc: 'pistol', file: 'proc:pistol', name: 'M9 PISTOL', price: 400, oneHand: true,
+      auto: false, bolt: false, cooldown: 0.17, magSize: 15, reserve: 60, reserveMax: 150,
+      reloadTime: 1.5, damage: 30, adsFov: 62, spread: 0.006,
+      hipPosition: [0.12, -0.2, -0.46], adsPosition: [0.0, -0.1, -0.34],
+      hipRotation: [0.02, -0.08, 0.02],
+      recoilZ: 0.05, recoilX: 0.022, kickPitch: 0.012, kickYaw: 0.008,
+      flashSize: 0.18, sound: 'pistolShot', fitLength: 0.3, adsZ: -1.0, adsY: -0.07, modelAdjust: [1, 0, 0, 0.3]
+    },
+    {
+      proc: 'smg', file: 'proc:smg', name: 'MP5 SMG', price: 1000,
+      auto: true, bolt: false, cooldown: 0.07, magSize: 32, reserve: 96, reserveMax: 224,
+      reloadTime: 2.0, damage: 22, adsFov: 56, spread: 0.012,
+      hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.112, -0.32],
+      hipRotation: [0.02, -0.09, 0.02],
+      recoilZ: 0.03, recoilX: 0.014, kickPitch: 0.007, kickYaw: 0.006,
+      flashSize: 0.2, sound: 'smgShot', fitLength: 0.72, adsZ: -0.95, adsY: -0.1, modelAdjust: [1, 0, 0, 0.12]
+    },
+    {
+      proc: 'shotgun', file: 'proc:shotgun', name: 'PUMP SHOTGUN', price: 1800,
+      auto: false, bolt: false, cooldown: 0.85, magSize: 6, reserve: 24, reserveMax: 54,
+      reloadTime: 2.6, damage: 26, pellets: 9, spread: 0.055, adsFov: 58,
+      hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.112, -0.32],
+      hipRotation: [0.02, -0.09, 0.02],
+      recoilZ: 0.1, recoilX: 0.04, kickPitch: 0.03, kickYaw: 0.012,
+      flashSize: 0.4, sound: 'shotgunShot', fitLength: 1.0, adsZ: -0.8, adsY: -0.1
     }
   ],
 

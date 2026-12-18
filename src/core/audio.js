@@ -184,6 +184,21 @@ export class AudioFX {
   /* -------------------------------------------- outbreak additions */
   dryClick() { if (!this._play('empty', { gain: 0.7 })) this._click(2400, 0.035, 0.18); }
 
+  pistolShot() {
+    if (!this.ctx) return;
+    if (this._shot('shot', ['B'], { gain: 0.8, rate: 1.22, boom: 0.3, wet: 0.2 })) return;
+    this._noiseBurst({ dur: 0.12, freq: 1500, gain: 0.6 });
+  }
+  smgShot() {
+    if (!this.ctx) return;
+    if (this._shot('shot', ['A', 'B'], { gain: 0.8, rate: 1.1, boom: 0.3, wet: 0.2 })) return;
+    this._noiseBurst({ dur: 0.1, freq: 1400, gain: 0.6 });
+  }
+  shotgunShot() {
+    if (!this.ctx) return;
+    if (this._shot('bolt', [1, 2], { gain: 1.15, rate: 0.72, boom: 1.0, wet: 0.4 })) return;
+    this._noiseBurst({ dur: 0.4, freq: 700, gain: 1.0 });
+  }
   rifleAuto() {
     if (!this.ctx) return;
     if (this._shot('shot', ['A', 'B'], { gain: 0.95, rate: 0.82, boom: 0.5, wet: 0.22 })) return;

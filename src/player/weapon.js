@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { loadArms } from './arms.js';
 import { buildPoses } from './animations.js';
+import { buildGun } from './procguns.js';
 import { flashTexture, dustTexture, bulletHoleTexture } from '../world/textures.js';
 
 const MUZZLE_FLASH_TIME = 0.055;
@@ -63,8 +64,7 @@ export class Weapon {
     // all gun models
     this.models = [];
     for (const def of this.defs) {
-      const gltf = await loader.loadAsync(`/models/${def.file}`);
-      const model = gltf.scene;
+      const model = def.proc ? buildGun(def.proc) : (await loader.loadAsync(`/models/${def.file}`)).scene;
 
       // orient: put the model's longest axis along Z (forward).
       // Sketchfab FBX rigs bake arbitrary container rotations, so detect
@@ -161,6 +161,7 @@ export class Weapon {
 
     this._applyPose(0);
     this.hud.setWeapon(this.def.name);
+    if (this.arms) this.arms.left.group.visible = !this.def.oneHand;
     this.hud.setAmmo(this.mag, this.reserve);
     return this;
   }
@@ -315,11 +316,23 @@ export class Weapon {
       return;
     }
 
-    // raycast + impact
+    // raycast + impact (shotguns fire several pellets)
+    const pellets = def.pellets || 1;
+    for (let pi = 0; pi < pellets; pi++) this._hitscan(def);
+  }
+
+  _hitscan(def) {
     const origin = new THREE.Vector3();
     this.camera.getWorldPosition(origin);
     const dir = new THREE.Vector3();
     this.camera.getWorldDirection(dir);
+    if (def.spread) {                       // cone of fire, tighter when aiming
+      const sp = def.spread * (1 - 0.55 * (this.adsLerp || 0));
+      dir.x += (Math.random() - 0.5) * 2 * sp;
+      dir.y += (Math.random() - 0.5) * 2 * sp;
+      dir.z += (Math.random() - 0.5) * 2 * sp;
+      dir.normalize();
+    }
     this.raycaster.set(origin, dir);
     const hits = this.raycaster.intersectObjects(this._solidTargets(), false);
     let hitDist = hits.length ? hits[0].distance : Infinity;
@@ -567,6 +580,7 @@ export class Weapon {
         this.flash.position.z = this.muzzleZ * 0.62 - 0.05;
         this.cur = this.pendingSwitch;
         this.pendingSwitch = -1;
+        this.arms.left.group.visible = !this.def.oneHand;
         this.hud.setWeapon(this.def.name);
         this.hud.setAmmo(this.mag, this.reserve);
       }
