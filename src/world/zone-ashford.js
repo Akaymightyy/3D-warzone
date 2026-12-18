@@ -200,6 +200,24 @@ const LAYOUT = {
       [-56, 20], [56, 24], [-60, -60], [60, -56],
       // alleys + behind vehicles
       [-24.7, 0], [24.7, 6], [-10, -44], [30, -48]
+    ],
+    // item 6: per-room spawn tables — house interiors (dark rooms wake up
+    // when you step in), ambush points behind cars and in alleys
+    spawnTables: [
+      // inside the two enterable houses (14 ELM face S, 7 ELM face E)
+      { point: [-17.5, 2.5], weight: 3, trigger: 14, minDist: 2.5 },   // bedroom
+      { point: [-15, 6.5],   weight: 2, trigger: 14, minDist: 2.5 },   // kitchen corner
+      { point: [-16.5, 5.5], weight: 2, trigger: 12, minDist: 2.5 },   // hallway
+      { point: [18.5, 14],   weight: 3, trigger: 14, minDist: 2.5 },   // living room
+      { point: [14.5, 18],   weight: 2, trigger: 14, minDist: 2.5 },   // bedroom east
+      { point: [16.5, 17],   weight: 2, trigger: 12, minDist: 2.5 },   // hallway east
+      // ambushes: behind abandoned vehicles and in dark alleys
+      { point: [-5.5, -32],  weight: 2, trigger: 18, minDist: 6 },   // behind jeep 1
+      { point: [-39, 19],    weight: 2, trigger: 18, minDist: 6 },   // behind garden jeep
+      { point: [41, -42],    weight: 2, trigger: 18, minDist: 6 },   // behind culvert jeep
+      { point: [-24.7, 4],   weight: 1.5, trigger: 16, minDist: 6 }, // west alley
+      { point: [24.7, -2],   weight: 1.5, trigger: 16, minDist: 6 }, // east alley
+      { point: [2, -76],     weight: 1, trigger: 999 }   // deep street
     ]
   }
 };
@@ -210,7 +228,7 @@ const LAYOUT = {
  */
 const KEYS = ['mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
   'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'fallenLog', 'brokenSlabs', 'van', 'ferrari', 'car',
-  'jeeps', 'ammoPickups'];
+  'jeeps', 'ammoPickups', 'zombies'];
 
 export function applyZone(CONFIG, zoneId) {
   if (zoneId !== 'ashford') return CONFIG;      // original zone untouched
@@ -218,8 +236,8 @@ export function applyZone(CONFIG, zoneId) {
     if (LAYOUT[k] === undefined) continue;
     // mood + props merge (zone keeps the base's other entries — sun,
     // exposure, brick walls, containers); pure layout keys replace
-    CONFIG[k] = (k === 'mood' || k === 'props')
-      ? { ...CONFIG[k], ...LAYOUT[k] }
+    CONFIG[k] = (k === 'mood' || k === 'props' || k === 'zombies')
+      ? { ...CONFIG[k], ...LAYOUT[k] }   // keep cap/tuning, swap points/tables
       : LAYOUT[k];
   }
   return CONFIG;

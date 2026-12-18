@@ -140,6 +140,12 @@ export class ZombieManager {
     this.zombies.push(hunter);
 
     this.spawnPoints = pts.map((p) => new THREE.Vector3(p[0], 0, p[1]));
+    // item 6: optional per-point spawn tables — { point: [x,z], weight, trigger }
+    this.spawnTables = (CONFIG.zombies.spawnTables || []).map((t) => ({
+      point: new THREE.Vector3(t.point[0], 0, t.point[1]),
+      weight: t.weight || 1,
+      trigger: t.trigger || 999
+    }));
   }
 
   _makeZombie(variant, idx) {
@@ -462,8 +468,8 @@ export class ZombieManager {
     // the truck and other zombies. None free: try again shortly.
     const pp = this.game.playerPos;
     const truck = this.game.truckCollider;
-    const clear = (x, y) => {
-      if (Math.hypot(x - pp.x, y - pp.z) < 24) return false;
+    const clear = (x, y, minDist = 24) => {
+      if (Math.hypot(x - pp.x, y - pp.z) < minDist) return false;
       if (truck && Math.hypot(x - truck.x, y - truck.z) < truck.r + 2) return false;
       for (const o of this.game.obstacles) {
         if (o.rect) {
@@ -476,11 +482,30 @@ export class ZombieManager {
       return !this.zombies.some((o) => o.active && Math.hypot(x - o.pos.x, y - o.pos.z) < 2.5);
     };
     let spot = null;
+    let pMin = 24;
+    // item 6: spawn tables — points can carry a weight + max player
+    // distance (interior/ambush points fire only when the player is
+    // close enough to matter). Fallback: any clear point.
+    const tables = this.spawnTables;
     for (let k = 0; k < 30 && !spot; k++) {
-      const p = this.spawnPoints[Math.floor(Math.random() * this.spawnPoints.length)];
+      let p;
+      if (tables && Math.random() < 0.62) {
+        // weighted pick: interior/ambush points stay dormant until the
+        // player is within their trigger range, then spawn even close
+        // (behind walls / inside rooms) with their own minDist
+        const near = tables.filter((t) => Math.hypot(t.point.x - pp.x, t.point.y - pp.z) < (t.trigger || 999));
+        const pool = near.length ? near : tables;
+        const total = pool.reduce((s, t) => s + (t.weight || 1), 0);
+        let r = Math.random() * total;
+        const t = pool.find((t) => (r -= t.weight || 1) <= 0);
+        p = t?.point || this.spawnPoints[0];
+        pMin = t?.minDist ?? 24;
+      } else {
+        p = this.spawnPoints[Math.floor(Math.random() * this.spawnPoints.length)];
+      }
       const x = p.x + (Math.random() - 0.5) * 4;
       const y = p.z + (Math.random() - 0.5) * 4;
-      if (isWalkable(x, y) && clear(x, y)) spot = { x, y };
+      if (isWalkable(x, y) && clear(x, y, pMin)) spot = { x, y };
     }
     if (!spot) return false;
 
