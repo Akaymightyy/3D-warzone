@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { CONFIG } from './config.js';
+import { applyZone, buildAshfordExtras } from './world/zone-ashford.js';
 import { burnShared } from './world/burn.js';
 import { LockOn } from './player/lockon.js';
 import { Radar } from './ui/radar.js';
@@ -45,6 +46,12 @@ const waveUI = new WaveUI(hud);
 const quality = new Quality();
 const audio = new AudioFX();
 
+// item 4/7: the deploy zone must be applied BEFORE the renderer reads
+// CONFIG.mood (fog colour/density) — read the persisted choice directly
+const savedZone = (() => { try { return JSON.parse(localStorage.getItem('wz_menu_v1'))?.zone; } catch { return null; } })();
+const zoneId = savedZone === 'ashford' ? 'ashford' : 'sector-7';
+const isAshford = zoneId === 'ashford';
+if (isAshford) applyZone(CONFIG, zoneId);
 const { renderer, scene, camera, applyTier } = createRenderer(container, quality);
 scene.add(camera);
 
@@ -172,11 +179,15 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
 
+  // item 4/7: Ashford was applied to CONFIG above (before renderer boot)
+  if (isAshford) hud.setProgress(0.05, 'walking the abandoned streets...');
+
   const world = await buildWorld({ scene, quality }, (p, msg) => {
     hud.setProgress(0.05 + p * 0.45, msg || 'loading assets...');
   }, loader);
   game.shootables = world.shootables;
   game.obstacles = world.obstacles;
+  if (isAshford) buildAshfordExtras(scene, world.shootables, game.obstacles);
 
   hud.setProgress(0.52, 'burning the wreckage...');
   effects = buildEffects(scene, quality);
@@ -701,5 +712,5 @@ let controls, weapon, zombieMgr, pickups, truck, effects;
   });
 })().catch((err) => {
   console.error(err);
-  hud.setProgress(1, `error: ${err.message}`);
+  hud.setProgress(1, `error: ${err.message} @ ${(err.stack || '').split('\n')[1] || '?'}`);
 });
