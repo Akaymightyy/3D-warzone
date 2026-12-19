@@ -53,6 +53,18 @@ import { createLobby } from './ui/lobby.js';
 import { RemoteAvatars } from './backend/avatars.js';
 
 const container = document.getElementById('app');
+
+// the deploy zone must resolve BEFORE the HUD builds (the menu reads
+// window.__loadedZone to agree with the map that actually loads), and it
+// must be applied BEFORE the renderer reads CONFIG.mood (fog colour).
+// A ?zone= URL override beats the saved choice (shareable deploys + tests).
+const urlZone = new URLSearchParams(location.search).get('zone');
+const savedZone = (() => { try { return JSON.parse(localStorage.getItem('wz_menu_v1'))?.zone; } catch { return null; } })();
+const ZONE_IDS = ['sector-7', 'ashford', 'ironcast', 'granite', 'foundry'];
+const zoneId = ZONE_IDS.includes(urlZone) ? urlZone
+  : ZONE_IDS.includes(savedZone) ? savedZone : 'sector-7';
+window.__loadedZone = zoneId;   // menus compare against this: the world is built once per page load
+
 const hud = new HUD(document.body);
 const waveUI = new WaveUI(hud);
 const quality = new Quality();
@@ -62,15 +74,6 @@ const audio = new AudioFX();
 // and give the menu a wallet-backed spend() for the WEAPONS tab buy buttons
 applyWeaponUpgrades(CONFIG.weapons, hud.menus.s.upg);
 
-// item 4/7: the deploy zone must be applied BEFORE the renderer reads
-// CONFIG.mood (fog colour/density) — read the persisted choice directly.
-// A ?zone= URL override beats the saved choice (shareable deploys + tests).
-const urlZone = new URLSearchParams(location.search).get('zone');
-const savedZone = (() => { try { return JSON.parse(localStorage.getItem('wz_menu_v1'))?.zone; } catch { return null; } })();
-const ZONE_IDS = ['sector-7', 'ashford', 'ironcast', 'granite', 'foundry'];
-const zoneId = ZONE_IDS.includes(urlZone) ? urlZone
-  : ZONE_IDS.includes(savedZone) ? savedZone : 'sector-7';
-window.__loadedZone = zoneId;   // menus compare against this: the world is built once per page load
 const zoneRt = zoneRuntime(zoneId);
 const isAshford = zoneId === 'ashford';
 if (zoneRt) applyZone(CONFIG, zoneId);

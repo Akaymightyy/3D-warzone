@@ -62,6 +62,12 @@ export class Menus {
     if (!this.s.upg || typeof this.s.upg !== 'object') this.s.upg = {};
     this.defs = CONFIG.weapons;
     applyWeaponUpgrades(this.defs, this.s.upg);   // bought upgrades apply everywhere at once
+    // the world builds for the zone main.js resolved (saved choice or ?zone=
+    // URL override) — the menu must agree with the map that actually loaded
+    if (window.__loadedZone && ZONES.some((z) => z.id === window.__loadedZone)) {
+      this.s.zone = window.__loadedZone;
+      save(this.s);
+    }
     this.sel = Math.min(this.s.weapon, this.defs.length - 1);
     this.fetchRanks = null;          // injected by main.js when cloud is up
     this.addCredits = null;          // injected by main.js: (n) => supplies.earn(n)
@@ -124,7 +130,7 @@ export class Menus {
               <button class="hm-filter" data-tab="loadout"><i>&#9881;</i> LOADOUT</button>
             </div>
           </div>
-          <button class="hm-card" data-tab="campaign"><b>CAMPAIGN</b><span>Operations M01&ndash;M04</span></button>
+          <button class="hm-card" data-tab="campaign"><b>CAMPAIGN</b><span>Operations by zone</span></button>
           <button class="hm-card" data-tab="loadout"><b>PRIMARY</b><span id="mmeq">&mdash;</span></button>
           <button class="hm-card" data-tab="zones"><b>DEPLOY ZONE</b><span id="mmzone">&mdash;</span></button>
           <button class="hm-card" data-tab="ranks"><b>ZONE RANKS</b><span>Global leaderboard</span></button>

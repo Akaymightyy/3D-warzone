@@ -116,7 +116,13 @@ export const LAYOUT = {
     { x: 14,   z: 8.2,   w: 1.8, h: 1.0, d: 1.1, metal: true },  // armory racks
     { x: 18.4, z: 8.0,   w: 1.8, h: 1.0, d: 1.1, metal: true },
     { x: -12,  z: -44,   w: 2.6, h: 1.3, d: 1.4, metal: true },  // hangar workbench
-    { x: -20,  z: -42,   w: 1.2, h: 1.1, d: 1.2 }
+    { x: -20,  z: -42,   w: 1.2, h: 1.1, d: 1.2 },
+    // MLRS emplacement: launcher resupply crates + guarding cache
+    { x: 24.4, z: -66.5, w: 1.9, h: 1.0, d: 1.1, metal: true },
+    { x: 16.2, z: -65.8, w: 1.4, h: 1.1, d: 1.2 },
+    { x: 23.6, z: -74.2, w: 1.9, h: 0.9, d: 1.1, metal: true },
+    // M07 medic corner: squad kit inside the west barracks
+    { x: -27.2, z: -12.2, w: 1.2, h: 1.0, d: 1.1 }
   ],
 
   // --------------------------------------------------- overgrowth / trees
@@ -176,7 +182,10 @@ export const LAYOUT = {
   sandbagWalls: [
     { position: [-3.2, 0, 8] },      // gate inner checkpoint
     { position: [3.4, 0, -30] },     // HQ sandbag line
-    { position: [-12, 0, -36.4] }    // hangar front barricade
+    { position: [-12, 0, -36.4] },   // hangar front barricade
+    { position: [15.2, 0, -74.6] },  // MLRS emplacement guard line
+    { position: [24.8, 0, -74.6] },  // MLRS emplacement guard line (east)
+    { position: [-30.4, 0, -9.2] }   // west barracks front (M07 rescue)
   ],
 
   cableSpans: [
@@ -283,21 +292,6 @@ export const LAYOUT = {
 
   // ------------------------------------------------------- skyline
   // low ridgeline of cold blocks + the fuel depot burning in the north
-  // ------------------------------------------------- checkpoint props
-  barricade: { position: [0, 0, 21] },   // gate checkpoint
-  rubbleSpots: [
-    { x: -12, z: 18,  r: 2.6, count: 24 },
-    { x: 14,  z: -28, r: 2.8, count: 28 },
-    { x: -24, z: -52, r: 2.6, count: 22 },
-    { x: 38,  z: -34, r: 2.4, count: 20 },
-    { x: -46, z: -8,  r: 2.6, count: 24 },
-    { x: 26,  z: 12,  r: 2.2, count: 16 },
-    { x: 8,   z: -86, r: 2.8, count: 24 },
-    { x: -56, z: -62, r: 2.6, count: 22 },
-    { x: 46,  z: -78, r: 2.4, count: 20 }
-  ],
-  scatteredBricks: 40,
-
   skyline: {
     roofscape: null,
     brokenTower: null,

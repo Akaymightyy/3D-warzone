@@ -33,10 +33,12 @@ export class HMMWVs {
     this._ray = new THREE.Raycaster();
   }
 
-  /** spawn points (world, yaw) — ironcast motor pool + north apron */
+  /** spawn points (world, yaw) — ironcast motor pool + north apron;
+   *  the fuel-depot unit is a burnt-out wreck (convoy that never made it) */
   static SPOTS = [
     { pos: [-24, -36], rotY: 1.35, name: 'MOTOR POOL' },
-    { pos: [26, -66],  rotY: 0.2,  name: 'NORTH APRON' }
+    { pos: [26, -66],  rotY: 0.2,  name: 'NORTH APRON' },
+    { pos: [-40, -62], rotY: 2.6,  name: 'DEPOT WRECK', wreck: true }
   ];
 
   async load(loader) {
@@ -45,8 +47,27 @@ export class HMMWVs {
       L.load('/models/vehicles/hmmwv.glb', res, undefined, rej));
     this._proto = gltf.scene;
     this.ready = true;
-    for (const spot of HMMWVs.SPOTS) this.spawn(spot);
+    for (const spot of HMMWVs.SPOTS) (spot.wreck ? this.spawnWreck(spot) : this.spawn(spot));
     return this;
+  }
+
+  /** environmental storytelling: a burnt, permanently dead HMMWV */
+  spawnWreck(spot) {
+    const h = this.spawn({ ...spot, name: spot.name || 'WRECK' });
+    if (!h) return null;
+    h.wreck = true;
+    h.destroyed = true;
+    h.hp = 0;
+    h.obj.traverse((n) => {
+      if (n.isMesh && n.material) {
+        if (!n.material._wzOrigC) n.material._wzOrigC = n.material.color.clone();
+        n.material.color.multiplyScalar(0.2);
+        n.material.emissive?.setHex(0x4a1704);
+        n.material.emissiveIntensity = 0.45;
+      }
+    });
+    if (h.smoke) { h.smoke.visible = true; h.smoke.material.opacity = 0.7; }
+    return h;
   }
 
   spawn(spot) {
@@ -123,21 +144,30 @@ export class HMMWVs {
     for (const h of this.vehicles) {
       h.driver = false;
       h.speed = 0;
-      h.hp = h.maxHp;
-      h.destroyed = false;
       h.pos.copy(h.home.pos);
       h.heading = h.home.heading;
       h.obj.position.set(h.pos.x, 0, h.pos.z);
       h.obj.rotation.y = h.heading;
       h.obj.visible = true;
-      // un-burn the paint
+      // un-burn the paint (wrecks stay burnt)
       h.obj.traverse((n) => {
         if (n.isMesh && n.material?._wzOrig) {
           n.material.color.copy(n.material._wzOrig);
           n.material.emissive?.setHex(0x000000);
         }
       });
-      if (h.smoke) h.smoke.visible = false;
+      if (h.wreck) {
+        h.destroyed = true;
+        h.hp = 0;
+        h.obj.traverse((n) => {
+          if (n.isMesh && n.material?._wzOrigC) n.material.color.copy(n.material._wzOrigC);
+        });
+        if (h.smoke) { h.smoke.visible = true; h.smoke.material.opacity = 0.7; }
+      } else {
+        h.destroyed = false;
+        h.hp = h.maxHp;
+        if (h.smoke) h.smoke.visible = false;
+      }
     }
   }
 
