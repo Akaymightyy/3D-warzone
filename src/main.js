@@ -20,6 +20,7 @@ import { WaveUI } from './ui/wave.js';
 import { Quality, createRenderer } from './core/renderer.js';
 import { AudioFX } from './core/audio.js';
 import { buildWorld } from './world/index.js';
+import { Apache } from './world/apache.js';
 import { buildEffects } from './world/effects.js';
 import { applyControlLayout } from './ui/controls-editor.js';
 import { createSupplies } from './player/supplies.js';
@@ -61,10 +62,13 @@ const audio = new AudioFX();
 applyWeaponUpgrades(CONFIG.weapons, hud.menus.s.upg);
 
 // item 4/7: the deploy zone must be applied BEFORE the renderer reads
-// CONFIG.mood (fog colour/density) — read the persisted choice directly
+// CONFIG.mood (fog colour/density) — read the persisted choice directly.
+// A ?zone= URL override beats the saved choice (shareable deploys + tests).
+const urlZone = new URLSearchParams(location.search).get('zone');
 const savedZone = (() => { try { return JSON.parse(localStorage.getItem('wz_menu_v1'))?.zone; } catch { return null; } })();
 const ZONE_IDS = ['sector-7', 'ashford', 'ironcast', 'granite', 'foundry'];
-const zoneId = ZONE_IDS.includes(savedZone) ? savedZone : 'sector-7';
+const zoneId = ZONE_IDS.includes(urlZone) ? urlZone
+  : ZONE_IDS.includes(savedZone) ? savedZone : 'sector-7';
 window.__loadedZone = zoneId;   // menus compare against this: the world is built once per page load
 const zoneRt = zoneRuntime(zoneId);
 const isAshford = zoneId === 'ashford';
@@ -162,7 +166,7 @@ const game = {
     hud.notify(`+${amount} AMMO`);
   },
   damagePlayer(dmg, src) {
-    if (this.dead || this.mode === 'drive') return;
+    if (this.dead || this.mode === 'drive' || this.mode === 'heli') return;
     // kevlar plate: soaks 60% of every hit while the vest holds
     const soak = Math.min(this.armor || 0, dmg * 0.6);
     if (soak > 0) {
@@ -206,7 +210,10 @@ function killPlayer() {
   controls.kill();
   weapon?.setFireHeld(false);
   audio.engineStop();
-  if (game.driveVeh) { game.driveVeh.driver = false; game.driveVeh = null; game.mode = 'walk'; }
+  audio.rotorStop?.();
+  if (game.driveVeh) { game.driveVeh.driver = false; game.driveVeh = null; }
+  if (game.mode === 'heli') game.apache?.dismiss();
+  game.mode = 'walk';
   game.hideViewmodel(true);
   setTimeout(() => {
     game.missions?.abort();
@@ -232,6 +239,7 @@ function respawnPlayer() {
   pickups.reset();
   truck.reset();
   game.hmmwvs?.reset();
+  game.apache?.reset();
   game.driveVeh = null;
   game.mode = 'walk';
   hud.setVehHp(null);
@@ -310,12 +318,17 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   await truck.load(loader);
   truck.saveHome();
   game.truck = truck;
-  // military convoy: two drivable HMMWVs (motor pool + north apron)
-  const hmmwvs = new HMMWVs({ scene, game, audio });
-  game.hmmwvs = hmmwvs;
-  hmmwvs.load(loader).then(() => {
-    for (const h of hmmwvs.vehicles) hmmwvs.mountTurret(h, loader);
-  }).catch((e) => console.warn('hmmwv', e));
+  // military convoy: two drivable HMMWVs (motor pool + north apron) —
+  // Ironcast is the only zone with the base road network they need
+  const isIroncast = zoneId === 'ironcast';
+  let hmmwvs = null;
+  if (isIroncast) {
+    hmmwvs = new HMMWVs({ scene, game, audio });
+    game.hmmwvs = hmmwvs;
+    hmmwvs.load(loader).then(() => {
+      for (const h of hmmwvs.vehicles) hmmwvs.mountTurret(h, loader);
+    }).catch((e) => console.warn('hmmwv', e));
+  }
   game.supplies = createSupplies({ game, hud, audio, menus: hud.menus });
   applyControlLayout(); setTimeout(applyControlLayout, 1500);   // saved touch-button positions
   // kevlar: live armor value mirrors the persisted vest in the wallet
@@ -596,7 +609,15 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
 
   // hostile robots + the ROBOT COMMANDER (ironcast sectors)
   game.robots = new Robots({ scene, game, audio });
-  game.robots.load(loader).then(() => game.robots.spawnZonePatrol());
+  game.robots.load(loader).then(() => { if (isIroncast) game.robots.spawnZonePatrol(); });
+
+  // AH-64D air support: patrols the base, answers support calls, does
+  // extraction flights (loaded async; patrols start when it's ready)
+  if (isIroncast) {
+    const apache = new Apache({ scene, game, audio });
+    game.apache = apache;
+    apache.load(loader).catch((e) => console.warn('apache', e));
+  }
 
   hud.setProgress(0.88, 'arming operator...');
   controls = new FPControls(camera, renderer.domElement, game.obstacles, hud);
@@ -851,6 +872,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
 
   function tryInteract() {
     if (game.dead) return;
+    if (game.mode === 'heli') return;              // aboard the bird
     if (game.mode === 'drive') {
       const veh = game.driveVeh;
       game.mode = 'walk';
@@ -861,6 +883,13 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
       game.hideViewmodel(false);
       hud.showDrivePrompt(false);
       hud.setDriveMode(false);
+      return;
+    }
+    // board the extraction helicopter when it's hovering for us
+    if (game.apache?.boardAvail && game.apache.boardPlayer()) {
+      game.mode = 'heli';
+      game.hideViewmodel(true);
+      lockon.clear();
       return;
     }
     if (missions.rescueAvail && missions.doRescue()) return;   // free the hostage
@@ -909,7 +938,11 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
 
     const inMenu = !hud.el.start.classList.contains('hidden');
     if (!game.dead && sideways && !game.paused && !inMenu) {
-      if (game.mode === 'drive') {
+      if (game.mode === 'heli') {
+        // aboard the extraction bird: cinematic only
+        game.apache?.evacUpdate(dt, camera);
+        game.survived += dt;
+      } else if (game.mode === 'drive') {
         // driving input from keys/joystick (truck or HMMWV)
         const k = controls.keys;
         let throttle = 0, steer = 0;
@@ -925,7 +958,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
         lockon.clear();
         const veh = game.driveVeh || truck;
         if (veh === truck) truck.update(dt, { throttle, steer }, camera, controls.yaw);
-        else hmmwvs.update(veh, dt, { throttle, steer }, camera, controls.yaw);
+        else game.hmmwvs?.update(veh, dt, { throttle, steer }, camera, controls.yaw);
         if (veh.hp != null) hud.setVehHp(veh.hp / veh.maxHp, veh === truck ? 'TRUCK' : 'HMMWV');
         game.survived += dt;
       } else {
@@ -948,6 +981,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
       game.grenades?.update(dt);
       game.soldiers?.update(dt);
       game.robots?.update(dt);
+      game.apache?.update(dt, camera);
       radar.update(dt);
       pickups.update(dt, game.playerPos);
 
@@ -987,6 +1021,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
       if (game.mode === 'walk') {
         const door = houses?.prompt(game.playerPos);
         if (door) hud.showUsePrompt(true, door.open ? 'CLOSE DOOR' : 'OPEN DOOR');
+        else if (game.apache?.boardAvail) hud.showUsePrompt(true, 'BOARD HELICOPTER');
         else if (game.soldiers?.recruitAvail()) hud.showUsePrompt(true, 'RECRUIT SOLDIER');
         else {
           const hw = game.hmmwvs?.canEnter(game.playerPos);

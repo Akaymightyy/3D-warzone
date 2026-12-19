@@ -441,4 +441,57 @@ export class AudioFX {
     setTimeout(() => { try { osc.stop(); } catch (e) { /* already stopped */ } }, 350);
     this._engine = null;
   }
+
+  /* ----------------------------- helicopter rotor loop */
+  /** looped rotor thump + turbine whine; gain follows distance to the player */
+  rotorStart() {
+    if (!this.ctx || this._rotor) return;
+    const t = this.ctx.currentTime;
+    // turbine: filtered sawtooth whine
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 340;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 900;
+    const og = this.ctx.createGain();
+    og.gain.value = 0;
+    // rotor thump: noise gated by an LFO "blade pass"
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise; src.loop = true;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'lowpass'; bp.frequency.value = 240;
+    const ng = this.ctx.createGain();
+    ng.gain.value = 0;
+    const lfo = this.ctx.createOscillator();
+    lfo.type = 'square';
+    lfo.frequency.value = 11;          // blade-pass frequency
+    const lg = this.ctx.createGain();
+    lg.gain.value = 0;
+    lfo.connect(lg); lg.connect(ng.gain);
+    const master = this.ctx.createGain();
+    master.gain.value = 0;
+    osc.connect(lp); lp.connect(og); og.connect(master);
+    src.connect(bp); bp.connect(ng); ng.connect(master);
+    master.connect(this.master);
+    osc.start(t); src.start(t); lfo.start(t);
+    this._rotor = { osc, og, ng, lg, master, lfo };
+  }
+  /** k = 0..1 throttle; d = distance to the listener (loudness) */
+  rotorSpeed(k, d = 0) {
+    if (!this._rotor) return;
+    const near = Math.max(0, 1 - d / 60);
+    this._rotor.master.gain.value = (0.028 + k * 0.1) * near;
+    this._rotor.osc.frequency.value = 300 + k * 120;
+    this._rotor.lfo.frequency.value = 9 + k * 5;
+    this._rotor.lg.gain.value = 0.04 + k * 0.16;
+  }
+  rotorStop() {
+    if (!this._rotor) return;
+    const { osc, src, lfo, master } = this._rotor;
+    master.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.6);
+    setTimeout(() => {
+      try { osc.stop(); src.stop(); lfo.stop(); } catch (e) { /* stopped */ }
+    }, 650);
+    this._rotor = null;
+  }
 }
