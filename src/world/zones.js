@@ -6,6 +6,7 @@
  */
 import * as ashford from './zone-ashford.js';
 import * as ironcast from './zone-ironcast.js';
+import * as granite from './zone-granite.js';
 
 export const ZONES = [
   {
@@ -34,6 +35,15 @@ export const ZONES = [
     desc: 'Destroyed barracks, bunkers and sniper watchtowers under a freezing dawn. Climb the HQ to the roof, hold the sniper decks, survive the horde.',
     img: './img/zone-ironcast.jpg',
     ready: true
+  },
+  {
+    id: 'granite',
+    name: 'GRANITE HEIGHTS — DESTROYED URBAN DISTRICT',
+    short: 'GRANITE',
+    tag: 'Burning dusk · towers · balconies · rooftops',
+    desc: 'Dense apartment towers with real staircases, balconies and rooftop access. Fight floor by floor as the horde climbs after you.',
+    img: './img/zone-granite.jpg',
+    ready: true
   }
 ];
 
@@ -50,6 +60,13 @@ const RUNTIMES = {
     keys: ironcast.KEYS, layout: ironcast.LAYOUT,
     extras: (scene, shootables, obstacles) => {
       ironcast.buildExtras(scene, shootables, obstacles);
+      return true;
+    }
+  },
+  granite: {
+    keys: granite.KEYS, layout: granite.LAYOUT,
+    extras: (scene, shootables, obstacles) => {
+      granite.buildExtras(scene, shootables, obstacles);
       return true;
     }
   }
