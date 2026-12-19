@@ -383,8 +383,8 @@ export const CONFIG = {
   zombies: {
     cap: [8, 11, 15],             // active zombies per quality tier
     spawnInterval: 5.5,            // seconds between spawns
-    hp: 110,
-    damage: [7, 14],               // per-hit range
+    hp: 75,
+    damage: [5, 10],               // per-hit range
     detectRange: 22,
     hearingRange: 45,
     attackRange: 1.9,

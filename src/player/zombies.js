@@ -559,8 +559,8 @@ export class ZombieManager {
     z.vy = 0;
     // wave scaling + special types: runners (fast, frail), tanks (big, slow, tough)
     const w = Math.max(1, this.wave);
-    let hpm = 1 + 0.1 * (w - 1), spm = Math.min(1.35, 1 + 0.03 * (w - 1)), sc = 1;
-    if (w % 3 === 0 && this.tanksLeft > 0) { this.tanksLeft--; hpm *= 4; spm *= 0.7; sc = 1.25; }
+    let hpm = 1 + 0.07 * (w - 1), spm = Math.min(1.35, 1 + 0.03 * (w - 1)), sc = 1;
+    if (w % 3 === 0 && this.tanksLeft > 0) { this.tanksLeft--; hpm *= 3; spm *= 0.7; sc = 1.25; }
     else if (w >= 2 && Math.random() < Math.min(0.35, 0.1 + 0.05 * w)) { hpm *= 0.6; spm *= 1.45; }
     z.hp = z.maxHp = CONFIG.zombies.hp * (0.85 + Math.random() * 0.4) * hpm * this.hpMult;
     z.speed = (CONFIG.zombies.chaseMin + Math.random() * (CONFIG.zombies.chaseMax - CONFIG.zombies.chaseMin)) * spm;
