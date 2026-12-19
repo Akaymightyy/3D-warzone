@@ -486,6 +486,8 @@ let controls, weapon, zombieMgr, pickups, truck, effects, houses;
     hud.showPause(game.kills, game.survived);
   };
   controls.onPause = doPause;
+  // minimised / app switched: pause so zombies don't eat you in the background
+  document.addEventListener('visibilitychange', () => { if (document.hidden) doPause(); });
   hud.onPauseBtn = () => { document.exitPointerLock?.(); doPause(); };
   hud.onLoadoutPick = (i) => weapon.switchTo(i);
   let soundOn = true;
