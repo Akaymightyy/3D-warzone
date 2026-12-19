@@ -60,6 +60,7 @@ applyWeaponUpgrades(CONFIG.weapons, hud.menus.s.upg);
 const savedZone = (() => { try { return JSON.parse(localStorage.getItem('wz_menu_v1'))?.zone; } catch { return null; } })();
 const ZONE_IDS = ['sector-7', 'ashford', 'ironcast', 'granite', 'foundry'];
 const zoneId = ZONE_IDS.includes(savedZone) ? savedZone : 'sector-7';
+window.__loadedZone = zoneId;   // menus compare against this: the world is built once per page load
 const zoneRt = zoneRuntime(zoneId);
 const isAshford = zoneId === 'ashford';
 if (zoneRt) applyZone(CONFIG, zoneId);

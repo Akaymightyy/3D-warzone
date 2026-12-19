@@ -233,6 +233,12 @@ export class Menus {
         if (!z || !z.ready) return;
         this.s.zone = z.id;
         this.persist();
+        // the world (map, fog, spawns) is built once at boot -> reload so the picked zone is the one you play
+        if (window.__loadedZone && window.__loadedZone !== z.id) {
+          pane.innerHTML = `<p class="mm-p" style="padding:24px">LOADING ${z.short || z.id}…</p>`;
+          setTimeout(() => location.reload(), 150);
+          return;
+        }
         this._renderZones();
         this.refresh();
       }));
