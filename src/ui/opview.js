@@ -99,7 +99,7 @@ function solveArm(up, fo, ha, target, pole) {
  * Returns { yaw, refresh }: the yaw that turns the soldier to face +Z (the camera), and a function
  * that re-aims both arms at the rifle (call it after the legs/hips move).
  */
-function poseWithGun(holder, gunObj, gunLen) {
+function poseWithGun(holder, gunObj, gunLen, ready = false) {
   holder.updateMatrixWorld(true);
   const B = {};
   holder.traverse((o) => {
@@ -116,12 +116,16 @@ function poseWithGun(holder, gunObj, gunLen) {
   const A = wp(B.rUp).distanceTo(wp(B.rFo)) + wp(B.rFo).distanceTo(wp(B.rHa));
 
   // low-ready ("patrol") carry: stock tucked against the right ribs, muzzle forward and down
-  const g = fwd.clone().multiplyScalar(0.90).addScaledVector(up, -0.42).addScaledVector(side, 0.12).normalize();
+  // ready = in-game stance: rifle up and pushed out front, arms clear of the torso
+  const g = ready ? fwd.clone().multiplyScalar(0.98).addScaledVector(up, 0.04).addScaledVector(side, 0.05).normalize()
+    : fwd.clone().multiplyScalar(0.90).addScaledVector(up, -0.42).addScaledVector(side, 0.12).normalize();
   const gz = g.clone().negate();
   const gx = new V().crossVectors(up, gz).normalize();
   const gy = new V().crossVectors(gz, gx).normalize();
   const len = gunLen * Math.max(A, 0.62 * C.y);   // stylised bodies have short arms: scale the gun by body height too
-  const stock = C.clone().addScaledVector(side, -0.10 * A).addScaledVector(up, -0.22 * A).addScaledVector(fwd, 0.10 * A);
+  const stock = ready
+    ? C.clone().addScaledVector(side, -0.30 * A).addScaledVector(up, -0.10 * A).addScaledVector(fwd, 0.55 * A)
+    : C.clone().addScaledVector(side, -0.10 * A).addScaledVector(up, -0.22 * A).addScaledVector(fwd, 0.10 * A);
   const centre = stock.clone().addScaledVector(g, 0.5 * len);
   gunObj.scale.setScalar(len);                                   // caller pre-normalises to unit length
   gunObj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(gx, gy, gz));
@@ -238,7 +242,7 @@ export async function buildSoldier(opId, gunDef) {
   const gun = gunDef ? await loadGun(gunDef).catch(() => null) : null;
   const cur = cloneSkinned(m.holder);
   cur.updateMatrixWorld(true);
-  const posed = gun ? poseWithGun(cur, cloneSkinned(gun), (gunDef.fitLength ?? 1) * 1.0) : null;
+  const posed = gun ? poseWithGun(cur, cloneSkinned(gun), (gunDef.fitLength ?? 1) * 1.0, true) : null;
   cur.rotation.y = (posed?.yaw ?? o.face ?? 0) + Math.PI;
   const wrap = new THREE.Group(); wrap.add(cur);
   wrap.traverse((x) => { x.frustumCulled = false; });
