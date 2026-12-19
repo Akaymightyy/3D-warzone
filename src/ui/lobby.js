@@ -66,6 +66,7 @@ export function createLobby({ menus, hud, audio }) {
           <h4>CREATE ROOM</h4>
           <div class="mp-row">
             <label class="mp-tog"><input type="checkbox" id="mp-pub" checked> PUBLIC</label>
+            <select id="mp-mode" class="mp-sel"><option value="coop" selected>CO-OP VS ZOMBIES</option><option value="dm">DEATHMATCH (PvP)</option></select>
             <select id="mp-max" class="mp-sel">
               <option value="2">2 PLAYERS</option>
               <option value="3">3 PLAYERS</option>
@@ -181,7 +182,8 @@ export function createLobby({ menus, hud, audio }) {
         name: hud.menus.s.name || 'OPERATOR',
         zone: 'sector-7',
         isPublic: pane.querySelector('#mp-pub').checked,
-        maxPlayers: +pane.querySelector('#mp-max').value
+        maxPlayers: +pane.querySelector('#mp-max').value,
+        mode: pane.querySelector('#mp-mode').value
       });
       if (!r.ok) { err(r.error); e.currentTarget.disabled = false; }
       else audio.pickupBlip?.();

@@ -109,7 +109,7 @@ export async function gcPublicRooms() {
 }
 
 /** Create a room; the creator becomes host. zone: map id, isPublic: listing. */
-export async function createRoom({ name, zone = 'sector-7', isPublic = true, maxPlayers = 4 }) {
+export async function createRoom({ name, zone = 'sector-7', isPublic = true, maxPlayers = 4, mode = 'coop' }) {
   const db = await getRtdbAsync();
   if (!db || !state.uid) return { ok: false, error: 'OFFLINE' };
   if (mpUid().startsWith('loc-')) {
@@ -122,7 +122,7 @@ export async function createRoom({ name, zone = 'sector-7', isPublic = true, max
   joinedAt = now();
   joinedUid = mpUid();
   const m = {
-    hostUid: mpUid(), zone: String(zone).slice(0, 24), mode: 'coop',
+    hostUid: mpUid(), zone: String(zone).slice(0, 24), mode: mode === 'dm' ? 'dm' : 'coop',
     state: 'lobby', maxPlayers: clampN(maxPlayers, 2, 4),
     isPublic: !!isPublic, createdAt: joinedAt, wave: 0
   };

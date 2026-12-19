@@ -358,7 +358,22 @@ export class Weapon {
       if (th > 0.3 && th < zDist) { zDist = th; zHit = z; zHead = true; }
     }
 
-    if (zHit && zDist < hitDist) {
+    // other players (deathmatch): same torso/head spheres, shooter-side hit claim
+    let pHit = null, pDist = Infinity, pHead = false;
+    for (const q of this.game.playerTargets?.() || []) {
+      const tb = sphere(q.pos, q.pos.y + 0.95, 0.5);
+      const th = sphere(q.pos, q.pos.y + 1.6, 0.24);
+      if (tb > 0.3 && tb < pDist) { pDist = tb; pHit = q; pHead = false; }
+      if (th > 0.3 && th < pDist) { pDist = th; pHit = q; pHead = true; }
+    }
+    if (pHit && pDist < zDist && pDist < hitDist) {
+      const p = origin.clone().addScaledVector(dir, pDist);
+      this.game.playerHit(pHit.uid, def.damage * (pHead ? 2 : 1), pHead);
+      this._spawnTracer(origin, dir, pDist, p);
+      this.hud.hitMarker(pHead);
+      this.audio.hitFlesh();
+      if (pHead) this.audio.headshot();
+    } else if (zHit && zDist < hitDist) {
       const p = origin.clone().addScaledVector(dir, zDist);
       const head = zHead;
       const killed = this.game.zombieDamage(zHit, def.damage * (head ? 2 : 1), p);

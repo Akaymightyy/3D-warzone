@@ -292,6 +292,57 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     }
   });
   MP.provideZombies(() => zombieMgr.netSnapshot());
+
+  /* ---- DEATHMATCH (PvP): shooter claims hits, victim applies damage ---- */
+  const DM_GOAL = 15;
+  const isDM = () => { const sn = MP.inRoom() ? window.__mp.snapshot() : null; return !!sn && sn.meta.mode === 'dm' && sn.meta.state === 'playing'; };
+  const selfId = () => window.__mp.snapshot()?.selfUid;
+  game.playerTargets = () => {
+    if (!isDM()) return [];
+    const out = [];
+    for (const [uid, a] of avatars.map) if (a.data?.alive !== false) out.push({ uid, pos: a.root.position });
+    return out;
+  };
+  const dmPending = new Map();
+  game.playerHit = (uid, dmg) => {
+    if (dmPending.has(uid)) { dmPending.set(uid, dmPending.get(uid) + dmg); return; }
+    dmPending.set(uid, dmg);
+    setTimeout(() => {          // batch pellets of one trigger pull into a single event
+      const d = dmPending.get(uid) || 0; dmPending.delete(uid);
+      MP.sendEvent('hit', { target: uid, dmg: Math.round(Math.min(200, d)), w: hud.menus.s.weapon });
+    }, 30);
+  };
+  const dmSpawns = [[0, 26], [0, -6], [0, -30], [0, -60]];
+  let dmOver = false;
+  function dmRespawn() {
+    respawnPlayer();
+    hud.el.death?.classList.add('hidden');
+    const foes = [...avatars.map.values()].map((a) => a.root.position);
+    let best = dmSpawns[0], bd = -1;
+    for (const c of dmSpawns) {
+      const d = foes.length ? Math.min(...foes.map((f) => Math.hypot(f.x - c[0], f.z - c[1]))) : 0;
+      if (d > bd) { bd = d; best = c; }
+    }
+    controls.position.x = best[0]; controls.position.z = best[1];
+    MP.setSelf({ hp: 100, alive: true });
+    MP.sendEvent('respawn', {});
+    controls.lock?.();
+  }
+  setInterval(() => {            // PvP: no zombies, scoreboard, win check
+    if (!isDM()) return;
+    if (!zombieMgr.remote) zombieMgr.setRemote(true);
+    const sn = window.__mp.snapshot();
+    hud.setCoopSquad?.(sn.players.map((p) => ({
+      name: p.name, hp: p.hp ?? 100, alive: p.alive, kills: p.kills || 0,
+      self: p.uid === sn.selfUid, host: sn.meta.hostUid === p.uid
+    })).sort((a, b) => b.kills - a.kills));
+    const top = sn.players.reduce((m, p) => ((p.kills || 0) > (m?.kills || 0) ? p : m), null);
+    if (top && (top.kills || 0) >= DM_GOAL && !dmOver) {
+      dmOver = true;
+      hud.notify(`${top.name} WINS THE MATCH (${top.kills} KILLS)`);
+      if (MP.amHost()) setTimeout(() => { MP.endMatch(); MP.forgetRoom(); }, 7000);
+    }
+  }, 1000);
   game.onHostWave = (w) => MP.setWave(w);
   // damage split: the host's zombie pool is authoritative; clients forward
   // their hits as validated shot events and let the host decide
@@ -325,6 +376,29 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
         if (killed) MP.hostCreditKill(e.uid);
       }
     }
+    if (isDM()) {
+      if (e.type === 'hit' && e.target === selfUid && e.uid !== selfUid && !game.dead) {
+        const sp = window.__mp.snapshot().players.find((p) => p.uid === e.uid)?.state;
+        game.damagePlayer(Math.max(0, Math.min(200, e.dmg || 0)), sp ? { x: sp.x, z: sp.z } : null);
+        if (game.dead) {
+          const killer = e.uid;
+          MP.setSelf({ alive: false });
+          MP.sendEvent('death', { target: killer });
+          setTimeout(dmRespawn, 4000);
+        }
+      }
+      if (e.type === 'death' && e.target) {
+        const ps = window.__mp.snapshot().players;
+        const victim = ps.find((p) => p.uid === e.uid), killer = ps.find((p) => p.uid === e.target);
+        if (victim && killer) hud.feed(killer.name.slice(0, 10), victim.name.slice(0, 10));
+        if (e.target === selfUid && e.uid !== selfUid) {
+          MP.setSelf({ kills: (killer?.kills || 0) + 1 });
+          hud.notify(`YOU ELIMINATED ${victim?.name || 'ENEMY'}`);
+          hud.menus.addXp?.(25);
+        }
+      }
+      return;
+    }
     if (e.type === 'zstate' && zombieMgr.remote) zombieMgr.applyNet(e.z);   // host's zombie stream
     // host migration finished here: this client now runs the simulation
     if (e.type === 'host-promoted') {
@@ -346,7 +420,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   // the host's own health stays purely local
   let lastHp = 100, lastAlive = true;
   MP.onRoomState((snap) => {
-    if (!MP.inRoom() || !snap || snap.meta.state !== 'playing' || MP.amHost()) return;
+    if (!MP.inRoom() || !snap || snap.meta.state !== 'playing' || snap.meta.mode === 'dm' || MP.amHost()) return;
     const meP = snap.players.find((p) => p.uid === snap.selfUid);
     if (!meP || !hud.inCoopRun()) return;
     if (meP.hp < lastHp) game.damagePlayer(lastHp - meP.hp);
@@ -364,7 +438,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   setInterval(() => {
     if (!MP.inRoom() || !MP.amHost()) return;
     const snap = window.__mp.snapshot();
-    if (snap?.meta.state !== 'playing') return;
+    if (snap?.meta.state !== 'playing' || snap.meta.mode === 'dm') return;
     const targets = snap.players.filter((p) => p.uid !== snap.selfUid && p.alive && p.state);
     for (const z of zombieMgr.zombies) {
       if (!z.active || z.state !== 2 /* STATE.ATTACK */) continue;
@@ -381,12 +455,13 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   setInterval(() => {
     if (!MP.inRoom() && zombieMgr.remote) zombieMgr.setRemote(false);   // left co-op
     const snap = MP.inRoom() ? window.__mp.snapshot() : null;
+    if (snap?.meta.mode === 'dm' && snap.meta.state === 'playing') { hud.setCoopBar?.({ code: snap.code, ping: MP.ping() }); return; }
     hud.setCoopSquad?.(!snap ? null : snap.players.map((p) => ({
       name: p.name, hp: p.hp ?? 100, alive: p.alive,
       self: p.uid === snap.selfUid, host: snap.meta.hostUid === p.uid
     })));
     hud.setCoopBar?.(snap ? { code: snap.code, ping: MP.ping() } : null);
-    if (!snap || snap.meta.state !== 'playing') return;
+    if (!snap || snap.meta.state !== 'playing' || snap.meta.mode === 'dm') return;
     const ws = zombieMgr.wState;
     const allDead = snap.players.every((p) => !p.alive);
     if (MP.amHost()) {

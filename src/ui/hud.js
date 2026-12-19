@@ -350,7 +350,7 @@ export class HUD {
       <div class="coop-row ${p.alive ? '' : 'down'} ${p.self ? 'me' : ''}">
         <b>${p.name.slice(0, 12)}</b>
         <i><u style="width:${Math.max(0, Math.min(100, p.hp))}%"></u></i>
-        <span>${p.alive ? p.hp : 'DOWN'}${p.host ? ' · HOST' : ''}</span>
+        <span>${p.kills != null ? p.kills + ' K' : (p.alive ? p.hp : 'DOWN')}${p.host ? ' · HOST' : ''}</span>
       </div>`).join('');
     const bar = box.querySelector('#coopbar');
     if (this._coopMeta) {
