@@ -500,6 +500,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   tps = new ThirdPerson(scene, game);
   game.hud = hud;
   hud.onCamToggle = () => tps.toggle();
+  window.__tps = tps;
   addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat) tps.toggle(); });
 
   hud.setProgress(0.62, 'staging ammunition...');

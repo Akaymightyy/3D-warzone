@@ -49,6 +49,15 @@ export class ThirdPerson {
     const ms = controls.moveState;
     this.t += dt;
     if (this.body) this.body.position.y = ms.moving ? Math.abs(Math.sin(ms.bobPhase)) * 0.03 : 0;
+    // locomotion: stride follows distance covered; backwards runs the cycle in reverse
+    const dx = controls.position.x - (this._px ?? controls.position.x), dz = controls.position.z - (this._pz ?? controls.position.z);
+    this._px = controls.position.x; this._pz = controls.position.z;
+    const spd = Math.min(12, Math.hypot(dx, dz) / Math.max(dt, 1e-3));
+    const fdot = -(dx * Math.sin(controls.yaw) + dz * Math.cos(controls.yaw));
+    this._amt = THREE.MathUtils.lerp(this._amt || 0, spd > 0.3 ? 1 : 0, 1 - Math.exp(-12 * dt));
+    this._phase = (this._phase || 0) + (fdot >= -0.0001 ? 1 : -1) * spd * dt * 1.9;
+    const anim = this.body?.userData.legs;
+    if (anim) anim(this._phase, this._amt, THREE.MathUtils.clamp((spd - 4) / 3, 0, 1));
     this.root.position.set(controls.position.x, 0, controls.position.z);
     this.root.rotation.y = controls.yaw;
 

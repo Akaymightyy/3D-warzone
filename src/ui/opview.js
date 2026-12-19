@@ -230,5 +230,48 @@ export async function buildSoldier(opId, gunDef) {
   cur.rotation.y = (posed ?? o.face ?? 0) + Math.PI;
   const wrap = new THREE.Group(); wrap.add(cur);
   wrap.traverse((x) => { x.frustumCulled = false; });
+  wrap.userData.legs = makeLegRig(wrap);
   return wrap;
+}
+
+/** Procedural walk/run for Mixamo-named rigs (Sgt. Frank): swings the legs in character space,
+ *  so it works whatever the bones' local axes are. The IK-posed arms/gun are not touched. */
+function makeLegRig(wrap) {
+  const B = {};
+  const rx = { rU: /rightupleg/, rL: /rightleg\d/, rF: /rightfoot/, lU: /leftupleg/, lL: /leftleg\d/, lF: /leftfoot/ };
+  wrap.traverse((o) => {
+    if (!o.isBone) return;
+    const c = clean(o.name);
+    for (const k in rx) if (!B[k] && rx[k].test(c)) B[k] = o;
+  });
+  if (!['rU', 'rL', 'lU', 'lL'].every((k) => B[k])) return null;
+  const rest = {};
+  for (const k in B) rest[k] = B[k].quaternion.clone();
+  const axis = new V(), pq = new Q(), dq = new Q();
+  // rotate `bone` by `ang` about the character's side axis (world X of the wrap), whatever its local axes
+  const swing = (k, ang) => {
+    const bone = B[k];
+    wrap.updateWorldMatrix(true, false);
+    bone.parent.getWorldQuaternion(pq);
+    wrap.getWorldQuaternion(dq);
+    axis.set(1, 0, 0).applyQuaternion(dq).applyQuaternion(pq.invert());
+    bone.quaternion.copy(rest[k]).premultiply(new Q().setFromAxisAngle(axis, ang));
+  };
+  // find which sign swings the foot FORWARD (-Z of the wrap): probe once
+  wrap.updateMatrixWorld(true);
+  const f0 = wp(B.rF || B.rL).clone();
+  swing('rU', 0.5); wrap.updateMatrixWorld(true);
+  const f1 = wp(B.rF || B.rL);
+  const fwd = new V(0, 0, -1).applyQuaternion(wrap.getWorldQuaternion(new Q()));
+  const sgn = f1.clone().sub(f0).dot(fwd) > 0 ? 1 : -1;
+  B.rU.quaternion.copy(rest.rU); wrap.updateMatrixWorld(true);
+  /** phase: radians, amt: 0 idle..1 walk, run: 0..1 */
+  return (phase, amt, run) => {
+    const A = (0.5 + 0.35 * run) * amt, K = (0.7 + 0.6 * run) * amt;
+    const sr = Math.sin(phase), sl = Math.sin(phase + Math.PI);
+    swing('rU', sgn * A * sr);   swing('lU', sgn * A * sl);
+    // knee folds backwards while the leg swings back/lifts
+    swing('rL', -sgn * K * Math.max(0, Math.cos(phase)));
+    swing('lL', -sgn * K * Math.max(0, Math.cos(phase + Math.PI)));
+  };
 }
