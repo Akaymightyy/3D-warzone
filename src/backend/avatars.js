@@ -9,6 +9,8 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { OPERATORS, buildSoldier } from '../ui/opview.js';
+import { CONFIG } from '../config.js';
 
 const TINTS = [0xd97b29, 0x4f9d8b, 0xa9553b, 0x7f6fb0, 0x8fae3d, 0xc9b458];
 const HUMANS = ['/models/female-doctor-with-tablet.glb', '/models/male-nurse.glb'];
@@ -87,13 +89,13 @@ export class RemoteAvatars {
       // downed pose
       if (p.alive === false && !a._down) {
         a._down = true;
-        a.body?.rotation.set(Math.PI / 2, 0, 0.2);
-        a.body?.position.set(0, 0.3, 0);
+        if (a.rig) a.rig.setDown(true);
+        else { a.body?.rotation.set(Math.PI / 2, 0, 0.2); a.body?.position.set(0, 0.3, 0); }
         a.tag.material.opacity = 0.5;
       } else if (p.alive !== false && a._down) {
         a._down = false;
-        a.body?.rotation.set(0, 0, 0);
-        a.body?.position.set(0, a._bodyY ?? 0, 0);
+        if (a.rig) a.rig.setDown(false);
+        else { a.body?.rotation.set(0, 0, 0); a.body?.position.set(0, a._bodyY ?? 0, 0); }
         a.tag.material.opacity = 1;
       }
     }
@@ -112,11 +114,28 @@ export class RemoteAvatars {
     tag.position.y = 2.25;
     root.add(tag);
 
-      const a = {
-        root, tag, tint, data: p, target: new THREE.Vector3(p.x, p.y ?? 0, p.z),
-        body: null, gun: null, _gunIdx: -1, _down: false, _bodyY: 0
-      };
-    // human body (async) with capsule fallback
+    const a = {
+      rig: null, root, tag, tint, data: p, target: new THREE.Vector3(p.x, p.y ?? 0, p.z),
+      body: null, gun: null, _gunIdx: -1, _down: false, _bodyY: 0
+    };
+
+    // soldier body: one of the operators (picked from the id), with real walk/run/strafe legs
+    // (the Trooper file is only a torso and pants, so remote players use the two full soldiers)
+    const SOLDIERS = OPERATORS.filter((o) => o.id !== 'trooper');
+    a.opId = SOLDIERS[hashHue(p.uid) % SOLDIERS.length].id;
+    buildSoldier(a.opId, CONFIG.weapons[p.weapon || 0]).then((body) => {
+      if (!this.map.get(p.uid) || a._disposed) return;
+      a.body = body; a.rig = body.userData.rig; a._bodyY = 0; a._gunIdx = p.weapon || 0;
+      root.add(body);
+      root.remove(a.fallback);
+    }).catch(() => this._buildHuman(a, p, root));
+    this._buildCapsule(a, p, root);
+    return a;
+  }
+
+  /** old doctor/nurse body, only used if the soldier model fails to load */
+  _buildHuman(a, p, root) {
+    a._human = true;
     loadGLB(HUMANS[hashHue(p.uid) % HUMANS.length]).then((m) => {
       if (!this.map.get(p.uid) || a._disposed) return;
       const body = m.scene.clone(true);
@@ -129,7 +148,10 @@ export class RemoteAvatars {
       root.remove(a.fallback);
       this._swapGun(a, a._pendGun ?? 0);
     }).catch(() => { /* capsule stays */ });
+  }
 
+  _buildCapsule(a, p, root) {
+    const tint = a.tint;
     // capsule fallback (also the shadow-catcher silhouette while loading)
     const mat = new THREE.MeshLambertMaterial({ color: tint });
     const dark = new THREE.MeshLambertMaterial({ color: 0x2a2e28 });
@@ -149,6 +171,21 @@ export class RemoteAvatars {
   }
 
   _swapGun(a, i) {
+    if (a.rig || (a.opId && !a._human)) {
+      // soldier bodies carry their rifle in the hands: rebuild with the new weapon
+      if (!a.rig || a._gunIdx === i || a._rebuilding) return;      // still loading: the first build uses the current weapon
+      a._gunIdx = i; a._rebuilding = true;
+      buildSoldier(a.opId, CONFIG.weapons[i] || CONFIG.weapons[0]).then((body) => {
+        a._rebuilding = false;
+        if (a._disposed) return;
+        const old = a.body;
+        a.root.add(body);
+        if (old) a.root.remove(old);
+        a.body = body; a.rig = body.userData.rig;
+        if (a._down) { a.rig.setDown(true); a.rig.down = 1; }
+      }).catch(() => { a._rebuilding = false; });
+      return;
+    }
     a._gunIdx = i;
     a._pendGun = i;
     if (!a.body || a.body === a.fallback) return;   // body still loading
@@ -196,6 +233,7 @@ export class RemoteAvatars {
       if (!p) continue;
       // y carries the remote player's storey (camera y minus eye height)
       a.target.set(p.x, p.y ?? 0, p.z);
+      const bx = a.root.position.x, bz = a.root.position.z;
       if (a.root.position.distanceTo(a.target) > 18) a.root.position.copy(a.target);
       else a.root.position.lerp(a.target, Math.min(1, dt * 8));
       // shortest-arc yaw
@@ -209,6 +247,23 @@ export class RemoteAvatars {
         tag.position.y = 2.25;
         a.root.add(tag);
         a.tag = tag;
+      }
+      // soldier: legs follow the real ground speed, so the feet match the motion
+      if (a.rig) {
+        let vr = 0, vf = 0;
+        if (dt > 0) {
+          const vx = (a.root.position.x - bx) / dt, vz = (a.root.position.z - bz) / dt;
+          if (Math.hypot(vx, vz) < 14) {
+            const s = Math.sin(a.root.rotation.y), c = Math.cos(a.root.rotation.y);
+            vf = -(vx * s + vz * c); vr = vx * c - vz * s;
+          }
+        }
+        a.rig.update(dt, vr, vf, p.mode === 'sprint');
+        // fall onto the back / get up, eased
+        a._fall = (a._fall || 0) + ((a._down ? 1 : 0) - (a._fall || 0)) * Math.min(1, dt * 5);
+        a.body.rotation.x = a._fall * (Math.PI / 2);
+        a.body.position.y = a._fall * 0.22;
+        continue;
       }
       // cheap motion feel: bob while running/sprinting, lean when aiming
       const moving = p.mode === 'run' || p.mode === 'sprint';

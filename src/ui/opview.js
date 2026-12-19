@@ -7,10 +7,11 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { buildGun } from '../player/procguns.js';
+import { Locomotion, skinnedBounds } from '../player/locomotion.js';
 
 export const OPERATORS = [
   { id: 'recruit', name: 'RECRUIT', tag: 'STANDARD ISSUE', price: 0, file: '/models/skins/army_lowpoly.glb', fix: [0, 0, Math.PI / 2], face: Math.PI },
-  { id: 'trooper', name: 'TROOPER', tag: 'FULL UNIFORM', price: 1200, file: '/models/skins/army_uniform.glb', zoom: 1.3 },
+  { id: 'trooper', name: 'TROOPER', tag: 'FULL UNIFORM', price: 1200, file: '/models/skins/army_uniform.glb', zoom: 1.3, hide: /armou?red/i },
   { id: 'frank', name: 'SGT. FRANK', tag: 'SPECIAL FORCES', price: 3000, file: '/models/skins/army_frank.glb', zoom: 1.15 }
 ];
 export const OP_KEY = 'wz.operators.v1';
@@ -44,6 +45,8 @@ async function loadModel(o) {
   holder.add(root);
   const b2 = new THREE.Box3().setFromObject(holder);
   root.position.set(-(b2.min.x + b2.max.x) / 2, -b2.min.y, -(b2.min.z + b2.max.z) / 2);
+  // the Trooper file holds a second, armoured torso placed far off to the side: leave it out
+  if (o.hide) root.traverse((m) => { if (m.isMesh && o.hide.test(m.name)) m.visible = false; });
   root.traverse((m) => {
     m.frustumCulled = false;
     // some skins ship with alphaMode BLEND on every material -> ghostly see-through body
@@ -93,7 +96,8 @@ function solveArm(up, fo, ha, target, pole) {
 /**
  * Pose a skinned soldier in a low-ready stance holding `gun` (an Object3D, muzzle toward -Z).
  * Works from the skeleton itself, so it fits any rigged biped (Mixamo, Biped, …).
- * Returns the yaw that turns the soldier to face +Z (the camera).
+ * Returns { yaw, refresh }: the yaw that turns the soldier to face +Z (the camera), and a function
+ * that re-aims both arms at the rifle (call it after the legs/hips move).
  */
 function poseWithGun(holder, gunObj, gunLen) {
   holder.updateMatrixWorld(true);
@@ -126,9 +130,18 @@ function poseWithGun(holder, gunObj, gunLen) {
 
   const rHand = stock.clone().addScaledVector(g, 0.28 * len).addScaledVector(gy, -0.09 * A);   // pistol grip
   const lHand = stock.clone().addScaledVector(g, 0.52 * len).addScaledVector(gy, -0.04 * A);   // handguard
-  solveArm(B.rUp, B.rFo, B.rHa, rHand, side.clone().multiplyScalar(-0.5).addScaledVector(up, -1).addScaledVector(fwd, -0.4));
-  solveArm(B.lUp, B.lFo, B.lHa, lHand, side.clone().multiplyScalar(0.6).addScaledVector(up, -1).addScaledVector(fwd, -0.2));
-  return -Math.atan2(fwd.x, fwd.z);
+  const rPole = side.clone().multiplyScalar(-0.5).addScaledVector(up, -1).addScaledVector(fwd, -0.4);
+  const lPole = side.clone().multiplyScalar(0.6).addScaledVector(up, -1).addScaledVector(fwd, -0.2);
+  solveArm(B.rUp, B.rFo, B.rHa, rHand, rPole);
+  solveArm(B.lUp, B.lFo, B.lHa, lHand, lPole);
+  // targets stay fixed in the soldier's own space (the rifle is parented to it)
+  const refresh = () => {
+    holder.updateWorldMatrix(true, false);
+    const hq = holder.getWorldQuaternion(new Q());
+    solveArm(B.rUp, B.rFo, B.rHa, rHand.clone().applyMatrix4(holder.matrixWorld), rPole.clone().applyQuaternion(hq));
+    solveArm(B.lUp, B.lFo, B.lHa, lHand.clone().applyMatrix4(holder.matrixWorld), lPole.clone().applyQuaternion(hq));
+  };
+  return { yaw: -Math.atan2(fwd.x, fwd.z), refresh };
 }
 
 const gunCache = new Map();
@@ -183,7 +196,7 @@ export function createOpView(canvas, msgEl, opts = {}) {
       cur = cloneSkinned(m.holder);            // each view gets its own copy
       cur.rotation.y = 0; scene.add(cur); cur.updateMatrixWorld(true);
       let posed = null;
-      if (gun) posed = poseWithGun(cur, cloneSkinned(gun), (gunDef.fitLength ?? 1) * 1.0);
+      if (gun) posed = poseWithGun(cur, cloneSkinned(gun), (gunDef.fitLength ?? 1) * 1.0)?.yaw ?? null;
       if (posed !== null) face = posed + 0.35;   // soldier turns to the camera, slight 3/4 view
       else {
         face = o.face || 0;
@@ -225,53 +238,17 @@ export async function buildSoldier(opId, gunDef) {
   const gun = gunDef ? await loadGun(gunDef).catch(() => null) : null;
   const cur = cloneSkinned(m.holder);
   cur.updateMatrixWorld(true);
-  let posed = null;
-  if (gun) posed = poseWithGun(cur, cloneSkinned(gun), (gunDef.fitLength ?? 1) * 1.0);
-  cur.rotation.y = (posed ?? o.face ?? 0) + Math.PI;
+  const posed = gun ? poseWithGun(cur, cloneSkinned(gun), (gunDef.fitLength ?? 1) * 1.0) : null;
+  cur.rotation.y = (posed?.yaw ?? o.face ?? 0) + Math.PI;
   const wrap = new THREE.Group(); wrap.add(cur);
   wrap.traverse((x) => { x.frustumCulled = false; });
-  wrap.userData.legs = makeLegRig(wrap);
+  // size by the real skinned height (the bounding box ignores the skeleton and was ~60% too tall)
+  const sb = skinnedBounds(cur);
+  if (sb && sb.max > sb.min) cur.scale.setScalar(1.8 / (sb.max - sb.min));
+  else cur.scale.setScalar(1 / (o.zoom || 1));      // no skeleton: only undo the lobby zoom
+  cur.updateMatrixWorld(true);
+  // walking / running / strafing, driven by update(dt, right m/s, forward m/s, sprint)
+  wrap.userData.rig = new Locomotion(cur, posed?.refresh);
+  wrap.userData.opId = o.id;
   return wrap;
-}
-
-/** Procedural walk/run for Mixamo-named rigs (Sgt. Frank): swings the legs in character space,
- *  so it works whatever the bones' local axes are. The IK-posed arms/gun are not touched. */
-function makeLegRig(wrap) {
-  const B = {};
-  const rx = { rU: /rightupleg/, rL: /rightleg\d/, rF: /rightfoot/, lU: /leftupleg/, lL: /leftleg\d/, lF: /leftfoot/ };
-  wrap.traverse((o) => {
-    if (!o.isBone) return;
-    const c = clean(o.name);
-    for (const k in rx) if (!B[k] && rx[k].test(c)) B[k] = o;
-  });
-  if (!['rU', 'rL', 'lU', 'lL'].every((k) => B[k])) return null;
-  const rest = {};
-  for (const k in B) rest[k] = B[k].quaternion.clone();
-  const axis = new V(), pq = new Q(), dq = new Q();
-  // rotate `bone` by `ang` about the character's side axis (world X of the wrap), whatever its local axes
-  const swing = (k, ang) => {
-    const bone = B[k];
-    wrap.updateWorldMatrix(true, false);
-    bone.parent.getWorldQuaternion(pq);
-    wrap.getWorldQuaternion(dq);
-    axis.set(1, 0, 0).applyQuaternion(dq).applyQuaternion(pq.invert());
-    bone.quaternion.copy(rest[k]).premultiply(new Q().setFromAxisAngle(axis, ang));
-  };
-  // find which sign swings the foot FORWARD (-Z of the wrap): probe once
-  wrap.updateMatrixWorld(true);
-  const f0 = wp(B.rF || B.rL).clone();
-  swing('rU', 0.5); wrap.updateMatrixWorld(true);
-  const f1 = wp(B.rF || B.rL);
-  const fwd = new V(0, 0, -1).applyQuaternion(wrap.getWorldQuaternion(new Q()));
-  const sgn = f1.clone().sub(f0).dot(fwd) > 0 ? 1 : -1;
-  B.rU.quaternion.copy(rest.rU); wrap.updateMatrixWorld(true);
-  /** phase: radians, amt: 0 idle..1 walk, run: 0..1 */
-  return (phase, amt, run) => {
-    const A = (0.5 + 0.35 * run) * amt, K = (0.7 + 0.6 * run) * amt;
-    const sr = Math.sin(phase), sl = Math.sin(phase + Math.PI);
-    swing('rU', sgn * A * sr);   swing('lU', sgn * A * sl);
-    // knee folds backwards while the leg swings back/lifts
-    swing('rL', -sgn * K * Math.max(0, Math.cos(phase)));
-    swing('lL', -sgn * K * Math.max(0, Math.cos(phase + Math.PI)));
-  };
 }
