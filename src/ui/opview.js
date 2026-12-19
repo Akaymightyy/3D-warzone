@@ -44,7 +44,13 @@ async function loadModel(o) {
   holder.add(root);
   const b2 = new THREE.Box3().setFromObject(holder);
   root.position.set(-(b2.min.x + b2.max.x) / 2, -b2.min.y, -(b2.min.z + b2.max.z) / 2);
-  root.traverse((m) => { m.frustumCulled = false; });
+  root.traverse((m) => {
+    m.frustumCulled = false;
+    // some skins ship with alphaMode BLEND on every material -> ghostly see-through body
+    for (const mat of [].concat(m.material || [])) {
+      mat.transparent = false; mat.depthWrite = true; mat.opacity = 1; mat.alphaTest = 0; mat.needsUpdate = true;
+    }
+  });
   const out = { holder, clips: g.animations, root };
   cache.set(o.id, out);
   return out;
