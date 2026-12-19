@@ -78,7 +78,14 @@ export async function initBackend() {
       import('firebase/firestore')
     ]);
     app = initializeApp(firebaseConfig);
-    _auth = authMod.getAuth(app);
+    // explicit persistence: IndexedDB first, localStorage as a backup, so the login survives
+    // the installed app being killed in the background
+    try {
+      _auth = authMod.initializeAuth(app, {
+        persistence: [authMod.indexedDBLocalPersistence, authMod.browserLocalPersistence, authMod.browserSessionPersistence],
+        popupRedirectResolver: authMod.browserPopupRedirectResolver
+      });
+    } catch { _auth = authMod.getAuth(app); }
     // auto long-polling: on phones/networks where the streaming channel is blocked the
     // default transport retries forever (endless "loading"); this falls back by itself.
     try { _db = fsMod.initializeFirestore(app, { experimentalAutoDetectLongPolling: true }); }
