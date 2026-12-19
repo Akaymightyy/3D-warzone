@@ -594,10 +594,15 @@ export class ZombieManager {
     const cfg = CONFIG.zombies;
     // zones scale the horde up (waveScale) and throw MASSIVE HORDES
     // every N waves — the whole map closes in from every direction
-    this.toSpawn = Math.round((6 + 3 * w) * (cfg.waveScale || 1));
+    // new zones are brutal, but not on wave 1: the zone multiplier ramps in over the first 6 waves
+    const ramp = Math.min(1, (w - 1) / 6);
+    const scale = 1 + ((cfg.waveScale || 1) - 1) * ramp;
+    this.toSpawn = Math.round((6 + 3 * w) * scale);
+    // ...and fewer zombies on the field at once in the early waves (full cap from wave 5)
+    this.liveCap = Math.max(6, Math.round(this.cap * Math.min(1, 0.45 + 0.15 * w)));
     this.tanksLeft = w % 3 === 0 ? 1 + Math.floor(w / 6) : 0;
     this.supersLeft = w >= 3 ? (w >= 6 ? 2 : 1) : 0;   // brutes join from wave 3
-    this._horde = !!(cfg.horde && w % cfg.horde.every === 0);
+    this._horde = !!(cfg.horde && w >= 4 && w % cfg.horde.every === 0);
     if (this._horde) {
       this.toSpawn += cfg.horde.size || 10;
       this.game.onWave?.({ type: 'horde', wave: w, total: this.toSpawn });
@@ -883,7 +888,7 @@ export class ZombieManager {
       if (playerAlive) { this.restT -= dt; if (this.restT <= 0) this._startWave(); }
     } else {
       this.spawnTimer -= dt;
-      if (this.toSpawn > 0 && this.spawnTimer <= 0 && active < this.cap) {
+      if (this.toSpawn > 0 && this.spawnTimer <= 0 && active < Math.min(this.cap, this.liveCap || this.cap)) {
         const ok = this._spawnOne(this.time) !== false;
         if (ok) this.toSpawn--;
         // horde waves pour in at double pace
