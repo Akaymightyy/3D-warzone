@@ -715,6 +715,15 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     onDone: (id) => hud.menus.markMissionDone(id)
   });
   game.missions = missions;
+  // military hooks into the mission framework
+  game.onRobotKill = () => missions.onRobotKill();            // killbots objectives
+  game.onMlrsDestroyed = () => {                              // lose condition for m11
+    if (missions.active?.id === 'm11') {
+      hud.banner('warning', 'MISSION FAILED', 'THE MLRS WAS DESTROYED');
+      missions.abort();
+    }
+  };
+  game.onMlrsSecured = () => hud.menus.addXp?.(120);
   controls.onLock = hud.onLock = () => { if (!game.paused && game.mode === 'walk' && !game.dead) lockon.toggle(); };
 
   /* ---- resume run: Android may kill the page while minimised, so keep a

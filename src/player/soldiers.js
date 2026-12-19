@@ -127,7 +127,7 @@ export class Soldiers {
 
   /** spawn a soldier on a military post (or at an exact spot for missions) */
   async spawn(x, z, opts = {}) {
-    if (this.soldiers.filter((s) => s.state !== STATE.DEAD).length >= 6) return null;
+    if (!opts.force && this.soldiers.filter((s) => s.state !== STATE.DEAD).length >= 6) return null;
     let body = null;
     try { body = await this._makeBody(); } catch { return null; }
     const post = opts.post || null;

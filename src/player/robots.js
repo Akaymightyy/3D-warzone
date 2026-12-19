@@ -193,8 +193,9 @@ export class Robots {
         this.game.onBossHp?.(null);
         this.game.hud?.notify?.('ROBOT COMMANDER DESTROYED');
         this.game.onRobotBossDown?.();
+      } else {
+        this.game.onRobotKill?.(r);   // mission bookkeeping (killbots)
       }
-      // soldiers pick a fight: keep the world reactive
     }
     return r.state === STATE.DEAD;
   }

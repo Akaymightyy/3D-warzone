@@ -230,6 +230,7 @@ export class Apache {
     this.boardAvail = false;
     this.game.hud?.showUsePrompt(false);
     this.game.hud?.notify?.('EXTRACTION CONFIRMED — STAND BY');
+    this.game.missions?.onBoard?.();
     return true;
   }
 

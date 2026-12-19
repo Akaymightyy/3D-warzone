@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { zoneById } from '../world/zones.js';
 
 /* ------------------------------------------------------------- data */
 export const MISSIONS = [
@@ -96,6 +97,77 @@ export const MISSIONS = [
       { id: 'rescue',  type: 'goto',  text: 'RESCUE THE SURVIVOR',                   pos: [14.2, 17.6], radius: 2.9, needsUse: true, rescueSpot: [14.2, 17.6], enter: ['objective', 'SURVIVOR TRAPPED INSIDE 7 ELM — FIND THEM'] },
       { id: 'extract', type: 'escort', text: 'ESCORT THE SURVIVOR TO THE ELM CHECKPOINT', pos: [0, 24], radius: 8, superSpawn: 1, enter: ['success', 'SURVIVOR FREE — GET TO THE CHECKPOINT'] }
     ]
+  },
+
+  /* ===================== IRONCAST MILITARY EXPANSION (A–E) ===================== */
+  {
+    id: 'm07',
+    name: 'MILITARY RESCUE',
+    zone: 'ironcast',
+    brief: 'An ammunition squad went dark in the west barracks during the first outbreak. Find them, recover the squad medic and walk her out to the parade ground.',
+    reward: 220,
+    npc: 'male-nurse.glb',
+    objectives: [
+      { id: 'reach',   type: 'goto',   text: 'REACH THE WEST BARRACKS',            pos: [-30, -14], radius: 7, enter: ['objective', 'NEW OBJECTIVE: FIND THE MISSING SQUAD'] },
+      { id: 'clear',   type: 'kill',   text: 'CLEAR THE BARRACKS INFESTATION',     pos: [-30, -14], count: 4, spawn: 4, enter: ['warning', 'WARNING: BARRACKS INFESTED'] },
+      { id: 'rescue',  type: 'goto',   text: 'RESCUE THE SQUAD MEDIC',             pos: [-28.2, -13], radius: 2.6, needsUse: true, rescueSpot: [-28.2, -13], enter: ['objective', 'THE MEDIC IS INSIDE — USE TO FREE HER'] },
+      { id: 'extract', type: 'escort', text: 'ESCORT THE MEDIC TO THE PARADE GROUND', pos: [0, -4], radius: 8, enter: ['success', 'EXTRACTION POINT UNLOCKED'] }
+    ]
+  },
+  {
+    id: 'm08',
+    name: 'ROBOT THREAT',
+    zone: 'ironcast',
+    brief: 'The base automated defence grid came back online — on the wrong side. Warden sentinels patrol the north apron and something bigger is directing them. Break the sentinels, then destroy the Robot Commander.',
+    reward: 300,
+    startGuards: false,
+    objectives: [
+      { id: 'reach',   type: 'goto',     text: 'REACH THE NORTH APRON SECTOR',     pos: [40, -70], radius: 9, enter: ['objective', 'NEW OBJECTIVE: REACH THE ROBOT SECTOR'] },
+      { id: 'wardens', type: 'killbots', text: 'DESTROY THE WARDEN SENTINELS',     pos: [40, -70], count: 3, spawnBots: 2, enter: ['warning', 'HOSTILE MACHINES DETECTED'] },
+      { id: 'boss',    type: 'boss',     text: 'DESTROY THE ROBOT COMMANDER',      pos: [40, -72], enter: ['warning', 'ROBOT COMMANDER INBOUND'] }
+    ]
+  },
+  {
+    id: 'm09',
+    name: 'CONVOY EXTRACTION',
+    zone: 'ironcast',
+    brief: 'A soldier is pinned down in the motor pool and the only ride out is the abandoned HMMWV. Reach the vehicle, free the soldier and drive the convoy to the main gate.',
+    reward: 260,
+    startGuards: false,
+    survivor: false,        // the rescued hostage is a real allied soldier, not the civilian NPC
+    objectives: [
+      { id: 'reach',  type: 'goto',  text: 'REACH THE MOTOR POOL HMMWV',       pos: [-24, -36], radius: 7, enter: ['objective', 'NEW OBJECTIVE: FIND THE CONVOY VEHICLE'] },
+      { id: 'rescue', type: 'goto',  text: 'RESCUE THE TRAPPED SOLDIER',       pos: [-21, -34], radius: 2.8, needsUse: true, rescueSpot: [-21, -34], spawnSoldier: true, enter: ['objective', 'A SOLDIER IS PINNED — USE TO FREE THEM'] },
+      { id: 'drive',  type: 'drive', text: 'DRIVE THE HMMWV TO THE MAIN GATE', pos: [0, 26], radius: 9, enter: ['success', 'CONVOY ROLLING — GET TO THE GATE'] }
+    ]
+  },
+  {
+    id: 'm10',
+    name: 'AIR EXTRACTION',
+    zone: 'ironcast',
+    brief: 'The outbreak overran the HQ. Climb to the HQ roof, hold the beacon for the helicopter and get out aboard it — hostile air is still hunting this base.',
+    reward: 340,
+    startGuards: false,
+    objectives: [
+      { id: 'climb',  type: 'goto',  text: 'CLIMB THE HQ TO THE ROOF',            pos: [18, -20], radius: 3.4, y: 6.4, enter: ['objective', 'NEW OBJECTIVE: REACH THE HQ ROOF'] },
+      { id: 'signal', type: 'hold',  text: 'HOLD THE ROOF — SIGNALING THE BIRD',  pos: [18, -20], radius: 4.2, time: 18, y: 6.4, hostileRuns: true, enter: ['warning', 'HOSTILE AIR ACTIVE — HOLD THE BEACON'] },
+      { id: 'board',  type: 'board', text: 'BOARD THE HELICOPTER AT THE COURTYARD', pos: [18, -13], radius: 5.5, flyTime: 5, enter: ['success', 'BIRD ON STATION — GET ABOARD'] }
+    ]
+  },
+  {
+    id: 'm11',
+    name: 'SECURE THE HEAVY SUPPORT',
+    zone: 'ironcast',
+    brief: 'An M270 launcher is still intact on the north apron. Sweep the compound, hold it, secure the launcher, and answer the depot horde with a full fire mission.',
+    reward: 400,
+    startGuards: false,
+    objectives: [
+      { id: 'reach',   type: 'goto',    text: 'REACH THE MLRS EMPLACEMENT',         pos: [20, -70], radius: 9, enter: ['objective', 'NEW OBJECTIVE: FIND THE HEAVY SUPPORT VEHICLE'] },
+      { id: 'clear',   type: 'kill',    text: 'CLEAR THE COMPOUND GUARDS',          pos: [20, -70], count: 6, spawn: 6, enter: ['warning', 'THE HORDE HOLDS THE APRON'] },
+      { id: 'hold',    type: 'hold',    text: 'HOLD THE COMPOUND PERIMETER',        pos: [20, -70], radius: 9, time: 15, enter: ['objective', 'SECURING THE COMPOUND'] },
+      { id: 'capture', type: 'capture', text: 'SECURE THE MLRS',                    pos: [20, -70], radius: 4.2, enter: ['objective', 'USE THE LAUNCHER TO CAPTURE IT'] },
+      { id: 'fire',    type: 'support', text: 'FIRE MISSION — BREAK THE DEPOT HORDE', pos: [-48, -80], count: 8, time: 12, enter: ['success', 'ARTILLERY ONLINE — SHELLS INBOUND'] }
+    ]
   }
 ];
 
@@ -127,6 +199,10 @@ export class Missions {
 
     this.collected = 0;
     this.holdT = 0;
+    this._timers = [];          // scripted events (hostile air runs, unboarding)
+    this._evacT = 0;            // flight time after boarding the helicopter
+    this._supportT = 0;         // fire mission watch
+    this.bossRef = null;        // live Robot Commander reference
     this._buildBeacon();
     this._buildSurvivor();
     this._buildCrates();
@@ -243,6 +319,10 @@ export class Missions {
     this.rescueAvail = false;
     this._survCur = null;
     this._survMoving = false;
+    this._evacT = 0;
+    this._supportT = 0;
+    this.bossRef = null;
+    this._clearTimers();
     this.hud.showRescuePrompt(false);
     // placement: rescue missions hide the hostage INSIDE the safehouse,
     // escort missions reveal them later at the pickup point
@@ -263,11 +343,23 @@ export class Missions {
     this.active = null;
     this.idx = -1;
     this.guards = null;
+    this.bossRef = null;
     this._hideCrates();
     this.survivor.visible = false;
     this.beacon.visible = false;
     this.hostage.state = 'wait';
     this.rescueAvail = false;
+    this._clearTimers();
+    // a pending extraction bird goes home; a mid-flight player is set down
+    const ap = this.game.apache;
+    if (ap && (ap.mode === 'hover' || ap.mode === 'evac' || ap.mode === 'transit')) {
+      if (this.game.mode === 'heli') {
+        this.game.mode = 'walk';
+        this.game.hideViewmodel?.(false);
+        this.game.controls.position.set(ap.pos.x + 2, CONFIG.world.eyeHeight, ap.pos.z);
+      }
+      ap.dismiss();
+    }
     this.hud.showRescuePrompt(false);
     this.zombies.wavesEnabled = true;
     this.hud.setObjective('');
@@ -276,6 +368,29 @@ export class Missions {
 
   onKill() {
     if (this.active && this.cur?.type === 'kill') this.kills++;
+  }
+
+  /** hostile robots call this through game.onRobotKill */
+  onRobotKill() {
+    if (this.active && this.cur?.type === 'killbots') this.kills++;
+  }
+
+  /** the player boarded the extraction bird (wired from apache.boardPlayer) */
+  onBoard() {
+    if (this.active && this.cur?.type === 'board') this._evacT = 0.0001;
+  }
+
+  _clearTimers() {
+    for (const t of this._timers) clearTimeout(t);
+    this._timers.length = 0;
+  }
+
+  /** flight progress after boarding — called from apache.evacUpdate */
+  _boardProgress(dt) {
+    if (!this.active || this._evacT <= 0) return;
+    this._evacT += dt;
+    const o = this.cur;
+    if (o?.type === 'board' && this._evacT >= (o.flyTime || 5)) this._complete();
   }
 
   /* ------------------------------------------------------------- loop */
@@ -305,7 +420,9 @@ export class Missions {
       }
       this.hud.setObjective(o.text, dist);
       this._marker(tx, o.id === 'rescue' ? 1.9 : 1.6, tz);
-      if (o.type === 'goto' && dist < o.radius) { this._advance(); return; }
+      // rooftop objectives (o.y) also require the player to be up there
+      const up = !o.y || Math.abs(this._footY() - o.y) < 1.8;
+      if (o.type === 'goto' && dist < o.radius && up) { this._advance(); return; }
       if (o.type === 'escort') {
         this._followSurvivor(dt, p);
         const sd = Math.hypot(this.survivorPos.x - tx, this.survivorPos.z - tz);
@@ -343,8 +460,10 @@ export class Missions {
     } else if (o.type === 'hold') {
       const [tx, tz] = o.pos;
       const dist = Math.hypot(p.x - tx, p.z - tz);
+      // hold objectives with o.y (rooftop) also need the height to match
+      const up = !o.y || Math.abs(this._footY() - o.y) < 2;
       // power builds while the player stays in the yard, drains when they leave
-      if (dist < o.radius) this.holdT += dt;
+      if (dist < o.radius && up) this.holdT += dt;
       else this.holdT = Math.max(0, this.holdT - dt * 0.6);
       const pct = Math.min(100, Math.round((this.holdT / o.time) * 100));
       this.hud.setObjective(`${o.text} — ${pct}%`, dist);
@@ -352,8 +471,62 @@ export class Missions {
       const col = pct >= 100 ? 0x59c46a : pct > 50 ? 0xe8a13a : 0x39d6c8;
       this.beaconCol.material.color.setHex(col);
       this.beaconRing.material.color.setHex(col);
-      if (this.holdT >= o.time) { this.hud.notify('POWER RESTORED'); this._advance(); return; }
+      if (this.holdT >= o.time) {
+        this.hud.notify(o.y ? 'BIRD INBOUND — GET TO THE COURTYARD' : 'POWER RESTORED');
+        this._advance(); return;
+      }
+    } else if (o.type === 'killbots') {
+      const left = Math.max(0, o.count - this.kills);
+      this.hud.setObjective(`${o.text} — ${left} LEFT`, null);
+      this._marker(o.pos[0], 1.6, o.pos[1]);
+      if (left <= 0) this._advance();
+    } else if (o.type === 'boss') {
+      const dead = !this.bossRef || this.bossRef.state === 3 || this.bossRef.hp <= 0;
+      const bx = this.bossRef?.pos || { x: o.pos[0], z: o.pos[1] };
+      this.hud.setObjective(dead ? `${o.text} — DOWN` : o.text,
+        Math.hypot(p.x - bx.x, p.z - bx.z));
+      this._marker(bx.x, 1.8, bx.z);
+      if (dead) { this.bossRef = null; this._advance(); }
+    } else if (o.type === 'drive') {
+      const [tx, tz] = o.pos;
+      const driving = this.game.mode === 'drive';
+      // while driving the delivery point is measured from the VEHICLE
+      const veh = this.game.driveVeh || this.game.truck;
+      const dist = driving && veh
+        ? Math.hypot(veh.pos.x - tx, veh.pos.z - tz)
+        : Math.hypot(p.x - tx, p.z - tz);
+      this.hud.setObjective(o.text + (driving ? '' : ' — GET IN A VEHICLE'), dist);
+      this._marker(tx, 1.6, tz);
+      if (driving && dist < o.radius) { this.hud.notify('CONVOY DELIVERED'); this._advance(); return; }
+    } else if (o.type === 'board') {
+      // bird hovering at the LZ: the USE prompt comes from apache.boardAvail;
+      // flight progress runs in _boardProgress (missions.update is walk-only)
+      const [tx, tz] = o.pos;
+      const dist = Math.hypot(p.x - tx, p.z - tz);
+      this.hud.setObjective(o.text, dist);
+      this._marker(tx, 1.6, tz);
+    } else if (o.type === 'capture') {
+      const ml = this.game.mlrs;
+      const [tx, tz] = o.pos;
+      const dist = Math.hypot(p.x - tx, p.z - tz);
+      this.hud.setObjective(o.text + (ml?.secured ? ' — DONE' : ''), dist);
+      this._marker(tx, 1.6, tz);
+      if (ml?.secured) { this._advance(); return; }
+      if (ml?.destroyed) {   // asset lost mid-mission
+        this.hud.banner('warning', 'MISSION FAILED', 'THE MLRS WAS DESTROYED');
+        this.abort();
+      }
+    } else if (o.type === 'support') {
+      this._supportT += dt;
+      this.hud.setObjective(o.text, null);
+      this._marker(o.pos[0], 1.6, o.pos[1]);
+      if (this._supportT >= (o.time || 12)) this._advance();
     }
+  }
+
+  /** player foot height (for rooftop objectives) */
+  _footY() {
+    return this.game.controls.position.y - CONFIG.world.eyeHeight;
   }
 
   /* supply crates: pooled military boxes with a floating pickup marker */
@@ -547,13 +720,23 @@ export class Missions {
   /** USE-button rescue: frees the hostage and unlocks the escort objective */
   doRescue() {
     if (!this.rescueAvail || this.cur?.id !== 'rescue') return false;
+    const o = this.cur;
     this.rescueAvail = false;
-    this.hostage.state = 'follow';
-    this.survivor.rotation.z = 0;
-    this.survivor.scale.y = 1;
+    // M09: the "hostage" is a real allied soldier — he joins the squad
+    if (o.spawnSoldier && this.game.soldiers) {
+      const [sx, sz] = o.rescueSpot || o.pos;
+      this.game.soldiers.spawn(sx + 1.2, sz + 0.6, { follow: true, force: true })
+        .then(() => this.game.hud?.notify?.('SOLDIER RESCUED — HE FOLLOWS YOU'))
+        .catch(() => { /* squad cap hit — still playable */ });
+      this.survivor.visible = false;   // no civilian NPC for this one
+    } else {
+      this.hostage.state = 'follow';
+      this.survivor.rotation.z = 0;
+      this.survivor.scale.y = 1;
+      this.hud.notify('SURVIVOR RESCUED — STAY CLOSE');
+    }
     this.hud.showRescuePrompt(false);
     this.audio?.pickupBlip?.();
-    this.hud.notify('SURVIVOR RESCUED — STAY CLOSE');
     this._advance();
     return true;
   }
@@ -633,6 +816,33 @@ export class Missions {
       const [bx, bz] = this.cur.pos || m.objectives[0].pos;
       this._spawnParty(bx, bz, this.cur.spawn);
     }
+    /* ---- military expansion objective hooks ---- */
+    if (this.cur.type === 'killbots' && this.cur.spawnBots && this.game.robots) {
+      // top the sector up so the fight is guaranteed
+      const [bx, bz] = this.cur.pos;
+      this.game.robots.spawn(bx + 6, bz + 4, { patrol: [[bx - 8, bz - 6], [bx + 8, bz - 6], [bx + 8, bz + 6], [bx - 8, bz + 6]] });
+      this.game.robots.spawn(bx - 7, bz - 3, { patrol: [[bx - 10, bz], [bx + 10, bz]] });
+    }
+    if (this.cur.type === 'boss' && this.game.robots) {
+      const [bx, bz] = this.cur.pos;
+      this.bossRef = this.game.robots.spawn(bx, bz, { type: 'commander' }) || null;
+    }
+    if (this.cur.type === 'board' && this.game.apache) {
+      this._evacT = 0;
+      this.game.apache.startExtraction(this.cur.pos[0], this.cur.pos[1], 7.5);
+    }
+    if (this.cur.type === 'support' && this.game.mlrs) {
+      this._supportT = 0;
+      const [bx, bz] = this.cur.pos;
+      // the depot horde gathers, then the captured launcher breaks it
+      this._spawnParty(bx, bz, 10);
+      this.game.mlrs.fireMission(bx, bz, this.cur.count || 8);
+    }
+    if (this.cur.hostileRuns && this.game.apache) {
+      // scripted hostile air passes while holding a beacon
+      this._timers.push(setTimeout(() => this.game.apache?.hostileRun(this.game.playerPos), 6000));
+      this._timers.push(setTimeout(() => this.game.apache?.hostileRun(this.game.playerPos), 14000));
+    }
     const [kind, text] = this.cur.enter || ['objective', this.cur.text];
     this.hud.banner(kind, text, this.cur.text);
     const col = kind === 'warning' ? 0xe8a13a : kind === 'success' ? 0x59c46a : 0x39d6c8;
@@ -646,10 +856,12 @@ export class Missions {
       this.cur.type === 'kill' ? `${this.cur.text} — ${this.cur.count} LEFT`
       : this.cur.type === 'collect' ? `${this.cur.text} — 0/${this.cur.count}`
       : this.cur.type === 'hold' ? `${this.cur.text} — 0%`
+      : this.cur.type === 'killbots' ? `${this.cur.text} — ${this.cur.count} LEFT`
       : this.cur.text, null);
   }
 
   _complete() {
+    if (!this.active) return;               // already completed
     const m = this.active;
     this.hud.banner('success', 'MISSION COMPLETED', `${m.name} — +${m.reward} CREDITS`);
     this.game.supplies?.earn(m.reward);
@@ -661,7 +873,7 @@ export class Missions {
     // campaign cleared: every operation in THIS zone finished -> bonus + fanfare
     const here = MISSIONS.filter((x) => (!x.zone || x.zone === this.zone) && !x.locked && x.objectives.length);
     if (here.length > 1 && here.every((x) => this.done.has(x.id))) {
-      const zn = this.zone === 'ashford' ? 'ASHFORD' : 'SECTOR 7';
+      const zn = zoneById(this.zone)?.short || 'SECTOR 7';
       this.game.supplies?.earn(500);
       this.audio?.fanfare?.();
       this.hud.banner('success', 'CAMPAIGN CLEARED', `${zn} IS SECURED — +500 BONUS CREDITS`);
@@ -674,6 +886,22 @@ export class Missions {
     this.beacon.visible = false;
     this.hostage.state = 'wait';
     this.rescueAvail = false;
+    this._clearTimers();
+    // extraction fly-out: let the bird climb for a moment, then set the
+    // player down (the cinematic continues on the apache's own clock)
+    const ap = this.game.apache;
+    if (ap && this.game.mode === 'heli') {
+      const lz = this.game.controls.position;
+      this._timers.push(setTimeout(() => {
+        if (this.game.mode !== 'heli') return;
+        this.game.mode = 'walk';
+        this.game.hideViewmodel?.(false);
+        this.game.hud?.showDrivePrompt(false);
+        lz.set(ap.pos.x - 3, CONFIG.world.eyeHeight, ap.pos.z);
+        ap.dismiss();
+        this.game.hud?.notify?.('EXTRACTION COMPLETE — GEAR UP');
+      }, 6500));
+    }
     this.hud.showRescuePrompt(false);
     this.zombies.wavesEnabled = true;
     this.hud.setObjective('');
