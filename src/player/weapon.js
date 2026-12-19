@@ -352,8 +352,10 @@ export class Weapon {
     for (const z of this.game.zombieTargets()) {
       const sc = z.holder?.scale.y || 1;
       const c = z.pos;
-      const tb = sphere(c, c.y + 0.95 * sc, 0.55 * sc);          // torso/legs
-      const th = sphere(c, c.y + 1.58 * sc, 0.27 * sc);          // head
+      // pos.y is CHEST height (foot + 1.0), so measure from the real foot level
+      const fy = z.footY ?? (c.y - 1.0);
+      const tb = sphere(c, fy + 0.95 * sc, 0.55 * sc);           // torso/legs
+      const th = sphere(c, fy + 1.58 * sc, 0.27 * sc);           // head
       if (tb > 0.3 && tb < zDist) { zDist = tb; zHit = z; zHead = false; }
       if (th > 0.3 && th < zDist) { zDist = th; zHit = z; zHead = true; }
     }
