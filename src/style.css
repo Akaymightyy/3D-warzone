@@ -482,3 +482,4 @@ html, body { position: fixed; inset: 0; overscroll-behavior: none; }
   background: rgba(14,16,20,.55); border-left: 3px solid #ff5a46; animation: kfin .2s ease-out; }
 .killfeed b { color: #6ec1ff; } .killfeed i { font-style: normal; color: #ffc43c; font-size: 9px; } .killfeed span { color: #ff6b5a; }
 @keyframes kfin { from { transform: translateX(-12px); opacity: 0; } }
+.btn.cam { width: 40px !important; height: 40px !important; right: calc(130px + env(safe-area-inset-right)) !important; top: 50px !important; bottom: auto !important; left: auto !important; font-size: 9px !important; letter-spacing: 0; }

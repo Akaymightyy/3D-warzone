@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { buildGun } from '../player/procguns.js';
 
 export const OPERATORS = [
   { id: 'recruit', name: 'RECRUIT', tag: 'STANDARD ISSUE', price: 0, file: '/models/skins/army_lowpoly.glb', fix: [0, 0, Math.PI / 2], face: Math.PI },
@@ -126,9 +127,9 @@ function poseWithGun(holder, gunObj, gunLen) {
 
 const gunCache = new Map();
 async function loadGun(def) {
-  if (gunCache.has(def.file)) return gunCache.get(def.file);
-  const g = await loader.loadAsync('/models/' + def.file);
-  const m = g.scene;
+  const ck = def.file || def.proc;
+  if (gunCache.has(ck)) return gunCache.get(ck);
+  const m = def.proc ? buildGun(def.proc) : (await loader.loadAsync('/models/' + def.file)).scene;
   const box = new THREE.Box3().setFromObject(m);
   const dims = box.getSize(new V());
   m.scale.multiplyScalar(1 / Math.max(dims.x, dims.y, dims.z));      // unit length
@@ -136,7 +137,7 @@ async function loadGun(def) {
   m.position.sub(b2.getCenter(new V()));
   const wrap = new THREE.Group(); wrap.add(m);
   wrap.traverse((o) => { o.frustumCulled = false; });
-  gunCache.set(def.file, wrap);
+  gunCache.set(ck, wrap);
   return wrap;
 }
 
@@ -208,4 +209,20 @@ export function createOpView(canvas, msgEl, opts = {}) {
     show,
     dispose() { alive = false; cancelAnimationFrame(raf); renderer.dispose(); }
   };
+}
+
+/** Full posed soldier (equipped operator holding `gunDef`) for the 3rd-person camera.
+ *  Returned group faces -Z (the same way the player camera looks at yaw 0). */
+export async function buildSoldier(opId, gunDef) {
+  const o = OPERATORS.find((x) => x.id === opId) || OPERATORS[0];
+  const m = await loadModel(o);
+  const gun = gunDef ? await loadGun(gunDef).catch(() => null) : null;
+  const cur = cloneSkinned(m.holder);
+  cur.updateMatrixWorld(true);
+  let posed = null;
+  if (gun) posed = poseWithGun(cur, cloneSkinned(gun), (gunDef.fitLength ?? 1) * 1.0);
+  cur.rotation.y = (posed ?? o.face ?? 0) + Math.PI;
+  const wrap = new THREE.Group(); wrap.add(cur);
+  wrap.traverse((x) => { x.frustumCulled = false; });
+  return wrap;
 }

@@ -26,6 +26,7 @@ import { Missions } from './missions/missions.js';
 import { mergeStatic } from './world/merge.js';
 import { FPControls } from './player/controls.js';
 import { Weapon } from './player/weapon.js';
+import { ThirdPerson } from './player/tps.js';
 import { ZombieManager } from './player/zombies.js';
 import { AmmoPickups } from './world/pickups.js';
 import { Truck } from './player/truck.js';
@@ -164,6 +165,7 @@ const game = {
     if (this.health <= 0) killPlayer();
   },
   hideViewmodel(hidden) {
+    this._vmHidden = hidden;
     if (weapon?.gun) weapon.gun.visible = !hidden;
   },
   get truckCollider() {
@@ -215,7 +217,7 @@ function respawnPlayer() {
 }
 
 /* ------------------------------------------------------------- boot */
-let controls, weapon, zombieMgr, pickups, truck, effects, houses;
+let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
 
 (async () => {
   hud.setProgress(0.05, 'growing the overgrown district...');
@@ -419,6 +421,11 @@ let controls, weapon, zombieMgr, pickups, truck, effects, houses;
     stopPresence();
     Save.saveProfile(cloudProfile(), true);
   });
+
+  tps = new ThirdPerson(scene, game);
+  game.hud = hud;
+  hud.onCamToggle = () => tps.toggle();
+  addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat) tps.toggle(); });
 
   hud.setProgress(0.62, 'staging ammunition...');
   pickups = new AmmoPickups({ scene, game, audio }, loader);
@@ -709,6 +716,7 @@ let controls, weapon, zombieMgr, pickups, truck, effects, houses;
         }
         controls.update(dt);
         weapon.update(dt, controls.moveState);
+        tps.update(dt, camera, controls, weapon);
         game.survived += dt;
       }
 

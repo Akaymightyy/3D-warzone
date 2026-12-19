@@ -127,6 +127,7 @@ export class HUD {
           <div class="joybase rest" id="joybase"><div class="joystick" id="joystick"></div></div>
           <div class="btn fire" id="btnFire">FIRE</div>
           <div class="btn aim" id="btnAim">AIM</div>
+          <div class="btn cam" id="btnCam">CAM</div>
           <div class="btn lock" id="btnLock">LOCK</div>
           <div class="btn reload" id="btnReload">R</div>
           <div class="btn sprint" id="btnSprint">RUN</div>
@@ -237,6 +238,7 @@ export class HUD {
     };
     press(fire, () => { this.onFireHeld && this.onFireHeld(true); this.onFire && this.onFire(); },
                 () => this.onFireHeld && this.onFireHeld(false));
+    press(document.getElementById('btnCam'), () => this.onCamToggle && this.onCamToggle());
     press(aim, () => this.onAds && this.onAds(true), () => this.onAds && this.onAds(false));
     press(reload, () => this.onReload && this.onReload());
     press(sprint, () => {
