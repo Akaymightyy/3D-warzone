@@ -121,6 +121,7 @@ const game = {
     this.streak = (now - (this._lastKillT || 0) < 4200) ? (this.streak || 0) + 1 : 1;
     this._lastKillT = now;
     hud.streak(this.streak);
+    hud.feed(weapon?.def?.name);
     // wave-scaled bounty: 12 CR at wave 1 up to 40 CR late game; routes
     // through addCredits so the admin creditsMult config applies too
     const w = this.zombieMgr?.wave || 1;

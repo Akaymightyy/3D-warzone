@@ -97,6 +97,7 @@ export class HUD {
           <div class="bossname" id="bossname">BRUTE ALPHA</div>
           <div class="bosshp"><div class="bossfill" id="bossfill"></div></div>
         </div>
+        <div class="killfeed" id="killfeed"></div>
         <div class="notify" id="notify"></div>
         <div class="mbanner" id="mbanner"></div>
         <div class="mobj" id="mobj"></div>
@@ -367,6 +368,16 @@ export class HUD {
     this._district = name;
     const v = this.el.hud.querySelector('.vitals');
     if (v) v.textContent = `${name} — OUTBREAK ZONE`;
+  }
+
+  /** CoD-style kill feed line: YOU [gun] ZOMBIE */
+  feed(gun, victim = 'ZOMBIE') {
+    const box = document.getElementById('killfeed'); if (!box) return;
+    const r = document.createElement('div');
+    r.innerHTML = `<b>YOU</b><i>${gun || ''}</i><span>${victim}</span>`;
+    box.prepend(r);
+    while (box.children.length > 4) box.lastChild.remove();
+    setTimeout(() => r.remove(), 4500);
   }
 
   notify(text) {

@@ -471,3 +471,14 @@ html, body { position: fixed; inset: 0; overscroll-behavior: none; }
 }
 .btn.gren, .btn.medkit { font-size: 9px; letter-spacing: 0; white-space: nowrap; text-align: center; line-height: 1.1; }
 .btn.fire { border-color: rgba(255,255,255,.75); }
+
+/* ===== CoD-style layout: minimap top-right, kill feed top-left ===== */
+.radar { left: auto; right: calc(12px + env(safe-area-inset-right)); top: 8px; width: 96px; height: 96px; border-radius: 6px; }
+.qbtn { right: calc(120px + env(safe-area-inset-right)); top: 10px; }
+.pausebtn { right: calc(222px + env(safe-area-inset-right)) !important; }
+.btn.gren { top: 112px !important; } .btn.medkit { top: 112px !important; }
+.killfeed { position: absolute; left: calc(14px + env(safe-area-inset-left)); top: 30px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
+.killfeed div { display: flex; gap: 7px; align-items: center; font-size: 11px; letter-spacing: .06em; padding: 2px 8px;
+  background: rgba(14,16,20,.55); border-left: 3px solid #ff5a46; animation: kfin .2s ease-out; }
+.killfeed b { color: #6ec1ff; } .killfeed i { font-style: normal; color: #ffc43c; font-size: 9px; } .killfeed span { color: #ff6b5a; }
+@keyframes kfin { from { transform: translateX(-12px); opacity: 0; } }
