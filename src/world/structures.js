@@ -20,6 +20,7 @@
  * the zone layouts make the three bases look nothing alike.
  */
 import * as THREE from 'three';
+import { pbr } from './pbr.js';
 import { CONFIG } from '../config.js';
 import { addSurface, addRamp, addStairLink, resetHeights } from './heights.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -56,8 +57,17 @@ function corrugatedTexture() {
   return t;
 }
 
-/** material set per zone style */
+/** material set per zone style (+ real surface relief on the concrete / plaster parts) */
 function makeStyle(kind) {
+  const M = makeStyleRaw(kind);
+  for (const k of ['wall', 'wallIn', 'floor', 'stair']) {
+    if (kind === 'industrial' && (k === 'wall' || k === 'wallIn')) continue;   // corrugated sheet metal stays as is
+    pbr(M[k], 'wall', 2, 2);
+  }
+  if (kind !== 'industrial') { pbr(M.trim, 'wall', 2, 1); pbr(M.roof, 'roof', 3, 3, 0.6); M.roof.color.setHex(0x9a9a9a); }
+  return M;
+}
+function makeStyleRaw(kind) {
   if (kind === 'military') {
     return {
       wall: new THREE.MeshStandardMaterial({ map: concreteTexture('#97907e', 61), roughness: 0.96 }),

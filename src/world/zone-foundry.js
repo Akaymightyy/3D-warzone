@@ -7,6 +7,7 @@
  * buildings at height — the horde climbs them too.
  */
 import * as THREE from 'three';
+import { pbr } from './pbr.js';
 import { rustTexture, concreteTexture } from './textures.js';
 
 export const LAYOUT = {
@@ -281,9 +282,9 @@ export const LAYOUT = {
 export function buildExtras(scene, shootables, obstacles = []) {
   const g = new THREE.Group();
 
-  const concMat = new THREE.MeshStandardMaterial({
+  const concMat = pbr(new THREE.MeshStandardMaterial({
     map: concreteTexture('#6d6a62', 97), roughness: 0.96
-  });
+  }), 'wall', 2, 2);
   const metalMat = new THREE.MeshStandardMaterial({
     map: rustTexture('#845430', 98), roughness: 0.8, metalness: 0.35
   });
