@@ -37,8 +37,12 @@ export class ThirdPerson {
     const g = this.game;
     const off = !this.active || g._vmHidden || weapon.scoped || g.dead;
     this.root.visible = !off && !!this.body;
-    if (off) return;
-    if (weapon.gun) weapon.gun.visible = false;          // the first-person hands go away
+    if (off) {
+      // back to first person: give the hands + gun back (unless driving / scoped)
+      if (this._hid && weapon.gun) { weapon.gun.visible = !g._vmHidden; this._hid = false; }
+      return;
+    }
+    if (weapon.gun) { weapon.gun.visible = false; this._hid = true; }   // first-person hands go away
     const key = loadOpState().equipped + '|' + (weapon.def.file || weapon.def.proc);
     if (key !== this.key && !this.loading) this._rebuild(weapon, key);
 
