@@ -3,9 +3,24 @@
  * Web API keys in Firebase client configs are public identifiers
  * (security is enforced by Firestore security rules, not by the key).
  */
+/**
+ * Sign-in runs on OUR OWN host (vercel.json proxies /__/auth/* to firebaseapp.com).
+ * With the default cross-site authDomain, Chrome's storage partitioning breaks the redirect
+ * return for the installed home-screen app, so Google login came back as GUEST.
+ * Escape hatch: open the site with ?fbauth=default once to go back to firebaseapp.com.
+ */
+const ownAuthHost = (() => {
+  try {
+    if (/[?&]fbauth=default/.test(location.search)) localStorage.setItem('wz.fbauth', 'default');
+    if (/[?&]fbauth=own/.test(location.search)) localStorage.removeItem('wz.fbauth');
+    if (localStorage.getItem('wz.fbauth') === 'default') return false;
+    return !/^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname);
+  } catch { return false; }
+})();
+
 export const firebaseConfig = {
   apiKey: "AIzaSyD_zn4inTBay3xqqna5bWYlAojIotUAZsE",
-  authDomain: "d-warzone.firebaseapp.com",
+  authDomain: ownAuthHost ? location.host : "d-warzone.firebaseapp.com",
   projectId: "d-warzone",
   storageBucket: "d-warzone.firebasestorage.app",
   messagingSenderId: "161858458510",
