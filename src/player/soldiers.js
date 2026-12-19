@@ -222,7 +222,8 @@ export class Soldiers {
 
   _playerPos() {
     const g = this.game;
-    return (g.mode === 'drive' && g.truck) ? g.truck.pos : g.playerPos;
+    const drv = (g.mode === 'drive' && (g.driveVeh || g.truck)) || null;
+    return drv ? drv.pos : g.playerPos;
   }
 
   /** soldier took a hit: react to the attacker, run for cover when badly hurt */
@@ -359,6 +360,8 @@ export class Soldiers {
       const s = this.soldiers[i];
       const rig = s.body.userData.rig;
       const distP = Math.hypot(s.pos.x - p.x, s.pos.z - p.z);
+
+      if (s.stowed) continue;   // riding in the player's vehicle
 
       // far soldiers tick at half rate (perf)
       const far = distP > 60;

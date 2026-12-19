@@ -36,6 +36,7 @@ import { Soldiers } from './player/soldiers.js';
 import { Robots } from './player/robots.js';
 import { AmmoPickups } from './world/pickups.js';
 import { Truck } from './player/truck.js';
+import { HMMWVs } from './player/hmmwv.js';
 import { HUD } from './ui/hud.js';
 import { setupPWA } from './pwa.js';
 import { districtAt, isWalkable, isRoad } from './world/nav.js';
@@ -93,6 +94,7 @@ const game = {
   shootables: [],               // set by buildWorld
   zombieMgr: null,
   truck: null,
+  driveVeh: null,               // active drivable (truck or HMMWV)
   bloodTexture: bloodTexture(),
 
   zombieTargets() {
@@ -204,6 +206,7 @@ function killPlayer() {
   controls.kill();
   weapon?.setFireHeld(false);
   audio.engineStop();
+  if (game.driveVeh) { game.driveVeh.driver = false; game.driveVeh = null; game.mode = 'walk'; }
   game.hideViewmodel(true);
   setTimeout(() => {
     game.missions?.abort();
@@ -228,7 +231,10 @@ function respawnPlayer() {
   weapon.reset();
   pickups.reset();
   truck.reset();
+  game.hmmwvs?.reset();
+  game.driveVeh = null;
   game.mode = 'walk';
+  hud.setVehHp(null);
   hud.setHealth(game.maxHealth);
   controls.respawn();
   game.hideViewmodel(false);
@@ -304,6 +310,12 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   await truck.load(loader);
   truck.saveHome();
   game.truck = truck;
+  // military convoy: two drivable HMMWVs (motor pool + north apron)
+  const hmmwvs = new HMMWVs({ scene, game, audio });
+  game.hmmwvs = hmmwvs;
+  hmmwvs.load(loader).then(() => {
+    for (const h of hmmwvs.vehicles) hmmwvs.mountTurret(h, loader);
+  }).catch((e) => console.warn('hmmwv', e));
   game.supplies = createSupplies({ game, hud, audio, menus: hud.menus });
   applyControlLayout(); setTimeout(applyControlLayout, 1500);   // saved touch-button positions
   // kevlar: live armor value mirrors the persisted vest in the wallet
@@ -589,6 +601,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   hud.setProgress(0.88, 'arming operator...');
   controls = new FPControls(camera, renderer.domElement, game.obstacles, hud);
   game.playerPos = controls.position;
+  game.controls = controls;
   const weaponInst = new Weapon(camera, controls, audio, quality, world.shootables, hud, game);
   weapon = weaponInst;
   game.weapon = weaponInst;
@@ -625,8 +638,11 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
 
   // wire input events
   const fireAction = () => {
-    if (game.mode === 'drive') truck.fireTurret(camera);   // roof gun
-    else weapon.tryFire();
+    if (game.mode === 'drive') {
+      const veh = game.driveVeh || game.truck;
+      if (veh === truck) truck.fireTurret(camera);
+      else game.hmmwvs?.fireTurret(veh, camera);
+    } else weapon.tryFire();
   };
   controls.onFire = () => { if (!game.paused) fireAction(); };
   controls.onFireHeld = (v) => weapon.setFireHeld(v);
@@ -741,12 +757,12 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
 
   /* ------------------------------------------- cloud backend: saves + co-op */
   const coopState = () => {
-    const inTruck = game.mode === 'drive' && game.truck;
+    const veh = (game.mode === 'drive' && (game.driveVeh || game.truck)) || null;
     return {
       name: hud.menus.s.name,
-      x: inTruck ? game.truck.pos.x : game.playerPos.x,
-      z: inTruck ? game.truck.pos.z : game.playerPos.z,
-      ry: inTruck ? game.truck.heading : controls.yaw,
+      x: veh ? veh.pos.x : game.playerPos.x,
+      z: veh ? veh.pos.z : game.playerPos.z,
+      ry: veh ? veh.heading : controls.yaw,
       mode: game.mode,
       wave: zombieMgr.wave, hp: game.health, kills: game.kills
     };
@@ -836,8 +852,12 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   function tryInteract() {
     if (game.dead) return;
     if (game.mode === 'drive') {
+      const veh = game.driveVeh;
       game.mode = 'walk';
-      truck.exit(controls.position);
+      game.driveVeh = null;
+      if (veh === truck) truck.exit(controls.position);
+      else game.hmmwvs?.exit(veh, controls.position);
+      hud.setVehHp(null);
       game.hideViewmodel(false);
       hud.showDrivePrompt(false);
       hud.setDriveMode(false);
@@ -846,8 +866,19 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     if (missions.rescueAvail && missions.doRescue()) return;   // free the hostage
     if (game.soldiers?.doRecruit()) { hud.showUsePrompt(false); return; }   // assign a soldier
     if (houses?.interact(controls.position)) { hud.showUsePrompt(false); return; }   // door toggled
+    const hw = game.hmmwvs?.canEnter(controls.position);
+    if (hw) {
+      game.mode = 'drive';
+      hmmwvs.enter(hw);
+      weapon.setAds(false);
+      hud.showDrivePrompt(true, true);
+      hud.setDriveMode(true);
+      hud.notify(`HMMWV ONLINE — ${hw.name}`);
+      return;
+    }
     if (truck.canEnter(controls.position)) {
       game.mode = 'drive';
+      game.driveVeh = truck;
       truck.enter();
       weapon.setAds(false);
       hud.showDrivePrompt(true, true);
@@ -879,7 +910,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     const inMenu = !hud.el.start.classList.contains('hidden');
     if (!game.dead && sideways && !game.paused && !inMenu) {
       if (game.mode === 'drive') {
-        // driving input from keys/joystick
+        // driving input from keys/joystick (truck or HMMWV)
         const k = controls.keys;
         let throttle = 0, steer = 0;
         if (k['KeyW'] || k['ArrowUp']) throttle += 1;
@@ -892,7 +923,10 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
         throttle = THREE.MathUtils.clamp(throttle, -1, 1);
         steer = THREE.MathUtils.clamp(steer, -1, 1);
         lockon.clear();
-        truck.update(dt, { throttle, steer }, camera, controls.yaw);
+        const veh = game.driveVeh || truck;
+        if (veh === truck) truck.update(dt, { throttle, steer }, camera, controls.yaw);
+        else hmmwvs.update(veh, dt, { throttle, steer }, camera, controls.yaw);
+        if (veh.hp != null) hud.setVehHp(veh.hp / veh.maxHp, veh === truck ? 'TRUCK' : 'HMMWV');
         game.survived += dt;
       } else {
         lockon.update(dt);
@@ -949,12 +983,16 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
         }
       }
 
-      // drive prompt while walking near the truck
+      // drive prompt while walking near the truck or a HMMWV
       if (game.mode === 'walk') {
         const door = houses?.prompt(game.playerPos);
         if (door) hud.showUsePrompt(true, door.open ? 'CLOSE DOOR' : 'OPEN DOOR');
         else if (game.soldiers?.recruitAvail()) hud.showUsePrompt(true, 'RECRUIT SOLDIER');
-        else hud.showDrivePrompt(truck.canEnter(game.playerPos));
+        else {
+          const hw = game.hmmwvs?.canEnter(game.playerPos);
+          if (hw) hud.showDrivePrompt(true, false, 'DRIVE HMMWV');
+          else hud.showDrivePrompt(truck.canEnter(game.playerPos));
+        }
       }
     }
 

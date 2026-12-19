@@ -463,6 +463,40 @@ export class HUD {
     }
   }
 
+  /** vehicle hull chip (driving only): HMMWV/TRUCK + hp bar, null hides it */
+  setVehHp(frac, label = 'HMMWV') {
+    if (frac == null) {
+      if (this._vehChip) this._vehChip.style.display = 'none';
+      this._vehFrac = null;
+      return;
+    }
+    if (!this._vehChip) {
+      const c = document.createElement('div');
+      c.style.cssText = 'position:fixed;right:calc(14px + env(safe-area-inset-right));top:calc(58px + env(safe-area-inset-top));'
+        + 'z-index:28;display:none;flex-direction:column;gap:3px;align-items:flex-end;pointer-events:none';
+      const t = document.createElement('div');
+      t.style.cssText = 'font:700 10px/1 system-ui;letter-spacing:.14em;color:#cfe0cf;'
+        + 'background:rgba(8,12,10,.72);border:1px solid rgba(150,180,150,.4);padding:4px 8px;border-radius:3px';
+      const bar = document.createElement('div');
+      bar.style.cssText = 'width:110px;height:5px;background:rgba(20,26,20,.8);border-radius:3px;overflow:hidden';
+      const fill = document.createElement('div');
+      fill.style.cssText = 'height:100%;width:100%;background:#7cc47f;border-radius:3px;transition:width .2s';
+      bar.appendChild(fill);
+      c.append(t, bar);
+      document.body.appendChild(c);
+      this._vehChip = c;
+      this._vehT = t;
+      this._vehF = fill;
+    }
+    const pct = Math.round(Math.max(0, Math.min(1, frac)) * 100);
+    if (this._vehFrac === pct) return;
+    this._vehFrac = pct;
+    this._vehChip.style.display = 'flex';
+    this._vehT.textContent = `${label} HULL ${pct}%`;
+    this._vehF.style.width = pct + '%';
+    this._vehF.style.background = pct > 55 ? '#7cc47f' : pct > 25 ? '#e8a13a' : '#e05340';
+  }
+
   /** red wedge on a ring round the crosshair pointing at whatever hit us (angle: 0 = ahead, +PI/2 = right) */
   _dmgArrow(ang) {
     if (!this._ring) {

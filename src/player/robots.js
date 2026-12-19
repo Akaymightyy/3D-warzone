@@ -211,8 +211,9 @@ export class Robots {
   _fireBolt(r) {
     const b = this.boltPool.find((x) => x.life <= 0) || this.boltPool[0];
     const from = this._v.set(r.pos.x, r.footY + 1.35 * (r.boss ? 1.42 : 1), r.pos.z);
-    const at = this.game.mode === 'drive' && this.game.truck
-      ? this._v2.set(this.game.truck.pos.x, 1.2, this.game.truck.pos.z)
+    const drv = this.game.mode === 'drive' ? (this.game.driveVeh || this.game.truck) : null;
+    const at = drv
+      ? this._v2.set(drv.pos.x, 1.2, drv.pos.z)
       : this._v2.copy(this.game.playerPos);
     b.vel.copy(at).sub(from).normalize().multiplyScalar(r.boss ? 30 : 24);
     b.m.position.copy(from);
@@ -230,11 +231,14 @@ export class Robots {
       b.m.position.addScaledVector(b.vel, dt);
       const p = b.m.position;
       let hit = false;
-      // player (walk mode) or truck
-      if (this.game.mode === 'drive' && this.game.truck) {
-        const t = this.game.truck.pos;
+      // player (walk mode) or drivable vehicle
+      const drv = this.game.mode === 'drive' ? (this.game.driveVeh || this.game.truck) : null;
+      if (drv) {
+        const t = drv.pos;
         if (Math.hypot(p.x - t.x, p.z - t.z) < 2.0 && p.y < 3) {
-          this.game.damagePlayer(b.dmg * 0.7, b.src); hit = true;
+          if (drv.hp != null) this.game.hmmwvs?.damage(drv, b.dmg * 1.6, b.src);
+          else this.game.damagePlayer(b.dmg * 0.7, b.src);   // truck has no hull
+          hit = true;
         }
       } else {
         const pl = this.game.playerPos;
@@ -281,8 +285,9 @@ export class Robots {
 
   _playerDist(r) {
     const g = this.game;
-    return (g.mode === 'drive' && g.truck)
-      ? Math.hypot(r.pos.x - g.truck.pos.x, r.pos.z - g.truck.pos.z)
+    const drv = (g.mode === 'drive' && (g.driveVeh || g.truck)) || null;
+    return drv
+      ? Math.hypot(r.pos.x - drv.pos.x, r.pos.z - drv.pos.z)
       : Math.hypot(r.pos.x - g.playerPos.x, r.pos.z - g.playerPos.z);
   }
 
@@ -349,13 +354,13 @@ export class Robots {
         if (r.servoT <= 0 && !far) { r.servoT = 4 + Math.random() * 5; this.audio.servo(0, 0.08); }
       } else if (r.state === STATE.CHASE || r.state === STATE.ATTACK) {
         // close the gap, but stop at a comfortable firing distance
+        const drv = g.mode === 'drive' ? (g.driveVeh || g.truck) : null;
+        const tx = drv ? drv.pos.x : g.playerPos.x;
+        const tz = drv ? drv.pos.z : g.playerPos.z;
         const want = distP > (r.boss ? 14 : 10);
-        if (want) moved = this._step(r, g.mode === 'drive' && g.truck ? g.truck.pos.x : g.playerPos.x,
-          g.mode === 'drive' && g.truck ? g.truck.pos.z : g.playerPos.z, r.speed, dt);
+        if (want) moved = this._step(r, tx, tz, r.speed, dt);
         // face the player while shooting
-        const px = g.mode === 'drive' && g.truck ? g.truck.pos.x : g.playerPos.x;
-        const pz = g.mode === 'drive' && g.truck ? g.truck.pos.z : g.playerPos.z;
-        if (!moved) r.yaw = Math.atan2(px - r.pos.x, pz - r.pos.z);
+        if (!moved) r.yaw = Math.atan2(tx - r.pos.x, tz - r.pos.z);
       }
 
       // ---- commander: reinforcements at half health
