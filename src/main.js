@@ -21,6 +21,7 @@ import { Quality, createRenderer } from './core/renderer.js';
 import { AudioFX } from './core/audio.js';
 import { buildWorld } from './world/index.js';
 import { Apache } from './world/apache.js';
+import { MLRS } from './world/mlrs.js';
 import { buildEffects } from './world/effects.js';
 import { applyControlLayout } from './ui/controls-editor.js';
 import { createSupplies } from './player/supplies.js';
@@ -113,6 +114,19 @@ const game = {
   },
   robotTargets() { return this.robots?.targets() || []; },
   robotHit(r, amount, point, head) { return this.robots ? this.robots.damage(r, amount, point, head) : false; },
+  /** densest zombie cluster within ~80 m of the player (MLRS fire missions) */
+  mlrsTarget() {
+    const zs = this.zombieTargets();
+    let best = null, bestN = 0;
+    for (const z of zs) {
+      let n = 0, sx = 0, sz = 0;
+      for (const q of zs) {
+        if (Math.hypot(q.pos.x - z.pos.x, q.pos.z - z.pos.z) < 14) { n++; sx += q.pos.x; sz += q.pos.z; }
+      }
+      if (n > bestN) { bestN = n; best = { x: sx / n, z: sz / n }; }
+    }
+    return bestN >= 3 ? best : null;
+  },
   zombieDamage(z, amount, point) {
     // co-op aware: routes through the hitZombie hook (clients forward to the
     // host), falling back to the local sim for single-player
@@ -240,6 +254,7 @@ function respawnPlayer() {
   truck.reset();
   game.hmmwvs?.reset();
   game.apache?.reset();
+  game.mlrs?.reset();
   game.driveVeh = null;
   game.mode = 'walk';
   hud.setVehHp(null);
@@ -617,6 +632,10 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     const apache = new Apache({ scene, game, audio });
     game.apache = apache;
     apache.load(loader).catch((e) => console.warn('apache', e));
+    // M270 heavy support: abandoned on the north apron until you capture it
+    const mlrs = new MLRS({ scene, game, audio });
+    game.mlrs = mlrs;
+    mlrs.load(loader).catch((e) => console.warn('mlrs', e));
   }
 
   hud.setProgress(0.88, 'arming operator...');
@@ -892,6 +911,19 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
       lockon.clear();
       return;
     }
+    // MLRS: capture it, or call a fire mission once secured
+    if (game.mlrs?.ready && !game.mlrs.destroyed) {
+      if (!game.mlrs.secured && game.mlrs.canCapture(controls.position)) {
+        game.mlrs.capture();
+        return;
+      }
+      if (game.mlrs.secured && game.mlrs.canCapture(controls.position)) {
+        const t = game.mlrsTarget?.() || null;
+        if (t) game.mlrs.fireMission(t.x, t.z, 6);
+        else hud.notify('NO TARGET CLUSTER — FIND A HORDE FIRST');
+        return;
+      }
+    }
     if (missions.rescueAvail && missions.doRescue()) return;   // free the hostage
     if (game.soldiers?.doRecruit()) { hud.showUsePrompt(false); return; }   // assign a soldier
     if (houses?.interact(controls.position)) { hud.showUsePrompt(false); return; }   // door toggled
@@ -982,6 +1014,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
       game.soldiers?.update(dt);
       game.robots?.update(dt);
       game.apache?.update(dt, camera);
+      game.mlrs?.update(dt);
       radar.update(dt);
       pickups.update(dt, game.playerPos);
 
@@ -1022,6 +1055,9 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
         const door = houses?.prompt(game.playerPos);
         if (door) hud.showUsePrompt(true, door.open ? 'CLOSE DOOR' : 'OPEN DOOR');
         else if (game.apache?.boardAvail) hud.showUsePrompt(true, 'BOARD HELICOPTER');
+        else if (game.mlrs?.canCapture(game.playerPos)) {
+          hud.showUsePrompt(true, game.mlrs.secured ? 'CALL FIRE MISSION' : 'SECURE MLRS');
+        }
         else if (game.soldiers?.recruitAvail()) hud.showUsePrompt(true, 'RECRUIT SOLDIER');
         else {
           const hw = game.hmmwvs?.canEnter(game.playerPos);
