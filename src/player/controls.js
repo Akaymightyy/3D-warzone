@@ -33,6 +33,7 @@ export class FPControls {
     this.bobPhase = 0;
     this.groundY = 0;              // foot height (stairs/floors/roofs)
     this.vy = 0;                   // fall speed
+    this.sprintMult = 1;           // operator perk multiplier (RAIDER +8%)
     this.idleT = Math.random() * 10;   // idle breathing phase (de-synced)
     this.moveState = { moving: false, sprinting: false, bobPhase: 0 };
 
@@ -190,7 +191,7 @@ export class FPControls {
     if (il > 1) { ix /= il; iz /= il; }
 
     const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.hud.sprintToggle) && il > 0.15;
-    const speed = sprinting ? W.sprintSpeed : W.walkSpeed;
+    const speed = (sprinting ? W.sprintSpeed : W.walkSpeed) * (this.sprintMult || 1);
 
     // ---- move in yaw space
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);

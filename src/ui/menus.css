@@ -330,6 +330,7 @@
 .op-msg { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; letter-spacing: .2em; color: #9aa; pointer-events: none; }
 .op-msg:empty { display: none; }
 .op-tag { color: #9fbf7a; font-size: 10px; letter-spacing: .18em; }
+.op-perk { font-size: 10px; letter-spacing: .14em; color: #e8c96a; margin: 2px 0 10px; }
 .op-msg[hidden] { display: none; }
 
 /* short landscape phones: links wrap in two columns so the menu never climbs over the title */

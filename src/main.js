@@ -25,6 +25,7 @@ import { applyControlLayout } from './ui/controls-editor.js';
 import { createSupplies } from './player/supplies.js';
 import { createGrenades } from './player/grenades.js';
 import { createOperators } from './ui/operators.js';
+import { operatorPerks, loadOpState, saveOpState, OPERATORS, OP_EVENT } from './ui/opview.js';
 import { Missions } from './missions/missions.js';
 import { mergeStatic } from './world/merge.js';
 import { FPControls } from './player/controls.js';
@@ -79,6 +80,8 @@ hud.onQuality = (idx) => {
 const game = {
   mode: 'walk',                 // 'walk' | 'drive'
   health: 100,
+  maxHealth: 100,               // raised by the STRIKER-9 operator perk
+  perks: {},                    // active operator perk (sprint/hp/armor/credits)
   kills: 0,
   survived: 0,                  // seconds
   dead: false,
@@ -113,7 +116,7 @@ const game = {
       hud.menus.addXp?.(40 + 10 * Math.min(15, e.wave || 1));
       // later waves drain more ammo — the resupply scales with the wave
       weapon.addAmmo(Math.min(60, 20 + (e.wave || 1) * 2));
-      this.health = Math.min(100, this.health + 25);
+      this.health = Math.min(this.maxHealth, this.health + 25);
       hud.setHealth(this.health);
       audio.pickupBlip();
     }
@@ -142,7 +145,7 @@ const game = {
   },
   heal(amount) {
     if (this.dead) return;
-    this.health = Math.min(100, this.health + amount);
+    this.health = Math.min(this.maxHealth, this.health + amount);
     hud.setHealth(this.health);
     hud.notify(`+${amount} HEALTH`);
   },
@@ -203,8 +206,9 @@ function killPlayer() {
 }
 
 function respawnPlayer() {
+  applyOperatorPerks();            // fresh deploy: re-apply the equipped operator
   game.dead = false;
-  game.health = 100;
+  game.health = game.maxHealth;
   game.kills = 0;
   game.survived = 0;
   game.missions?.abort();
@@ -217,11 +221,37 @@ function respawnPlayer() {
   pickups.reset();
   truck.reset();
   game.mode = 'walk';
-  hud.setHealth(100);
+  hud.setHealth(game.maxHealth);
   controls.respawn();
   game.hideViewmodel(false);
   hud.showDrivePrompt(false);
   hud.setDriveMode(false);
+}
+
+/** push the equipped operator's field perk into the live game (speed, HP cap,
+ *  starting armour). Called at boot, on every deploy and on respawn. */
+function applyOperatorPerks() {
+  const p = operatorPerks(loadOpState().equipped) || {};
+  game.perks = p;
+  game.maxHealth = 100 + (p.hp || 0);
+  if (controls) controls.sprintMult = p.sprint || 1;
+  if (game.supplies) {
+    // WARDEN-X grants 50 armour on deploy; everyone else keeps the vest they bought
+    game.armor = p.armor ? Math.max(game.supplies.armor || 0, p.armor) : (game.supplies.armor || 0);
+    game.supplies.setArmor?.(game.armor);
+    hud.setArmor(game.armor);
+  }
+}
+
+/** merge the cloud operator state (players/{uid}.ops) into this device */
+function adoptCloudOps(prof) {
+  const co = prof?.ops;
+  if (!co || typeof co !== 'object') return;
+  const ids = OPERATORS.map((o) => o.id);
+  const st = loadOpState();
+  st.owned = [...new Set([...(st.owned || []), ...((co.owned || []).filter((id) => ids.includes(id)))])];
+  if (ids.includes(co.equipped)) st.equipped = co.equipped;
+  saveOpState(st);
 }
 
 /* ------------------------------------------------------------- boot */
@@ -275,7 +305,12 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     hud.setArmor(game.armor);
   };
   game.operators = createOperators({ game, audio, menus: hud.menus });
-  hud.menus.addCredits = (n) => game.supplies?.earn(Math.round(n * (gameCfg?.creditsMult || 1)));   // battle pass + daily payouts
+  // operator bought/equipped -> mirror into the cloud profile immediately
+  addEventListener(OP_EVENT, () => {
+    applyOperatorPerks();                            // perks go live on the next deploy
+    Save.saveProfile({ ops: loadOpState() }, true);
+  });
+  hud.menus.addCredits = (n) => game.supplies?.earn(Math.round(n * (gameCfg?.creditsMult || 1) * (game.perks?.credits || 1)));   // battle pass + daily payouts + operator perk
   hud.menus.spendCredits = (n) => !!game.supplies?.spend(n);   // store: weapons + upgrades
   // co-op room helpers (multiplayer lobby lives in the menu sheet)
   hud.inCoopRun = () => hud.el.start.classList.contains('hidden') && !game.dead;
@@ -649,6 +684,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   hud.onStart = () => {
     if (gameCfg?.maintenance) { hud.notify('MAINTENANCE MODE — BACK SOON'); return; }
     audio.init(); audio.ctx?.resume?.(); applySound();
+    applyOperatorPerks();   // equipped operator's perk applies to this deploy
     const mission = hud.missionToStart;
     hud.missionToStart = null;
     controls.lock();
@@ -701,6 +737,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   };
   const cloudProfile = () => ({
     name: hud.menus.s.name || '',
+    ops: loadOpState(),   // operator purchases + selection follow the account
     bestKills: hud.menus.s.bestKills || 0,
     bestTime: hud.menus.s.bestTime || 0,
     lifeKills: hud.menus.s.lifeKills || 0,
@@ -731,6 +768,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     if (st0.mode === 'cloud') {
       const prof = await Save.loadProfile();
       hud.menus.syncFromCloud(prof);
+      adoptCloudOps(prof);
       game.supplies?.adoptCloud?.(prof?.credits);   // admin coin edits land on sign-in
       Save.saveProfile(cloudProfile(), true);
       if (netJoined) { leaveNet(); joinNet(hud.menus.s.name); }
@@ -763,6 +801,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     hud.menus.fetchRanks = () => Save.fetchLeaderboard(10);
     const prof = await Save.loadProfile();
     hud.menus.syncFromCloud(prof);
+    adoptCloudOps(prof);
     game.supplies?.adoptCloud?.(prof?.credits);   // cloud wallet wins at boot (admin add/deduct)
     const ban = await Save.checkBan();
     if (ban?.banned) hud.notify(`ACCOUNT BANNED — ${String(ban.reason || 'rule violation').slice(0, 40)}`);

@@ -8,12 +8,43 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { buildGun } from '../player/procguns.js';
 import { Locomotion, skinnedBounds } from '../player/locomotion.js';
+import { autoRig } from '../player/autorig.js';
 
+/**
+ * perk — gameplay effect applied while equipped (see applyOperatorPerks in
+ * main.js). It is cosmetic-only in the menus; in the field it changes sprint
+ * speed, health cap, starting armour and the credit bounty.
+ */
 export const OPERATORS = [
   { id: 'recruit', name: 'RECRUIT', tag: 'STANDARD ISSUE', price: 0, file: '/models/skins/army_lowpoly.glb', fix: [0, 0, Math.PI / 2], face: Math.PI },
   { id: 'trooper', name: 'TROOPER', tag: 'FULL UNIFORM', price: 1200, file: '/models/skins/army_uniform.glb', zoom: 1.3, hide: /armou?red/i },
-  { id: 'frank', name: 'SGT. FRANK', tag: 'SPECIAL FORCES', price: 3000, file: '/models/skins/army_frank.glb', zoom: 1.15 }
+  { id: 'frank', name: 'SGT. FRANK', tag: 'SPECIAL FORCES', price: 3000, file: '/models/skins/army_frank.glb', zoom: 1.15 },
+  {
+    id: 'military', name: 'RAIDER', tag: 'MILITARY OPERATOR', price: 1500,
+    file: '/models/skins/military_male_03.glb', zoom: 1.05,
+    perk: { sprint: 1.08 }, perkText: '+8% SPRINT SPEED'
+  },
+  {
+    id: 'scifi', name: 'STRIKER-9', tag: 'RARE EXPERIMENTAL', price: 4000,
+    file: '/models/skins/scifi_soldier.glb', auto: true, zoom: 1.05,
+    perk: { hp: 15 }, perkText: '+15 MAX HEALTH'
+  },
+  {
+    id: 'robot', name: 'WARDEN-X', tag: 'SPECIAL ROBOTIC UNIT', price: 6000,
+    file: '/models/skins/robot_soldier.glb', auto: true, zoom: 1.05,
+    perk: { armor: 50 }, perkText: 'DEPLOYS WITH 50 ARMOUR'
+  },
+  {
+    id: 'business', name: 'THE SALESMAN', tag: 'SECRET CIVILIAN', price: 7777,
+    file: '/models/skins/business_male_01.glb', zoom: 1.05,
+    perk: { credits: 1.15 }, perkText: '+15% CREDIT BOUNTY'
+  }
 ];
+
+/** gameplay perks of an operator id ({sprint,hp,armor,credits} or null) */
+export function operatorPerks(id) {
+  return (OPERATORS.find((x) => x.id === id) || {}).perk || null;
+}
 export const OP_KEY = 'wz.operators.v1';
 export const OP_EVENT = 'wz-operator';
 
@@ -34,16 +65,39 @@ const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
 
+/** real 3D box of the skinned meshes in root's space (bind-pose boxes lie on Biped files) */
+function skinnedBox(root) {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3(), t = new THREE.Vector3();
+  let any = false;
+  root.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    any = true;
+    const p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i += 2) {
+      o.getVertexPosition(i, t);
+      o.localToWorld(t);
+      box.expandByPoint(root.worldToLocal(t));
+    }
+  });
+  return any && Number.isFinite(box.min.x) ? box : null;
+}
+
 async function loadModel(o) {
   if (cache.has(o.id)) return cache.get(o.id);
   const g = await loader.loadAsync(o.file);
-  const root = g.scene;
+  let root = g.scene;
+  if (o.auto) root = autoRig(root);   // solid-mesh skins (STRIKER-9, WARDEN-X) get a walking rig
   if (o.fix) root.rotation.set(...o.fix);
-  const size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
-  root.scale.multiplyScalar((1.8 * (o.zoom || 1)) / Math.max(size.y, 1e-6));
+  // size + centre by the real rendered vertices: the Biped bind-pose boxes are
+  // garbage (±65k units), and Box3.setFromObject ignores skinning entirely
+  const box = skinnedBox(root) || new THREE.Box3().setFromObject(root);
+  const sizeY = Math.max(box.getSize(new THREE.Vector3()).y, 1e-6);
+  root.scale.multiplyScalar((1.8 * (o.zoom || 1)) / sizeY);
   const holder = new THREE.Group();
   holder.add(root);
-  const b2 = new THREE.Box3().setFromObject(holder);
+  root.updateMatrixWorld(true);
+  const b2 = skinnedBox(root) || new THREE.Box3().setFromObject(holder);
   root.position.set(-(b2.min.x + b2.max.x) / 2, -b2.min.y, -(b2.min.z + b2.max.z) / 2);
   // the Trooper file holds a second, armoured torso placed far off to the side: leave it out
   if (o.hide) root.traverse((m) => { if (m.isMesh && o.hide.test(m.name)) m.visible = false; });
@@ -64,8 +118,10 @@ async function loadModel(o) {
 const V = THREE.Vector3, Q = THREE.Quaternion;
 const clean = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, '');
 const BONE_RX = {
-  lUp: /^(lupperarm|mixamorigleftarm)\d/, lFo: /^(lforearm|mixamorigleftforearm)/, lHa: /^(lhand|mixamoriglefthand)\d/,
-  rUp: /^(rupperarm|mixamorigrightarm)\d/, rFo: /^(rforearm|mixamorigrightforearm)/, rHa: /^(rhand|mixamorigrighthand)\d/
+  // Bip01 variants (military_male_03 / business_male_01 ship a 3ds-max Biped skin);
+  // roll/twist helper bones are rejected so the real arm bones win
+  lUp: /^(lupperarm|mixamorigleftarm|bip01lupperarm)(?!roll|twist)/, lFo: /^(lforearm|mixamorigleftforearm|bip01lforearm)(?!roll|twist)/, lHa: /^(lhand|mixamoriglefthand|bip01lhand)(?!roll|twist)/,
+  rUp: /^(rupperarm|mixamorigrightarm|bip01rupperarm)(?!roll|twist)/, rFo: /^(rforearm|mixamorigrightforearm|bip01rforearm)(?!roll|twist)/, rHa: /^(rhand|mixamorigrighthand|bip01rhand)(?!roll|twist)/
 };
 const wp = (o) => o.getWorldPosition(new V());
 
