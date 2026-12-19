@@ -226,6 +226,66 @@ export class AudioFX {
   }
 
   headshot() { this._click(3200, 0.05, 0.3); this._noiseBurst({ dur: 0.1, freq: 2200, gain: 0.3, type: 'highpass' }); }
+
+  /* -------------------------------------------- robotic combat additions */
+  /** metallic hit on a robot (sparks ring + body thunk) */
+  hitMetal() {
+    this._noiseBurst({ dur: 0.09, freq: 2600, gain: 0.3, type: 'highpass' });
+    this._click(620, 0.08, 0.2);
+  }
+  /** servo whine while a robot walks/detects */
+  servo(pan = 0, gain = 0.16) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(240 + Math.random() * 120, t);
+    osc.frequency.linearRampToValueAtTime(180 + Math.random() * 90, t + 0.18);
+    const g = this.ctx.createGain();
+    const p = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    osc.connect(g);
+    if (p) { p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(this.master); }
+    else g.connect(this.master);
+    osc.start(t); osc.stop(t + 0.24);
+  }
+  /** plasma bolt fire + hit zap */
+  robotZap() {
+    this._click(1200, 0.14, 0.3);
+    const t = this.ctx?.currentTime;
+    if (t === undefined) return;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(880, t);
+    osc.frequency.exponentialRampToValueAtTime(220, t + 0.16);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.22, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    osc.connect(g); g.connect(this.master);
+    osc.start(t); osc.stop(t + 0.2);
+  }
+  /** heavy mechanical slam (robot melee) */
+  robotSlam() {
+    this._noiseBurst({ dur: 0.22, freq: 300, gain: 0.7, type: 'lowpass' });
+    this._click(140, 0.16, 0.4);
+  }
+  /** robot power-down on death */
+  robotPowerDown() {
+    const t = this.ctx?.currentTime;
+    if (t === undefined) return;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(320, t);
+    osc.frequency.exponentialRampToValueAtTime(30, t + 0.9);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.3, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.0);
+    osc.connect(g); g.connect(this.master);
+    osc.start(t); osc.stop(t + 1.05);
+    this._noiseBurst({ dur: 0.5, freq: 900, gain: 0.3, type: 'bandpass' });
+  }
+
   zombieScream() {
     const n = this._pick('roar', ['02', '04', '05']);
     if (n && this._play(n, { gain: 0.9, rate: 0.95 + Math.random() * 0.1, wet: 0.25 })) return;

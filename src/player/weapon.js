@@ -368,13 +368,30 @@ export class Weapon {
       if (tb > 0.3 && tb < pDist) { pDist = tb; pHit = q; pHead = false; }
       if (th > 0.3 && th < pDist) { pDist = th; pHit = q; pHead = true; }
     }
-    if (pHit && pDist < zDist && pDist < hitDist) {
+
+    // hostile robots: tougher shells, sparks on hit
+    let rHit = null, rDist = Infinity, rHead = false;
+    for (const r of this.game.robotTargets?.() || []) {
+      const sc = r.boss ? 1.42 : 1;
+      const tb = sphere(r.pos, r.footY + 0.95 * sc, 0.6 * sc);
+      const th = sphere(r.pos, r.footY + 1.6 * sc, 0.3 * sc);
+      if (tb > 0.3 && tb < rDist) { rDist = tb; rHit = r; rHead = false; }
+      if (th > 0.3 && th < rDist) { rDist = th; rHit = r; rHead = true; }
+    }
+
+    if (pHit && pDist < rDist && pDist < zDist && pDist < hitDist) {
       const p = origin.clone().addScaledVector(dir, pDist);
       this.game.playerHit(pHit.uid, def.damage * (pHead ? 2 : 1), pHead);
       this._spawnTracer(origin, dir, pDist, p);
       this.hud.hitMarker(pHead);
       this.audio.hitFlesh();
       if (pHead) this.audio.headshot();
+    } else if (rHit && rDist < zDist && rDist < hitDist) {
+      const p = origin.clone().addScaledVector(dir, rDist);
+      const killed = this.game.robotHit(rHit, def.damage * (rHead ? 2 : 1), p, rHead);
+      this._spawnTracer(origin, dir, rDist, p);
+      this.hud.hitMarker(killed || rHead);
+      if (rHead) this.audio.headshot();
     } else if (zHit && zDist < hitDist) {
       const p = origin.clone().addScaledVector(dir, zDist);
       const head = zHead;

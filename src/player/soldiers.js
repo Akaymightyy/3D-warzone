@@ -261,18 +261,23 @@ export class Soldiers {
     return false;
   }
 
-  /** nearest zombie worth shooting (range + LOS), staggered over frames */
+  /** nearest zombie or hostile robot worth shooting (range + LOS), staggered */
   _findTarget(s) {
-    let best = null, bd = 48;
+    let best = null, bd = 48, robot = false;
     const chest = this._v.set(s.pos.x, 1.4, s.pos.z);
     for (const z of this.game.zombieTargets()) {
       const d = Math.hypot(z.pos.x - s.pos.x, z.pos.z - s.pos.z);
-      if (d < bd) { best = z; bd = d; }
+      if (d < bd) { best = z; bd = d; robot = false; }
+    }
+    for (const r of this.game.robotTargets?.() || []) {
+      const d = Math.hypot(r.pos.x - s.pos.x, r.pos.z - s.pos.z);
+      if (d < bd) { best = r; bd = d; robot = true; }
     }
     if (best) {
       const zp = this._v2.set(best.pos.x, 1.0, best.pos.z);
       if (this._losBlocked(chest, zp)) return null;
     }
+    s.targetIsRobot = robot;
     return best;
   }
 
@@ -299,7 +304,8 @@ export class Soldiers {
     }
     if (hit) {
       const at = new V(muzzle.x + dir.x * bestT, 1.1, muzzle.z + dir.z * bestT);
-      this.game.zombieDamage(hit, 24, at);
+      if (s.targetIsRobot) this.game.robotHit(hit, 20, at);
+      else this.game.zombieDamage(hit, 24, at);
     } else {
       this.game.zombieMgr?.alert(s.pos);   // gunfire draws attention
     }

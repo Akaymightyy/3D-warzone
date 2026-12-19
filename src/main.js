@@ -33,6 +33,7 @@ import { Weapon } from './player/weapon.js';
 import { ThirdPerson } from './player/tps.js';
 import { ZombieManager } from './player/zombies.js';
 import { Soldiers } from './player/soldiers.js';
+import { Robots } from './player/robots.js';
 import { AmmoPickups } from './world/pickups.js';
 import { Truck } from './player/truck.js';
 import { HUD } from './ui/hud.js';
@@ -101,7 +102,11 @@ const game = {
   },
   onGunshot() {
     this.zombieMgr?.alert(this.playerPos);
+    this.robots?.alert(this.playerPos);
+    this._lastShotAt = performance.now();
   },
+  robotTargets() { return this.robots?.targets() || []; },
+  robotHit(r, amount, point, head) { return this.robots ? this.robots.damage(r, amount, point, head) : false; },
   zombieDamage(z, amount, point) {
     // co-op aware: routes through the hitZombie hook (clients forward to the
     // host), falling back to the local sim for single-player
@@ -217,6 +222,7 @@ function respawnPlayer() {
   zombieMgr.reset();
   game.supplies.reset();
   game.soldiers?.healAll();   // the squad redeploys with the operator
+  game.robots?.reset();       // hostile units power back up
   game.grenades?.reset();
   waveUI.reset();
   weapon.reset();
@@ -576,6 +582,10 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   game.soldiers = new Soldiers({ scene, game, audio });
   game.soldiers.spawnZoneSquad(zoneId);   // patrol the military posts (ironcast)
 
+  // hostile robots + the ROBOT COMMANDER (ironcast sectors)
+  game.robots = new Robots({ scene, game, audio });
+  game.robots.load(loader).then(() => game.robots.spawnZonePatrol());
+
   hud.setProgress(0.88, 'arming operator...');
   controls = new FPControls(camera, renderer.domElement, game.obstacles, hud);
   game.playerPos = controls.position;
@@ -903,6 +913,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
       game.supplies.update(dt);
       game.grenades?.update(dt);
       game.soldiers?.update(dt);
+      game.robots?.update(dt);
       radar.update(dt);
       pickups.update(dt, game.playerPos);
 

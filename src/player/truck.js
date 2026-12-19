@@ -278,15 +278,19 @@ export class Truck {
     const wallD = wall ? wall.distance : 90;
 
     let best = null, bestT = wallD;
-    for (const z of this.game.zombieTargets()) {
-      this._v3.set(z.pos.x, 1.0, z.pos.z).sub(origin);
+    const tryTarget = (obj, chestY) => {
+      this._v3.set(obj.pos.x, chestY, obj.pos.z).sub(origin);
       const t = this._v3.dot(this._v);
-      if (t <= 0.5 || t >= bestT) continue;
+      if (t <= 0.5 || t >= bestT) return;
       const perp = Math.sqrt(Math.max(0, this._v3.lengthSq() - t * t));
-      if (perp < 1.05) { best = z; bestT = t; }
-    }
+      if (perp < 1.05) { best = obj; bestT = t; bestRobot = obj.isRobot === true; }
+    };
+    let bestRobot = false;
+    for (const z of this.game.zombieTargets()) tryTarget(z, 1.0);
+    for (const r of this.game.robotTargets?.() || []) { r.isRobot = true; tryTarget(r, 1.2); }
     if (best) {
-      this.game.zombieDamage(best, 42, origin.clone().addScaledVector(this._v, bestT));
+      if (bestRobot) this.game.robotHit(best, 42, origin.clone().addScaledVector(this._v, bestT));
+      else this.game.zombieDamage(best, 42, origin.clone().addScaledVector(this._v, bestT));
       return true;
     }
     return false;
