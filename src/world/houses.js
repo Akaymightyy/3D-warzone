@@ -10,6 +10,7 @@
  * Doors integrate with the E/USE interact chain in main.js.
  */
 import * as THREE from 'three';
+import { pbr } from './pbr.js';
 import { CONFIG } from '../config.js';
 import { concreteTexture } from './textures.js';
 
@@ -21,9 +22,10 @@ export function createHouses(scene, shootables, obstacles, game) {
   if (!housesSpec?.length) return null;          // sector 7: none (untouched)
 
   const wallTex = concreteTexture('#a39a8c', 7);
-  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95 });
+  const wallMat = pbr(new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95 }), 'wall', 2, 2);
   const floorMat = new THREE.MeshStandardMaterial({ color: 0x5c5148, roughness: 1 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0x3c3a36, roughness: 1 });
+  const roofMat = pbr(new THREE.MeshStandardMaterial({ color: 0x3c3a36, roughness: 1 }), 'roof', 3, 3, 0.6);
+  roofMat.color.setHex(0x9a9a9a);
   const woodMat = new THREE.MeshStandardMaterial({ color: WOOD, roughness: 0.9 });
   const clothMat = new THREE.MeshStandardMaterial({ color: 0x4a5568, roughness: 1 });
   const lampMat = new THREE.MeshStandardMaterial({ color: 0xffdf9e, emissive: 0xffc964, emissiveIntensity: 0.9 });

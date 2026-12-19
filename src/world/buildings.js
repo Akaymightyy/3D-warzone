@@ -7,6 +7,7 @@
  * and some collapsed roofs. A foggy skyline rings the whole map.
  */
 import * as THREE from 'three';
+import { pbr } from './pbr.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { facadeTexture, concreteTexture } from './textures.js';
@@ -43,8 +44,8 @@ export function buildBuildings(scene, shootables, obstacles = []) {
     });
     const sideTex = concreteTexture('#7d7268', b.seed);
 
-    const facadeMat = new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.92 });
-    const sideMat = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.96, color: 0xc4bbb0 });
+    const facadeMat = pbr(new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.92 }), 'wall', b.w / 4, b.h / 4);
+    const sideMat = pbr(new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.96, color: 0xc4bbb0 }), 'wall', b.d / 4, b.h / 4);
 
     // material order for BoxGeometry: [+x, -x, +y, -y, +z, -z]
     // local +x face is the facade; optional facade on ±z for EW frontage
@@ -61,7 +62,7 @@ export function buildBuildings(scene, shootables, obstacles = []) {
     shootables.push(body);
 
     // ---- cornice + parapet
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x9d9484, roughness: 0.9 });
+    const trimMat = pbr(new THREE.MeshStandardMaterial({ color: 0x9d9484, roughness: 0.9 }), 'wall', 3, 1);
     const cornice = new THREE.Mesh(
       new THREE.BoxGeometry(b.d + 0.5, 0.45, b.w + 0.5),
       trimMat

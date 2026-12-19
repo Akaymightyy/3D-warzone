@@ -5,6 +5,7 @@
  * road slabs, scattered bricks, rubble and the fallen log.
  */
 import * as THREE from 'three';
+import { pbr } from './pbr.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { districtAt } from './nav.js';
@@ -103,7 +104,7 @@ export function buildGround(scene, shootables) {
   // ------------------------------------------------------- base terrain
   const base = new THREE.Mesh(
     new THREE.PlaneGeometry(190, 170),
-    standardMat(tiled(dirtTex, 24, 22))
+    pbr(standardMat(tiled(dirtTex, 24, 22)), 'dirt', 40, 36, 0.7)
   );
   base.rotation.x = -Math.PI / 2;
   base.position.set(0, -0.06, -28);
@@ -128,7 +129,7 @@ export function buildGround(scene, shootables) {
         : d === 'DANGER ZONE' ? tiled(dangerTex, w / 5, l / 5)
         : (d === 'INDUSTRIAL DOCKS' || d === 'CITY CORE') ? tiled(lotTex, w / 6, l / 6)
         : tiled(dirtTex, w / 6, l / 6);
-      const lot = new THREE.Mesh(new THREE.PlaneGeometry(w, l), standardMat(tex));
+      const lot = new THREE.Mesh(new THREE.PlaneGeometry(w, l), pbr(standardMat(tex), 'wall', w / 3, l / 3, 0.7));
       lot.rotation.x = -Math.PI / 2;
       lot.position.set(cx, 0.004 + (ri % 40) * 0.00018, cz);
       lot.receiveShadow = true;
@@ -136,7 +137,7 @@ export function buildGround(scene, shootables) {
       continue;
     }
     const tex = tiled(alley ? alleyTex : roadTex, w / 4.5, l / 4.5);
-    const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, l), standardMat(tex));
+    const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, l), pbr(standardMat(tex), 'wall', w / 3, l / 3, 0.6));
     roadMesh.rotation.x = -Math.PI / 2;
     roadMesh.position.set(cx, 0.0005 + (ri % 40) * 0.00018, cz);
     roadMesh.receiveShadow = true;
