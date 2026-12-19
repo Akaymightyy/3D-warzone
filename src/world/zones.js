@@ -7,6 +7,7 @@
 import * as ashford from './zone-ashford.js';
 import * as ironcast from './zone-ironcast.js';
 import * as granite from './zone-granite.js';
+import * as foundry from './zone-foundry.js';
 
 export const ZONES = [
   {
@@ -44,6 +45,15 @@ export const ZONES = [
     desc: 'Dense apartment towers with real staircases, balconies and rooftop access. Fight floor by floor as the horde climbs after you.',
     img: './img/zone-granite.jpg',
     ready: true
+  },
+  {
+    id: 'foundry',
+    name: 'FOUNDRY 9 — INDUSTRIAL DEATH ZONE',
+    short: 'FOUNDRY 9',
+    tag: 'Sodium night · warehouses · catwalk maze',
+    desc: 'Sickly sodium-lit factories, warehouses and elevated catwalks. The walkways connect every building — the horde uses them too.',
+    img: './img/zone-foundry.jpg',
+    ready: true
   }
 ];
 
@@ -67,6 +77,13 @@ const RUNTIMES = {
     keys: granite.KEYS, layout: granite.LAYOUT,
     extras: (scene, shootables, obstacles) => {
       granite.buildExtras(scene, shootables, obstacles);
+      return true;
+    }
+  },
+  foundry: {
+    keys: foundry.KEYS, layout: foundry.LAYOUT,
+    extras: (scene, shootables, obstacles) => {
+      foundry.buildExtras(scene, shootables, obstacles);
       return true;
     }
   }
