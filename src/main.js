@@ -191,6 +191,7 @@ function controls_pos() {
 
 function killPlayer() {
   game.dead = true;
+  game.clearRun?.();
   controls.kill();
   weapon?.setFireHeld(false);
   audio.engineStop();
@@ -609,6 +610,42 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   game.missions = missions;
   controls.onLock = hud.onLock = () => { if (!game.paused && game.mode === 'walk' && !game.dead) lockon.toggle(); };
 
+  /* ---- resume run: Android may kill the page while minimised, so keep a
+     small snapshot (wave, health, ammo, kills, position) and restore it ---- */
+  const RUN_KEY = 'wz.run.v1';
+  const saveRun = () => {
+    try {
+      if (game.dead || MP.inRoom() || !hud.el.start.classList.contains('hidden')) return;
+      if (game.missions?.active || (zombieMgr.wave || 0) < 1) return;
+      const p = controls.position;
+      localStorage.setItem(RUN_KEY, JSON.stringify({
+        t: Date.now(), zone: zoneId, wave: zombieMgr.wave, kills: game.kills, surv: game.survived,
+        hp: game.health, cur: weapon.cur, x: p.x, z: p.z,
+        ammo: weapon.defs.map((d) => [d._st.mag, d._st.reserve])
+      }));
+    } catch (e) { /* storage unavailable */ }
+  };
+  const clearRun = () => { try { localStorage.removeItem(RUN_KEY); } catch (e) { /* */ } };
+  const restoreRun = () => {
+    try {
+      const r = JSON.parse(localStorage.getItem(RUN_KEY) || 'null');
+      clearRun();
+      if (!r || r.zone !== zoneId || Date.now() - r.t > 30 * 60 * 1000) return;
+      zombieMgr.wave = Math.max(0, r.wave - 1); zombieMgr.restT = 3;
+      game.kills = r.kills || 0; game.survived = r.surv || 0;
+      game.health = Math.max(20, r.hp || 100); hud.setHealth(game.health);
+      r.ammo?.forEach((a, i) => { const st = weapon.defs[i]?._st; if (st) { st.mag = a[0]; st.reserve = a[1]; } });
+      if (r.cur > 0 && game.gunOwned?.(r.cur)) weapon.switchTo(r.cur);
+      weapon.hud.setAmmo(weapon.mag, weapon.reserve);
+      controls.position.x = r.x; controls.position.z = r.z;
+      hud.notify(`RUN RESTORED — WAVE ${r.wave}`);
+    } catch (e) { console.warn('restore', e); }
+  };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveRun(); });
+  window.addEventListener('pagehide', saveRun);
+  setInterval(() => { if (!game.paused) saveRun(); }, 5000);
+  game.clearRun = clearRun;
+
   hud.onStart = () => {
     if (gameCfg?.maintenance) { hud.notify('MAINTENANCE MODE — BACK SOON'); return; }
     audio.init(); audio.ctx?.resume?.(); applySound();
@@ -616,6 +653,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     hud.missionToStart = null;
     controls.lock();
     if (mission) missions.start(mission);   // campaign deploy (free roam = no mission)
+    else restoreRun();
   };
   hud.onResume = () => { game.paused = false; audio.ctx?.resume?.(); controls.lock(); };
   hud.onFire = () => { if (!game.paused) fireAction(); };
