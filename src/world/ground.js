@@ -106,12 +106,14 @@ export function buildGround(scene, shootables) {
     standardMat(tiled(dirtTex, 24, 22))
   );
   base.rotation.x = -Math.PI / 2;
-  base.position.set(0, -0.02, -28);
+  base.position.set(0, -0.06, -28);
   base.receiveShadow = true;
   scene.add(base);
 
   // ------------------------------------------- roads / alleys / yards
+  let ri = 0;   // overlapping road/yard rects used to share y=0 -> they z-fought (flickering road)
   for (const r of walk) {
+    ri++;
     const road = isRoadRect(r);
     const w = r.x1 - r.x0, l = r.z1 - r.z0;
     const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
@@ -128,7 +130,7 @@ export function buildGround(scene, shootables) {
         : tiled(dirtTex, w / 6, l / 6);
       const lot = new THREE.Mesh(new THREE.PlaneGeometry(w, l), standardMat(tex));
       lot.rotation.x = -Math.PI / 2;
-      lot.position.set(cx, 0.004, cz);
+      lot.position.set(cx, 0.004 + (ri % 40) * 0.00018, cz);
       lot.receiveShadow = true;
       scene.add(lot);
       continue;
@@ -136,7 +138,7 @@ export function buildGround(scene, shootables) {
     const tex = tiled(alley ? alleyTex : roadTex, w / 4.5, l / 4.5);
     const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, l), standardMat(tex));
     roadMesh.rotation.x = -Math.PI / 2;
-    roadMesh.position.set(cx, 0, cz);
+    roadMesh.position.set(cx, 0.0005 + (ri % 40) * 0.00018, cz);
     roadMesh.receiveShadow = true;
     scene.add(roadMesh);
     shootables.push(roadMesh);

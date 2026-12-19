@@ -59,7 +59,7 @@ export function createRenderer(container, quality) {
   const camera = new THREE.PerspectiveCamera(
     CONFIG.weapon.hipFov,
     window.innerWidth / window.innerHeight,
-    0.05,
+    0.08,
     420
   );
 
