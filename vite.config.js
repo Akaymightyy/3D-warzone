@@ -4,6 +4,13 @@ import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** models that are in the repo but not used by the game yet: don't make phones download them for offline play */
+const NOT_IN_USE_YET = [
+  'models/vehicles/',
+  'models/skins/business_male_01', 'models/skins/military_male_03',
+  'models/skins/scifi_soldier', 'models/skins/robot_soldier'
+];
+
 /** write dist/sw.js with a hash of every built file */
 const serviceWorker = () => ({
   name: 'service-worker',
@@ -14,7 +21,7 @@ const serviceWorker = () => ({
       for (const name of readdirSync(dir)) {
         const path = join(dir, name);
         if (statSync(path).isDirectory()) walk(path);
-        else if (name !== 'sw.js') {
+        else if (name !== 'sw.js' && !NOT_IN_USE_YET.some((x) => path.replaceAll('\\', '/').includes(x))) {
           files['/' + relative('dist', path).replaceAll('\\', '/')] =
             createHash('sha1').update(readFileSync(path)).digest('hex').slice(0, 10);
         }
