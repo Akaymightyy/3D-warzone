@@ -21,6 +21,7 @@ import { Quality, createRenderer } from './core/renderer.js';
 import { AudioFX } from './core/audio.js';
 import { buildWorld } from './world/index.js';
 import { buildEffects } from './world/effects.js';
+import { applyControlLayout } from './ui/controls-editor.js';
 import { createSupplies } from './player/supplies.js';
 import { createGrenades } from './player/grenades.js';
 import { createOperators } from './ui/operators.js';
@@ -265,6 +266,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   truck.saveHome();
   game.truck = truck;
   game.supplies = createSupplies({ game, hud, audio, menus: hud.menus });
+  applyControlLayout(); setTimeout(applyControlLayout, 1500);   // saved touch-button positions
   // kevlar: live armor value mirrors the persisted vest in the wallet
   game.armor = game.supplies.armor;
   game.supplies.onPlate = () => {

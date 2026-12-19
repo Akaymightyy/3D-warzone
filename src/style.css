@@ -483,3 +483,13 @@ html, body { position: fixed; inset: 0; overscroll-behavior: none; }
 .killfeed b { color: #6ec1ff; } .killfeed i { font-style: normal; color: #ffc43c; font-size: 9px; } .killfeed span { color: #ff6b5a; }
 @keyframes kfin { from { transform: translateX(-12px); opacity: 0; } }
 .btn.cam { width: 40px !important; height: 40px !important; right: calc(130px + env(safe-area-inset-right)) !important; top: 50px !important; bottom: auto !important; left: auto !important; font-size: 9px !important; letter-spacing: 0; }
+
+/* control editor */
+body.ctl-edit .btn.hidden { display: flex !important; }
+body.ctl-edit .btn.drive, body.ctl-edit .btn.rev { display: none !important; }
+body.ctl-edit .btn { outline: 1px dashed rgba(255,255,255,0.45); touch-action: none; }
+body.ctl-edit .btn.ctl-sel { outline: 2px solid #ffb43c; background: rgba(255,180,60,0.25); }
+.ctl-bar { position: fixed; left: 0; right: 0; top: 0; z-index: 9999; display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: rgba(8,12,14,0.92); color: #e8e2d4; font: 700 11px/1 system-ui, sans-serif; letter-spacing: .12em; }
+.ctl-bar span { flex: 1; font-weight: 500; letter-spacing: .04em; opacity: .7; }
+.ctl-bar button { padding: 9px 12px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.06); color: inherit; font: inherit; border-radius: 3px; }
+.ctl-bar button.main { background: #d9541d; border-color: #d9541d; }

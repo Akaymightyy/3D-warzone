@@ -10,6 +10,7 @@ import { ZONES } from '../world/zones.js';
 import * as Account from '../backend/auth.js';
 import { checkAdmin } from '../backend/save.js';
 import './home.css';
+import { openControlEditor } from './controls-editor.js';
 import { OPERATORS, loadOpState, createOpView, OP_EVENT } from './opview.js';
 
 const LS = 'wz_menu_v1';
@@ -699,7 +700,9 @@ export class Menus {
         <div class="row">CALLSIGN<input class="mm-name" maxlength="14" placeholder="OPERATOR" value="${escAttr(this.s.name || '')}"></div>
         <div class="row">GRAPHICS<div class="seg" data-k="q">${Q.map((q, i) => `<button data-v="${i}" class="${i === this.s.quality ? 'on' : ''}">${q}</button>`).join('')}</div></div>
         <div class="row">SOUND<div class="seg" data-k="s"><button data-v="1" class="${this.s.sound ? 'on' : ''}">ON</button><button data-v="0" class="${this.s.sound ? '' : 'on'}">OFF</button></div></div>
+        ${this.hud.isTouch ? '<button class="pm-btn mm-editctl">EDIT TOUCH CONTROLS</button>' : ''}
         ${admin ? '<button class="pm-btn mm-admindash">ADMIN DASHBOARD &rarr;</button>' : ''}`;
+      host.querySelector('.mm-editctl')?.addEventListener('click', () => openControlEditor({ hide: [this.main, this.pause] }));
       const adm = host.querySelector('.mm-admindash');
       if (adm) adm.addEventListener('click', () => window.open('admin.html', '_blank', 'noopener'));
       host.querySelectorAll('.mm-name').forEach((inp) => inp.addEventListener('input', () => {
