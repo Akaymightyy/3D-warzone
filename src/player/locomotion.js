@@ -17,9 +17,14 @@ import * as THREE from 'three';
 const V = THREE.Vector3, Q = THREE.Quaternion;
 const clean = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, '');
 const RX = {
-  hips: /^(mixamorighips|pelvis)/,
-  lThigh: /^(lthigh|mixamorigleftupleg)/, lCalf: /^(lcalf|mixamorigleftleg)/, lFoot: /^(lfoot|mixamorigleftfoot)/,
-  rThigh: /^(rthigh|mixamorigrightupleg)/, rCalf: /^(rcalf|mixamorigrightleg)/, rFoot: /^(rfoot|mixamorigrightfoot)/
+  hips: /^(mixamorighips|pelvis|bip01pelvis)/,
+  lThigh: /^(lthigh|bip01lthigh|mixamorigleftupleg)/, lCalf: /^(lcalf|bip01lcalf|mixamorigleftleg)/, lFoot: /^(lfoot|bip01lfoot|mixamorigleftfoot)/,
+  rThigh: /^(rthigh|bip01rthigh|mixamorigrightupleg)/, rCalf: /^(rcalf|bip01rcalf|mixamorigrightleg)/, rFoot: /^(rfoot|bip01rfoot|mixamorigrightfoot)/
+};
+// arms (only swung when the soldier isn't holding a rifle)
+const RX_ARM = {
+  lUp: /^(lupperarm|bip01lupperarm|mixamorigleftarm)(?!roll|twist)/, lFo: /^(lforearm|bip01lforearm|mixamorigleftforearm)(?!roll|twist)/,
+  rUp: /^(rupperarm|bip01rupperarm|mixamorigrightarm)(?!roll|twist)/, rFo: /^(rforearm|bip01rforearm|mixamorigrightforearm)(?!roll|twist)/
 };
 const UP = new V(0, 1, 0);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -69,7 +74,14 @@ export class Locomotion {
       const c = clean(o.name);
       for (const k in RX) if (!B[k] && RX[k].test(c)) B[k] = o;
     });
+    root.traverse((o) => {
+      if (!o.isBone) return;
+      const c = clean(o.name);
+      for (const k in RX_ARM) if (!B[k] && RX_ARM[k].test(c)) B[k] = o;
+    });
     this.rigid = Object.keys(RX).some((k) => !B[k]);
+    // no rifle to hold: let the arms swing like a walker's
+    this.freeArms = !refreshArms && Object.keys(RX_ARM).every((k) => B[k]);
     if (this.rigid) {
       this.body = root.children[0] || root;
       this.restY = this.body.position.y;
@@ -88,6 +100,7 @@ export class Locomotion {
     for (const k in B) {
       this.rest[k] = { q: B[k].quaternion.clone(), mq: modelQ(root, B[k]) };
     }
+    this.armLen = this.freeArms ? rp(B.lUp).distanceTo(rp(B.lFo)) : 0;
     this.hipsPos = B.hips.position.clone();
     this.scale = B.hips.parent ? B.hips.parent.getWorldScale(new V()).y / root.getWorldScale(new V()).y : 1;
   }
@@ -155,7 +168,27 @@ export class Locomotion {
     if (B.hips.parent) lift.applyQuaternion(modelQ(this.root, B.hips.parent).invert());
     B.hips.position.add(lift.divideScalar(this.scale));
     B.hips.updateMatrixWorld(true);
+    if (this.freeArms) this._swingArms(Dq, ph, w, run);
     this.refreshArms?.();
+  }
+
+  /** arms swing against the legs; elbows fold more when running. Absolute angles, so any rest pose works. */
+  _swingArms(Dq, ph, w, run) {
+    const { B, rest } = this;
+    for (const s of ['l', 'r']) {
+      const off = s === 'l' ? 0 : Math.PI;
+      const swing = -(0.24 + 0.36 * run) * Math.sin(ph + off) * w;          // opposite to the same-side leg
+      const elbow = (0.10 + (0.22 + 0.62 * run) * (0.55 + 0.45 * Math.sin(ph + off + 1.2))) * w;
+      const fallen = this.down;                                              // fallen: arms flop out
+      // bring the A-pose arms a little closer, but keep the hands well clear of the body
+      const tuck = new Q().setFromAxisAngle(this.fwd, (s === 'l' ? -1 : 1) * 0.16 * w);
+      const Wu = Dq(swing * (1 - fallen) - 0.4 * fallen).multiply(tuck).multiply(rest[s + 'Up'].mq);
+      const Wf = Dq((swing + elbow) * (1 - fallen) - 0.2 * fallen).multiply(tuck).multiply(rest[s + 'Fo'].mq);
+      const parent = modelQ(this.root, B[s + 'Up'].parent);
+      B[s + 'Up'].quaternion.copy(parent.invert().multiply(Wu));
+      B[s + 'Fo'].quaternion.copy(Wu.clone().invert().multiply(Wf));
+    }
+    B.lUp.updateMatrixWorld(true); B.rUp.updateMatrixWorld(true);
   }
 
   /** soldier without a skeleton: bob, lean and sway as one piece */
