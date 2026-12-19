@@ -1,0 +1,459 @@
+/**
+ * ALLIED SOLDIERS — friendly AI squad (Ironcast patrol + campaign).
+ *
+ * Each soldier is the RAIDER operator body (buildSoldier) with the shared
+ * Locomotion rig, so they walk/run like the player's third-person body.
+ * Behaviour: patrol their post, follow the player once assigned (USE near
+ * them), engage zombies with hitscan shots + tracers, take cover behind
+ * obstacle circles when hurt, and react to attackers. The player issues
+ * squad commands (FOLLOW / HOLD / REGROUP) with the G key or the squad chip.
+ *
+ * Perf budget: max 6 soldiers, staggered target scans, distance-based
+ * update throttling, no per-frame allocations in the hot path.
+ */
+import * as THREE from 'three';
+import { CONFIG } from '../config.js';
+import { isWalkable } from '../world/nav.js';
+import { buildSoldier } from '../ui/opview.js';
+
+const V = THREE.Vector3;
+const STATE = { PATROL: 0, FOLLOW: 1, HOLD: 2, REGROUP: 3, COVER: 4, DEAD: 5 };
+const CMD_TEXT = { follow: 'FOLLOW', hold: 'HOLD POSITION', regroup: 'REGROUP' };
+
+/* military posts per zone: patrol loops (walkable spots inside the base) */
+const POSTS = {
+  ironcast: [
+    { spot: [18, -16], loop: [[18, -16], [26, -18], [26, -13], [18, -13]] },      // HQ compound
+    { spot: [0, 22],   loop: [[0, 22], [-8, 22], [-8, 30], [0, 30]] },            // gate checkpoint
+    { spot: [-20, -30], loop: [[-20, -30], [-40, -30], [-40, -36], [-20, -36]] }, // motor pool
+    { spot: [-14, -44], loop: [[-14, -44], [-24, -48], [-24, -40]] },             // hangar
+    { spot: [40, -36], loop: [[40, -36], [54, -36], [54, -42], [40, -42]] },      // training yard
+    { spot: [16, 12],  loop: [[16, 12], [22, 12], [22, 6], [16, 6]] }             // armory bunker
+  ]
+};
+
+/* pooled tracer streaks (additive planes stretched along the shot) */
+function buildTracers(scene) {
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0xffd9a0, transparent: true, opacity: 0.85,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const pool = [];
+  for (let i = 0; i < 8; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.035), mat.clone());
+    m.visible = false;
+    scene.add(m);
+    pool.push({ m, life: 0 });
+  }
+  return pool;
+}
+
+export class Soldiers {
+  /** @param ctx { scene, game, audio } */
+  constructor(ctx) {
+    this.scene = ctx.scene;
+    this.game = ctx.game;
+    this.audio = ctx.audio;
+    this.soldiers = [];
+    this.cmd = 'hold';            // squad order for assigned soldiers
+    this.tracers = buildTracers(this.scene);
+    this._v = new V();
+    this._v2 = new V();
+    this._scanT = 0;
+    this.chip = null;
+    this._buildChip();
+  }
+
+  /* --------------------------------------------- squad command chip + button */
+  _buildChip() {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;left:calc(14px + env(safe-area-inset-left));top:52px;z-index:30;display:none;flex-direction:column;gap:5px;pointer-events:none';
+    const label = document.createElement('div');
+    label.id = 'squadChip';
+    label.style.cssText = 'background:rgba(8,12,10,.72);border:1px solid rgba(120,200,140,.5);color:#9fe0a8;'
+      + 'font:700 10px/1 system-ui;letter-spacing:.14em;padding:6px 9px;border-radius:3px;width:max-content';
+    const btn = document.createElement('button');
+    btn.id = 'squadCmd';
+    btn.style.cssText = 'background:rgba(8,12,10,.72);border:1px solid rgba(120,200,140,.5);color:#cfe8d2;'
+      + 'font:700 10px/1 system-ui;letter-spacing:.14em;padding:7px 9px;border-radius:3px;width:max-content;pointer-events:auto';
+    btn.textContent = 'SQUAD: HOLD';
+    btn.addEventListener('click', () => this.cycleCommand());
+    wrap.append(label, btn);
+    document.body.appendChild(wrap);
+    this.chip = wrap;
+    this.chipLabel = label;
+    this.chipBtn = btn;
+    addEventListener('keydown', (e) => {
+      if (e.code === 'KeyG' && !e.repeat && this.assignedCount() > 0
+        && !this.game.paused && !this.game.dead && this.game.mode === 'walk') this.cycleCommand();
+    });
+  }
+
+  _updateChip() {
+    const n = this.assignedCount();
+    const alive = this.soldiers.filter((s) => s.state !== STATE.DEAD).length;
+    this.chip.style.display = alive > 0 ? 'flex' : 'none';
+    if (!alive) return;
+    this.chipLabel.textContent = `SQUAD ${n}/${alive} — ${n ? CMD_TEXT[this.cmd] : 'ON POST'}`;
+    this.chipBtn.style.display = n ? 'block' : 'none';
+    this.chipBtn.textContent = `SQUAD: ${CMD_TEXT[this.cmd]}`;
+  }
+
+  cycleCommand() {
+    if (this.assignedCount() === 0) return;
+    this.cmd = this.cmd === 'follow' ? 'hold' : this.cmd === 'hold' ? 'regroup' : 'follow';
+    for (const s of this.soldiers) {
+      if (!s.assigned || s.state === STATE.DEAD) continue;
+      if (this.cmd === 'follow') { s.state = STATE.FOLLOW; s.spot = null; }
+      if (this.cmd === 'hold') { s.state = STATE.HOLD; s.spot = s.pos.clone(); }
+      if (this.cmd === 'regroup') {
+        s.state = STATE.REGROUP;
+        s.spot = this._playerPos().clone();
+      }
+    }
+    this.game.hud?.notify?.(`SQUAD: ${CMD_TEXT[this.cmd]}`);
+    this._updateChip();
+  }
+
+  /* --------------------------------------------------------------- spawn */
+  /** one soldier body (cloned per spawn, model cached inside buildSoldier) */
+  async _makeBody() {
+    const body = await buildSoldier('military', CONFIG.weapons[0]);
+    body.traverse((o) => {
+      if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; }
+    });
+    return body;
+  }
+
+  /** spawn a soldier on a military post (or at an exact spot for missions) */
+  async spawn(x, z, opts = {}) {
+    if (this.soldiers.filter((s) => s.state !== STATE.DEAD).length >= 6) return null;
+    let body = null;
+    try { body = await this._makeBody(); } catch { return null; }
+    const post = opts.post || null;
+    const s = {
+      body,
+      pos: new V(x, 0, z),
+      yaw: 0,
+      hp: opts.hp ?? 140,
+      maxHp: opts.hp ?? 140,
+      state: opts.follow ? STATE.FOLLOW : STATE.PATROL,
+      assigned: !!opts.follow,
+      loop: post ? post.loop.map((p) => new V(p[0], 0, p[1])) : null,
+      li: 0,
+      spot: null,
+      target: null,
+      threat: null,
+      shotCd: 1 + Math.random(),
+      scanCd: Math.random() * 0.4,
+      meleeCd: 0,
+      coverT: 0,
+      hurtT: 0,
+      deadT: 0
+    };
+    body.position.set(x, 0, z);
+    body.visible = true;
+    this.scene.add(body);
+    this.soldiers.push(s);
+    // a green indicator above friendly soldiers (readable in a crowd)
+    const mark = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.13),
+      new THREE.MeshBasicMaterial({ color: 0x59c46a, transparent: true, opacity: 0.85,
+        blending: THREE.AdditiveBlending, depthWrite: false }));
+    mark.position.y = 2.15;
+    body.add(mark);
+    this._updateChip();
+    return s;
+  }
+
+  /** fill the zone's military posts with patrolling soldiers */
+  async spawnZoneSquad(zoneId) {
+    const posts = POSTS[zoneId] || [];
+    for (const p of posts) await this.spawn(p.spot[0], p.spot[1], { post: p });
+  }
+
+  reset() {
+    for (const s of this.soldiers) this.scene.remove(s.body);
+    this.soldiers.length = 0;
+    this.cmd = 'hold';
+    this._updateChip();
+  }
+
+  /** redeploy: revive the fallen and top everyone up */
+  healAll() {
+    for (const s of this.soldiers) {
+      if (s.state === STATE.DEAD) {
+        s.state = s.assigned ? STATE.FOLLOW : STATE.PATROL;
+        s.deadT = 0;
+        s.body.position.y = 0;
+        s.body.userData.rig?.setDown(false);
+      }
+      s.hp = s.maxHp;
+    }
+    this._updateChip();
+  }
+
+  /* --------------------------------------------------------- interaction */
+  /** unassigned, alive soldier within USE range of the player */
+  recruitAvail() {
+    const p = this._playerPos();
+    for (const s of this.soldiers) {
+      if (s.state === STATE.DEAD || s.assigned) continue;
+      if (s.pos.distanceTo(p) < 2.6) return s;
+    }
+    return null;
+  }
+
+  doRecruit() {
+    const s = this.recruitAvail();
+    if (!s) return false;
+    s.assigned = true;
+    s.state = this.cmd === 'follow' ? STATE.FOLLOW : STATE.HOLD;
+    s.spot = s.state === STATE.HOLD ? s.pos.clone() : null;
+    this.audio.pickupBlip?.();
+    this.game.hud?.notify?.('SOLDIER ASSIGNED — G TO CHANGE ORDERS');
+    this._updateChip();
+    return true;
+  }
+
+  assignedCount() {
+    return this.soldiers.filter((s) => s.assigned && s.state !== STATE.DEAD).length;
+  }
+
+  _playerPos() {
+    const g = this.game;
+    return (g.mode === 'drive' && g.truck) ? g.truck.pos : g.playerPos;
+  }
+
+  /** soldier took a hit: react to the attacker, run for cover when badly hurt */
+  damage(s, amount, src) {
+    if (!s || s.state === STATE.DEAD) return;
+    s.hp -= amount;
+    s.hurtT = 0.5;
+    if (src && s.state !== STATE.COVER) s.threat = src.clone ? src.clone() : new V(src.x, 0, src.z);
+    if (s.hp <= 0) {
+      s.hp = 0;
+      s.state = STATE.DEAD;
+      s.assigned = false;
+      s.body.userData.rig?.setDown(true);
+      this.game.hud?.notify?.('SOLDIER DOWN');
+      this._updateChip();
+    } else if (s.hp < s.maxHp * 0.4 && s.threat) {
+      s.state = STATE.COVER;
+      s.coverT = 5;
+    }
+  }
+
+  /* --------------------------------------------------------------- AI */
+  /** cheap line-of-sight: segment vs obstacle circles (nearest 24) */
+  _losBlocked(a, b) {
+    const obs = this.game.obstacles;
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const len2 = dx * dx + dz * dz || 1e-6;
+    let checked = 0;
+    for (const o of obs) {
+      if (checked++ > 24) break;
+      if (o.rect) continue;
+      const t = Math.max(0, Math.min(1, ((o.x - a.x) * dx + (o.z - a.z) * dz) / len2));
+      const cx = a.x + dx * t - o.x, cz = a.z + dz * t - o.z;
+      if (cx * cx + cz * cz < o.r * o.r) return true;
+    }
+    return false;
+  }
+
+  /** nearest zombie worth shooting (range + LOS), staggered over frames */
+  _findTarget(s) {
+    let best = null, bd = 48;
+    const chest = this._v.set(s.pos.x, 1.4, s.pos.z);
+    for (const z of this.game.zombieTargets()) {
+      const d = Math.hypot(z.pos.x - s.pos.x, z.pos.z - s.pos.z);
+      if (d < bd) { best = z; bd = d; }
+    }
+    if (best) {
+      const zp = this._v2.set(best.pos.x, 1.0, best.pos.z);
+      if (this._losBlocked(chest, zp)) return null;
+    }
+    return best;
+  }
+
+  _shoot(s, z, dt) {
+    const muzzle = this._v.set(s.pos.x - Math.sin(s.yaw) * -0.35, 1.42, s.pos.z - Math.cos(s.yaw) * -0.35);
+    const aim = this._v2.set(z.pos.x, 1.0, z.pos.z);
+    const dir = aim.clone().sub(muzzle);
+    const dist = dir.length();
+    dir.normalize();
+    // slight spread so soldiers are not laser turrets
+    dir.x += (Math.random() - 0.5) * 0.04;
+    dir.z += (Math.random() - 0.5) * 0.04;
+    dir.normalize();
+    this.audio.gunshot?.();
+    this._tracer(muzzle, muzzle.clone().addScaledVector(dir, Math.min(dist, 40)));
+    // hitscan: nearest zombie along the ray within 1.05 m
+    let hit = null, bestT = 42;
+    for (const q of this.game.zombieTargets()) {
+      const vx = q.pos.x - muzzle.x, vz = q.pos.z - muzzle.z;
+      const t = vx * dir.x + vz * dir.z;
+      if (t <= 0.4 || t >= bestT) continue;
+      const perp = Math.hypot(vx - dir.x * t, vz - dir.z * t);
+      if (perp < 1.0) { hit = q; bestT = t; }
+    }
+    if (hit) {
+      const at = new V(muzzle.x + dir.x * bestT, 1.1, muzzle.z + dir.z * bestT);
+      this.game.zombieDamage(hit, 24, at);
+    } else {
+      this.game.zombieMgr?.alert(s.pos);   // gunfire draws attention
+    }
+  }
+
+  _tracer(a, b) {
+    const t = this.tracers.find((x) => x.life <= 0) || this.tracers[0];
+    const len = a.distanceTo(b);
+    if (len < 0.3) return;              // degenerate shot: skip (avoids NaN quaternion)
+    t.m.position.copy(a).add(b).multiplyScalar(0.5);
+    t.m.scale.set(len, 1, 1);
+    t.m.quaternion.setFromUnitVectors(new V(1, 0, 0), b.clone().sub(a).normalize());
+    t.m.visible = true;
+    t.m.material.opacity = 0.85;
+    t.life = 0.07;
+  }
+
+  /** walk towards tx/tz; returns true when it moved. runs when far */
+  _step(s, tx, tz, speed, dt) {
+    const dx = tx - s.pos.x, dz = tz - s.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.12) return false;
+    const step = Math.min(speed * dt, d);
+    let nx = s.pos.x + (dx / d) * step;
+    let nz = s.pos.z + (dz / d) * step;
+    if (!isWalkable(nx, nz)) {           // slide along the blocked axis
+      if (isWalkable(nx, s.pos.z)) { nx = s.pos.x + (dx / d) * step; nz = s.pos.z; }
+      else if (isWalkable(s.pos.x, nz)) { nx = s.pos.x; nz = s.pos.z + (dz / d) * step; }
+      else return false;
+    }
+    s.pos.x = nx; s.pos.z = nz;
+    s.yaw = Math.atan2(dx, dz);
+    return true;
+  }
+
+  update(dt) {
+    if (!this.soldiers.length) return;
+    const p = this._playerPos();
+    let chipDirty = false;
+
+    // tracers
+    for (const t of this.tracers) {
+      if (t.life > 0) {
+        t.life -= dt;
+        t.m.material.opacity = Math.max(0, t.life / 0.07) * 0.85;
+        if (t.life <= 0) t.m.visible = false;
+      }
+    }
+
+    for (let i = 0; i < this.soldiers.length; i++) {
+      const s = this.soldiers[i];
+      const rig = s.body.userData.rig;
+      const distP = Math.hypot(s.pos.x - p.x, s.pos.z - p.z);
+
+      // far soldiers tick at half rate (perf)
+      const far = distP > 60;
+      s.scanCd -= far ? dt * 0.5 : dt;
+
+      if (s.state === STATE.DEAD) {
+        s.deadT += dt;
+        s.body.position.y = -Math.min(0.25, Math.max(0, (s.deadT - 3) * 0.12));   // slowly sink after 3 s
+        rig?.update(far ? dt * 0.5 : dt, 0, 0);
+        continue;
+      }
+
+      // ---- melee pressure: zombies gnawing on the soldier
+      s.meleeCd -= dt;
+      if (s.meleeCd <= 0) {
+        s.meleeCd = 0.9;
+        let attacker = null;
+        for (const z of this.game.zombieTargets()) {
+          if (Math.hypot(z.pos.x - s.pos.x, z.pos.z - s.pos.z) < 1.7) { attacker = z; break; }
+        }
+        if (attacker) {
+          this.damage(s, 9, attacker.pos);
+          if (s.state === STATE.DEAD) { chipDirty = true; continue; }
+        }
+      }
+      s.hurtT = Math.max(0, s.hurtT - dt);
+
+      // ---- target scan (staggered)
+      if (s.scanCd <= 0) {
+        s.scanCd = 0.35 + Math.random() * 0.15;
+        s.target = this._findTarget(s);
+      }
+
+      // ---- shooting while a target is live (any state except DEAD)
+      s.shotCd -= dt;
+      if (s.target && s.shotCd <= 0 && distP < 70) {
+        s.shotCd = 0.55 + Math.random() * 0.25;
+        const ty = Math.atan2(s.target.pos.x - s.pos.x, s.target.pos.z - s.pos.z);
+        let dy = ty - s.yaw;
+        dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        s.yaw += dy * 0.55;
+        this._shoot(s, s.target, dt);
+      }
+
+      // ---- movement by state
+      let moved = false, speed = 2.7;
+      if (s.state === STATE.PATROL && s.loop) {
+        const w = s.loop[s.li];
+        if (this._step(s, w.x, w.z, 2.2, dt)) { moved = true; speed = 2.2; }
+        else if (Math.hypot(s.pos.x - w.x, s.pos.z - w.z) < 0.7) {
+          s.li = (s.li + 1) % s.loop.length;
+        }
+      } else if (s.state === STATE.FOLLOW) {
+        const d = distP;
+        if (d > 2.4) {
+          speed = d > 9 ? 6.6 : 3.4;
+          moved = this._step(s, p.x, p.z, speed, dt);
+        }
+      } else if (s.state === STATE.REGROUP) {
+        if (distP > 2.2) { moved = this._step(s, s.spot.x, s.spot.z, 6.4, dt); }
+        else { s.state = STATE.HOLD; chipDirty = true; }
+      } else if (s.state === STATE.HOLD) {
+        if (s.spot) {
+          const d = Math.hypot(s.pos.x - s.spot.x, s.pos.z - s.spot.z);
+          if (d > 0.5) moved = this._step(s, s.spot.x, s.spot.z, 4.6, dt);
+        }
+      } else if (s.state === STATE.COVER) {
+        s.coverT -= dt;
+        if (!s.coverSpot && s.threat) {
+          // hop behind the nearest obstacle circle away from the threat
+          let best = null, bq = Infinity;
+          for (const o of this.game.obstacles) {
+            if (o.rect || o.r > 3.4) continue;
+            const away = (o.x - s.threat.x) * (o.x - s.pos.x) + (o.z - s.threat.z) * (o.z - s.pos.z);
+            if (away <= 0) continue;
+            const d = Math.hypot(o.x - s.pos.x, o.z - s.pos.z);
+            if (d < 14 && d < bq) { bq = d; best = o; }
+          }
+          if (best) {
+            const dx = best.x - s.threat.x, dz = best.z - s.threat.z;
+            const l = Math.hypot(dx, dz) || 1;
+            s.coverSpot = new V(best.x + (dx / l) * (best.r + 0.7), 0, best.z + (dz / l) * (best.r + 0.7));
+          } else s.coverSpot = null;
+        }
+        if (s.coverSpot) {
+          moved = this._step(s, s.coverSpot.x, s.coverSpot.z, 5.4, dt) || moved;
+        }
+        if (s.coverT <= 0 || !s.threat) {
+          s.coverT = 0; s.coverSpot = null; s.threat = null;
+          s.state = s.assigned ? STATE.FOLLOW : STATE.PATROL;
+          chipDirty = true;
+        }
+      }
+
+      // ---- write transform + animation
+      s.body.position.set(s.pos.x, 0, s.pos.z);
+      s.body.rotation.y = s.yaw + Math.PI;   // rig faces -Z; yaw is +Z-forward
+      const vx = Math.sin(s.yaw), vz = Math.cos(s.yaw);
+      rig?.update(far ? dt * 0.5 : dt, 0, moved ? (speed > 5 ? 6.8 : 3.2) : 0, speed > 5);
+    }
+
+    if (chipDirty) this._updateChip();
+  }
+}

@@ -32,6 +32,7 @@ import { FPControls } from './player/controls.js';
 import { Weapon } from './player/weapon.js';
 import { ThirdPerson } from './player/tps.js';
 import { ZombieManager } from './player/zombies.js';
+import { Soldiers } from './player/soldiers.js';
 import { AmmoPickups } from './world/pickups.js';
 import { Truck } from './player/truck.js';
 import { HUD } from './ui/hud.js';
@@ -215,6 +216,7 @@ function respawnPlayer() {
   audio.engineStop();
   zombieMgr.reset();
   game.supplies.reset();
+  game.soldiers?.healAll();   // the squad redeploys with the operator
   game.grenades?.reset();
   waveUI.reset();
   weapon.reset();
@@ -570,6 +572,10 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   game.zombieMgr = zombieMgr;
   zombieMgr.loadSuper();   // 10 MB brute model: fetch in the background
 
+  hud.setProgress(0.9, 'briefing the squad...');
+  game.soldiers = new Soldiers({ scene, game, audio });
+  game.soldiers.spawnZoneSquad(zoneId);   // patrol the military posts (ironcast)
+
   hud.setProgress(0.88, 'arming operator...');
   controls = new FPControls(camera, renderer.domElement, game.obstacles, hud);
   game.playerPos = controls.position;
@@ -828,6 +834,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
       return;
     }
     if (missions.rescueAvail && missions.doRescue()) return;   // free the hostage
+    if (game.soldiers?.doRecruit()) { hud.showUsePrompt(false); return; }   // assign a soldier
     if (houses?.interact(controls.position)) { hud.showUsePrompt(false); return; }   // door toggled
     if (truck.canEnter(controls.position)) {
       game.mode = 'drive';
@@ -895,6 +902,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
       zombieMgr.update(dt, game.playerPos, !game.dead);
       game.supplies.update(dt);
       game.grenades?.update(dt);
+      game.soldiers?.update(dt);
       radar.update(dt);
       pickups.update(dt, game.playerPos);
 
@@ -934,6 +942,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
       if (game.mode === 'walk') {
         const door = houses?.prompt(game.playerPos);
         if (door) hud.showUsePrompt(true, door.open ? 'CLOSE DOOR' : 'OPEN DOOR');
+        else if (game.soldiers?.recruitAvail()) hud.showUsePrompt(true, 'RECRUIT SOLDIER');
         else hud.showDrivePrompt(truck.canEnter(game.playerPos));
       }
     }
