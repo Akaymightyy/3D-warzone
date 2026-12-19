@@ -112,11 +112,10 @@ export class RemoteAvatars {
     tag.position.y = 2.25;
     root.add(tag);
 
-    const a = {
-      root, tag, tint, data: p, target: new THREE.Vector3(p.x, 0, p.z),
-      body: null, gun: null, _gunIdx: -1, _down: false, _bodyY: 0
-    };
-
+      const a = {
+        root, tag, tint, data: p, target: new THREE.Vector3(p.x, p.y ?? 0, p.z),
+        body: null, gun: null, _gunIdx: -1, _down: false, _bodyY: 0
+      };
     // human body (async) with capsule fallback
     loadGLB(HUMANS[hashHue(p.uid) % HUMANS.length]).then((m) => {
       if (!this.map.get(p.uid) || a._disposed) return;
@@ -144,7 +143,7 @@ export class RemoteAvatars {
     a.body = fb;
     root.add(fb);
 
-    root.position.set(p.x, 0, p.z);
+    root.position.set(p.x, p.y ?? 0, p.z);
     root.rotation.y = p.ry;
     return a;
   }
@@ -195,7 +194,8 @@ export class RemoteAvatars {
     for (const a of this.map.values()) {
       const p = a.data;
       if (!p) continue;
-      a.target.set(p.x, 0, p.z);
+      // y carries the remote player's storey (camera y minus eye height)
+      a.target.set(p.x, p.y ?? 0, p.z);
       if (a.root.position.distanceTo(a.target) > 18) a.root.position.copy(a.target);
       else a.root.position.lerp(a.target, Math.min(1, dt * 8));
       // shortest-arc yaw

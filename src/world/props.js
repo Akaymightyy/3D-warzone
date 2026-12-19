@@ -229,6 +229,8 @@ export function buildProps(scene, shootables) {
   }
 
   // --------------------------------------- industrial brick chimney
+  // sector 7/ashford landmark only — new zones carry their own landmarks
+  if (!CONFIG.groundTheme) {
   const chimney = new THREE.Mesh(
     new THREE.CylinderGeometry(1.4, 1.9, 22, 12),
     new THREE.MeshStandardMaterial({ color: 0x5d4a42, roughness: 1 })
@@ -244,6 +246,7 @@ export function buildProps(scene, shootables) {
   );
   chimneyCap.position.set(-67, 22.2, -46);
   scene.add(chimneyCap);
+  }
 
   return { concMat, woodMat, metalMat };
 }

@@ -9,7 +9,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { CONFIG, applyWeaponUpgrades } from './config.js';
-import { applyZone, buildAshfordExtras } from './world/zone-ashford.js';
+import { applyZone, zoneRuntime } from './world/zones.js';
+import { buildStructures, structureProps } from './world/structures.js';
+import { heightStats, groundAt, nearestStair, snapY } from './world/heights.js';
 import { createHouses } from './world/houses.js';
 import { burnShared } from './world/burn.js';
 import { LockOn } from './player/lockon.js';
@@ -56,9 +58,11 @@ applyWeaponUpgrades(CONFIG.weapons, hud.menus.s.upg);
 // item 4/7: the deploy zone must be applied BEFORE the renderer reads
 // CONFIG.mood (fog colour/density) — read the persisted choice directly
 const savedZone = (() => { try { return JSON.parse(localStorage.getItem('wz_menu_v1'))?.zone; } catch { return null; } })();
-const zoneId = savedZone === 'ashford' ? 'ashford' : 'sector-7';
+const ZONE_IDS = ['sector-7', 'ashford', 'ironcast', 'granite', 'foundry'];
+const zoneId = ZONE_IDS.includes(savedZone) ? savedZone : 'sector-7';
+const zoneRt = zoneRuntime(zoneId);
 const isAshford = zoneId === 'ashford';
-if (isAshford) applyZone(CONFIG, zoneId);
+if (zoneRt) applyZone(CONFIG, zoneId);
 const { renderer, scene, camera, applyTier } = createRenderer(container, quality);
 scene.add(camera);
 
@@ -101,6 +105,7 @@ const game = {
   },
   onWave(e) {
     waveUI.event(e);
+    if (e.type === 'horde') hud.notify('MASSIVE HORDE INCOMING — HOLD YOUR GROUND');
     if (e.type === 'clear') {
       this.supplies?.earn(50);
       hud.menus.addXp?.(40 + 10 * Math.min(15, e.wave || 1));
@@ -226,14 +231,23 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
 
   // item 4/7: Ashford was applied to CONFIG above (before renderer boot)
   if (isAshford) hud.setProgress(0.05, 'walking the abandoned streets...');
+  else if (zoneId === 'ironcast') hud.setProgress(0.05, 'rolling through the base gates...');
+  else if (zoneId === 'granite') hud.setProgress(0.05, 'climbing the burnt skyline...');
+  else if (zoneId === 'foundry') hud.setProgress(0.05, 'entering the sodium yard...');
 
   const world = await buildWorld({ scene, quality }, (p, msg) => {
     hud.setProgress(0.05 + p * 0.45, msg || 'loading assets...');
   }, loader);
   game.shootables = world.shootables;
   game.obstacles = world.obstacles;
+  if (zoneRt?.extras) {
+    hud.setProgress(0.5, 'raising the structures...');
+    zoneRt.extras(scene, world.shootables, game.obstacles);
+    // multi-storey kit: real staircases, floors, roofs + their props
+    buildStructures(scene, world.shootables, game.obstacles);
+    structureProps(scene, world.shootables, game.obstacles);
+  }
   if (isAshford) {
-    buildAshfordExtras(scene, world.shootables, game.obstacles);
     houses = createHouses(scene, world.shootables, game.obstacles, game);
   }
 
@@ -286,6 +300,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     if (MP.inRoom() && avatars) {
       avatars.sync(list.map((p) => ({
         uid: p.uid, name: p.name, x: p.state.x, z: p.state.z,
+        y: (p.state.y ?? 1.7) - 1.7,          // storey foot height for vertical maps
         ry: p.state.yaw, hp: p.hp, kills: p.kills, weapon: p.weapon,
         alive: p.alive, mode: p.state.anim || 'walk'
       })));
@@ -443,7 +458,8 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     for (const z of zombieMgr.zombies) {
       if (!z.active || z.state !== 2 /* STATE.ATTACK */) continue;
       for (const p of targets) {
-        if (Math.hypot(z.pos.x - p.state.x, z.pos.z - p.state.z) < 2.2) {
+        const sameFloor = Math.abs(((p.state.y ?? 1.7) - 1.7) - (z.footY || 0)) < 2;
+        if (sameFloor && Math.hypot(z.pos.x - p.state.x, z.pos.z - p.state.z) < 2.2) {
           MP.hostSetPlayer(p.uid, { hp: Math.max(0, (p.hp ?? 100) - 12) });
           break;
         }
@@ -746,7 +762,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   if (import.meta.env.DEV) window.__dbg = { game, controls, houses, hud }; window.__r = renderer;   // dev probe
 
   // debug hook
-  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, THREE, lockon, nav: { isWalkable, isRoad, districtAt } };
+  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, THREE, lockon, nav: { isWalkable, isRoad, districtAt }, heights: { heightStats, groundAt, nearestStair, snapY } };
 
   /* ----------------------------------------------------------- loop */
   const clock = new THREE.Clock();

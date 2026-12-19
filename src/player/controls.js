@@ -2,10 +2,13 @@
  * First-person controller: pointer-lock mouse look + WASD on desktop,
  * virtual joystick (left) + drag look (right) on touch. Circle-based
  * collision against world obstacles, head bob, sprint.
+ * Vertical: foot height tracks the heights registry (staircases, floors,
+ * rooftops are physically climbable); falls get real gravity.
  */
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { isWalkable, resolveRect } from '../world/nav.js';
+import { groundAt, gateCheck } from '../world/heights.js';
 
 const LOOK_SENS_MOUSE = 0.0021;
 const LOOK_SENS_TOUCH = 0.0052;
@@ -28,6 +31,8 @@ export class FPControls {
     this.keys = {};
     this.enabled = false;
     this.bobPhase = 0;
+    this.groundY = 0;              // foot height (stairs/floors/roofs)
+    this.vy = 0;                   // fall speed
     this.idleT = Math.random() * 10;   // idle breathing phase (de-synced)
     this.moveState = { moving: false, sprinting: false, bobPhase: 0 };
 
@@ -162,6 +167,8 @@ export class FPControls {
     this.yaw = CONFIG.spawn.yaw;
     this.pitch = CONFIG.spawn.pitch;
     this.velocity.set(0, 0, 0);
+    this.groundY = 0;
+    this.vy = 0;
     this.camera.position.set(this.position.x, this.position.y, this.position.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0);
     this.enabled = true;
@@ -201,11 +208,13 @@ export class FPControls {
     this.position.z += this.velocity.z * dt;
 
     // ---- collisions: walkable district network + obstacle circles/rects
+    // rects with a y-range only block the floor(s) they stand on
     const mx = this.position.x, mz = this.position.z;
     if (!isWalkable(mx, this.position.z)) this.position.x -= this.velocity.x * dt;
     if (!isWalkable(this.position.x, mz)) this.position.z -= this.velocity.z * dt;
     for (const o of this.obstacles) {
       if (o.rect) {
+        if (o.truckOnly || !gateCheck(o, this.groundY)) continue;
         const r = resolveRect(this.position.x, this.position.z, 0.35, o.rect);
         if (r) { this.position.x = r[0]; this.position.z = r[1]; }
         continue;
@@ -221,6 +230,20 @@ export class FPControls {
       }
     }
 
+    // ---- vertical: track the surface under the feet (stairs, floors,
+    // roofs). Up to 0.55 m is a step (stairs climb smoothly); deeper drops
+    // fall with gravity so rooftops are real ledges.
+    const gy = groundAt(this.position.x, this.position.z, this.groundY);
+    if (gy >= this.groundY - 0.55) {
+      this.groundY = gy;
+      this.vy = 0;
+    } else {
+      this.vy -= 24 * dt;
+      this.groundY += this.vy * dt;
+      if (this.groundY <= gy) { this.groundY = gy; this.vy = 0; }
+    }
+    this.position.y = this.groundY + W.eyeHeight;
+
     // ---- head bob
     const moving = il > 0.08;
     if (moving) this.bobPhase += dt * (sprinting ? 11 : 7.6);
@@ -235,7 +258,7 @@ export class FPControls {
 
     this.camera.position.set(
       this.position.x + walkSwayX,
-      W.eyeHeight + bob + breath,
+      this.groundY + W.eyeHeight + bob + breath,
       this.position.z
     );
     this.camera.rotation.y = this.yaw;

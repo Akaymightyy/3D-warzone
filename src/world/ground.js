@@ -87,6 +87,9 @@ function roadFurniture(scene, roads) {
 export function buildGround(scene, shootables) {
   const roads = CONFIG.nav.roads;
   const walk = CONFIG.nav.walk;
+  // zone ground themes: military bases use dirt aprons and no sidewalks;
+  // urban/industrial zones pour concrete yards. Undefined = sector 7/ashford.
+  const theme = CONFIG.groundTheme;
   const roadTex = asphaltTexture(1, 1);
   const alleyTex = asphaltTexture(1, 1);
   const walkTex = concreteTexture('#7b7873', 5);
@@ -115,9 +118,12 @@ export function buildGround(scene, shootables) {
     const alley = !road && Math.min(w, l) <= 4.2;
     if (!road && !alley) {
       // district yard surface: dirt for military/residential, concrete
-      // for city + industrial, scorched asphalt for the danger zone
+      // for city + industrial, scorched asphalt for the danger zone.
+      // Zone themes force their own surface language.
       const d = districtAt(cx, cz);
-      const tex = d === 'DANGER ZONE' ? tiled(dangerTex, w / 5, l / 5)
+      const tex = theme === 'military' ? tiled(dirtTex, w / 6, l / 6)
+        : theme === 'urban' || theme === 'industrial' ? tiled(lotTex, w / 6, l / 6)
+        : d === 'DANGER ZONE' ? tiled(dangerTex, w / 5, l / 5)
         : (d === 'INDUSTRIAL DOCKS' || d === 'CITY CORE') ? tiled(lotTex, w / 6, l / 6)
         : tiled(dirtTex, w / 6, l / 6);
       const lot = new THREE.Mesh(new THREE.PlaneGeometry(w, l), standardMat(tex));
@@ -158,6 +164,8 @@ export function buildGround(scene, shootables) {
   };
 
   for (const r of roads) {
+    // military bases + industrial yards: no sidewalks — bare aprons
+    if (theme === 'military' || theme === 'industrial') continue;
     const ns = (r.x1 - r.x0) < (r.z1 - r.z0);
     const spans = crossSpans(r).map((o) => ns ? [o.z0, o.z1] : [o.x0, o.x1]);
     const long0 = ns ? r.z0 : r.x0;

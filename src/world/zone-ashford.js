@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 
-const LAYOUT = {
+export const LAYOUT = {
   // ------------------------------------------------------------- mood
   mood: {
     fogColor: 0x6f7a74,           // sickly green-grey haze
@@ -229,7 +229,7 @@ const LAYOUT = {
  * Sector 7 layout keys replaced by Ashford's; everything else
  * (weapons, zombie tuning, quality tiers) stays shared.
  */
-const KEYS = ['mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
+export const KEYS = ['mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
   'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'fallenLog', 'brokenSlabs', 'van', 'ferrari', 'car',
   'jeeps', 'ammoPickups', 'zombies'];
 

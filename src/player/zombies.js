@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CONFIG } from '../config.js';
 import { isWalkable, resolveRect } from '../world/nav.js';
+import { groundAt, gateCheck, nearestStair } from '../world/heights.js';
 
 const STATE = { WANDER: 0, CHASE: 1, ATTACK: 2, DEAD: 3 };
 
@@ -128,7 +129,9 @@ export class ZombieManager {
   }
 
   _buildPool() {
-    const cap = CONFIG.zombies.cap[this.quality.current ?? 1];
+    // zones can raise the horde cap per quality tier (capOverride wins)
+    const cap = CONFIG.zombies.capOverride?.[this.quality.current ?? 1]
+      ?? CONFIG.zombies.cap[this.quality.current ?? 1];
     const pts = CONFIG.zombies.spawnPoints;
     this.cap = cap;
 
@@ -142,12 +145,14 @@ export class ZombieManager {
     const hunter = this._makeHunter();
     this.zombies.push(hunter);
 
-    this.spawnPoints = pts.map((p) => new THREE.Vector3(p[0], 0, p[1]));
-    // item 6: optional per-point spawn tables — { point: [x,z], weight, trigger }
+    // spawn points carry an optional foot height: [x, z] or [x, z, y]
+    this.spawnPoints = pts.map((p) => new THREE.Vector3(p[0], p[2] || 0, p[1]));
+    // item 6: optional per-point spawn tables — { point: [x,z], weight, trigger, y }
     this.spawnTables = (CONFIG.zombies.spawnTables || []).map((t) => ({
-      point: new THREE.Vector3(t.point[0], 0, t.point[1]),
+      point: new THREE.Vector3(t.point[0], t.y || 0, t.point[1]),
       weight: t.weight || 1,
-      trigger: t.trigger || 999
+      trigger: t.trigger || 999,
+      minDist: t.minDist
     }));
   }
 
@@ -237,7 +242,8 @@ export class ZombieManager {
       speed: 2.2, yaw: 0, targetYaw: 0,
       pos: new THREE.Vector3(), waypoint: new THREE.Vector3(),
       attackCd: 0, staggerT: 0, deadT: 0, aiT: 0,
-      lungeT: -1, homeY: 0, active: false
+      lungeT: -1, homeY: 0, active: false,
+      footY: 0, vy: 0, _stair: null   // vertical world state
     };
     return z;
   }
@@ -406,7 +412,8 @@ export class ZombieManager {
       variant: 'X', boss, netid: boss ? 'XB' : 'X0', holder, obj, mixer: null, act: {},
       state: STATE.DEAD, hp: 0, maxHp: 0, speed: 4.5, yaw: 0, targetYaw: 0,
       pos: new THREE.Vector3(), waypoint: new THREE.Vector3(),
-      attackCd: 0, staggerT: 0, deadT: 0, aiT: 0, lungeT: -1, homeY: 0, active: false
+      attackCd: 0, staggerT: 0, deadT: 0, aiT: 0, lungeT: -1, homeY: 0, active: false,
+      footY: 0, vy: 0, _stair: null
     };
   }
 
@@ -422,14 +429,16 @@ export class ZombieManager {
     const boss = !!opts.boss;
     const z = this.zombies.find((q) => q.variant === 'X' && q.boss === boss && !q.active);
     if (!z) return null;
-    z.pos.set(x, 0, zc);
+    const fy = opts.y || 0;
+    z.pos.set(x, fy + 1.0, zc);
+    z.footY = fy;
     z.hp = z.maxHp = CONFIG.zombies.hp * (boss ? 13 : 3.5) * this.hpMult;
     z.speed = boss ? 3.7 : 4.5;
     z.state = opts.state ?? 1;
     z.active = true;
     z.deadT = 0; z.staggerT = 0; z.attackCd = 0.6; z.lungeT = -1;
     z.holder.visible = true;
-    z.holder.position.copy(z.pos);
+    z.holder.position.set(x, fy, zc);
     z.holder.rotation.set(0, Math.random() * Math.PI * 2, 0);
     z.yaw = z.targetYaw = z.holder.rotation.y;
     return z;
@@ -476,7 +485,8 @@ export class ZombieManager {
       variant: 'D', netid: 'D0', holder, obj, mixer: null, act: {},
       state: STATE.DEAD, hp: 0, maxHp: 0, speed: 1.4, yaw: 0, targetYaw: 0,
       pos: new THREE.Vector3(), waypoint: new THREE.Vector3(),
-      attackCd: 0, staggerT: 0, deadT: 0, aiT: 0, lungeT: -1, homeY: 0, active: false
+      attackCd: 0, staggerT: 0, deadT: 0, aiT: 0, lungeT: -1, homeY: 0, active: false,
+      footY: 0, vy: 0, _stair: null
     };
   }
 
@@ -489,32 +499,37 @@ export class ZombieManager {
     // the truck and other zombies. None free: try again shortly.
     const pp = this.game.playerPos;
     const truck = this.game.truckCollider;
-    const clear = (x, y, minDist = 24) => {
-      if (Math.hypot(x - pp.x, y - pp.z) < minDist) return false;
-      if (truck && Math.hypot(x - truck.x, y - truck.z) < truck.r + 2) return false;
+    const clear = (x, z, minDist = 24, fy = 0) => {
+      if (Math.hypot(x - pp.x, z - pp.z) < minDist) return false;
+      if (truck && Math.hypot(x - truck.x, z - truck.z) < truck.r + 2) return false;
       for (const o of this.game.obstacles) {
         if (o.rect) {
+          if (o.truckOnly) continue;
+          // y-ranged rects only reject spawns on their own floor
+          if (o.y0 !== undefined && !(fy < o.y1 && fy + 1.7 > o.y0)) continue;
           if (x > o.rect[0] - 0.6 && x < o.rect[2] + 0.6 &&
-              y > o.rect[1] - 0.6 && y < o.rect[3] + 0.6) return false;
+              z > o.rect[1] - 0.6 && z < o.rect[3] + 0.6) return false;
           continue;
         }
-        if (Math.hypot(x - o.x, y - o.z) < o.r + 0.6) return false;
+        if (o.skip) continue;
+        if (Math.hypot(x - o.x, z - o.z) < o.r + 0.6) return false;
       }
-      return !this.zombies.some((o) => o.active && Math.hypot(x - o.pos.x, y - o.pos.z) < 2.5);
+      return !this.zombies.some((o) => o.active && Math.hypot(x - o.pos.x, z - o.pos.z) < 2.5
+        && Math.abs((o.footY || 0) - fy) < 2);
     };
     let spot = null;
-    let pMin = 24;
     // item 6: spawn tables — points can carry a weight + max player
-    // distance (interior/ambush points fire only when the player is
-    // close enough to matter). Fallback: any clear point.
+    // distance + foot height (interior/upper-floor points fire only when
+    // the player is close enough to matter). Fallback: any clear point.
     const tables = this.spawnTables;
     for (let k = 0; k < 30 && !spot; k++) {
       let p;
+      let pMin = 24;
       if (tables && Math.random() < 0.62) {
         // weighted pick: interior/ambush points stay dormant until the
         // player is within their trigger range, then spawn even close
         // (behind walls / inside rooms) with their own minDist
-        const near = tables.filter((t) => Math.hypot(t.point.x - pp.x, t.point.y - pp.z) < (t.trigger || 999));
+        const near = tables.filter((t) => Math.hypot(t.point.x - pp.x, t.point.z - pp.z) < (t.trigger || 999));
         const pool = near.length ? near : tables;
         const total = pool.reduce((s, t) => s + (t.weight || 1), 0);
         let r = Math.random() * total;
@@ -525,8 +540,9 @@ export class ZombieManager {
         p = this.spawnPoints[Math.floor(Math.random() * this.spawnPoints.length)];
       }
       const x = p.x + (Math.random() - 0.5) * 4;
-      const y = p.z + (Math.random() - 0.5) * 4;
-      if (isWalkable(x, y) && clear(x, y, pMin)) spot = { x, y };
+      const z = p.z + (Math.random() - 0.5) * 4;
+      const fy = p.y || 0;
+      if (isWalkable(x, z) && clear(x, z, pMin, fy)) spot = { x, z, fy };
     }
     if (!spot) return false;
 
@@ -534,11 +550,13 @@ export class ZombieManager {
     if (this.supersLeft > 0 && this.superReady
         && !this.zombies.some((x) => x.variant === 'X' && x.active)
         && Math.random() < 0.22) {
-      const s = this.spawnSuperAt(spot.x, spot.y);
+      const s = this.spawnSuperAt(spot.x, spot.z, { y: spot.fy });
       if (s) { this.supersLeft--; this.game.onSuper?.(); return true; }
     }
 
-    z.pos.set(spot.x, 0, spot.y);
+    z.pos.set(spot.x, spot.fy + 1.0, spot.z);
+    z.footY = spot.fy;
+    z.vy = 0;
     // wave scaling + special types: runners (fast, frail), tanks (big, slow, tough)
     const w = Math.max(1, this.wave);
     let hpm = 1 + 0.1 * (w - 1), spm = Math.min(1.35, 1 + 0.03 * (w - 1)), sc = 1;
@@ -551,7 +569,7 @@ export class ZombieManager {
     z.active = true;
     z.deadT = 0; z.staggerT = 0; z.attackCd = 0; z.lungeT = -1;
     z.holder.visible = true;
-    z.holder.position.copy(z.pos);
+    z.holder.position.set(spot.x, spot.fy, spot.z);
     z.holder.rotation.set(0, Math.random() * Math.PI * 2, 0);
     z.yaw = z.targetYaw = z.holder.rotation.y;
 
@@ -573,9 +591,17 @@ export class ZombieManager {
     this.wave++;
     this.game.onHostWave?.(this.wave);   // co-op: host pushes the wave to the room
     const w = this.wave;
-    this.toSpawn = 6 + 3 * w;
+    const cfg = CONFIG.zombies;
+    // zones scale the horde up (waveScale) and throw MASSIVE HORDES
+    // every N waves — the whole map closes in from every direction
+    this.toSpawn = Math.round((6 + 3 * w) * (cfg.waveScale || 1));
     this.tanksLeft = w % 3 === 0 ? 1 + Math.floor(w / 6) : 0;
     this.supersLeft = w >= 3 ? (w >= 6 ? 2 : 1) : 0;   // brutes join from wave 3
+    this._horde = !!(cfg.horde && w % cfg.horde.every === 0);
+    if (this._horde) {
+      this.toSpawn += cfg.horde.size || 10;
+      this.game.onWave?.({ type: 'horde', wave: w, total: this.toSpawn });
+    }
     if (w % 5 === 0 && this.superReady) this._spawnBoss();   // boss wave
     this.wState = 'run';
     this.spawnTimer = 0.3;
@@ -631,7 +657,7 @@ export class ZombieManager {
       if (z.state === STATE.DEAD) continue;
       out.push({
         id: z.netid, x: +z.pos.x.toFixed(1), z: +z.pos.z.toFixed(1),
-        yaw: +z.yaw.toFixed(1),
+        yaw: +z.yaw.toFixed(1), fy: +(z.footY || 0).toFixed(1),
         state: NAMES[z.state] || 'walk',
         hp: Math.max(0, Math.min(100, Math.round((z.hp / z.maxHp) * 100)))
       });
@@ -653,14 +679,15 @@ export class ZombieManager {
         if (z.boss) this.game.onBossHp?.(null);
         continue;
       }
-      z.pos.set(s.x, 0, s.z);
+      z.pos.set(s.x, (s.fy || 0) + 1.0, s.z);
+      z.footY = s.fy || 0;
       z.yaw = z.targetYaw = s.yaw;
       z.hp = (s.hp / 100) * z.maxHp;
       if (z.boss) this.game.onBossHp?.(z);   // client boss bar from the stream
       z.state = s.state === 'attack' ? STATE.ATTACK : s.state === 'chase' ? STATE.CHASE : STATE.WANDER;
       z.active = true;                     // host says it exists — render it
       z.holder.visible = true;
-      z.holder.position.set(s.x, z.pos.y, s.z);
+      z.holder.position.set(s.x, z.footY, s.z);
       z.holder.rotation.y = s.yaw;
     }
     // host pruned them — retire local strays so nothing lingers
@@ -819,7 +846,10 @@ export class ZombieManager {
     const z = this.zombies.find((q) => !q.active && q.variant !== 'X')
       || this.zombies.find((q) => q.state === 3 && q.variant !== 'X');
     if (!z) return null;
-    z.pos.set(x, 0, zc);
+    const fy = opts.y || 0;
+    z.pos.set(x, fy + 1.0, zc);
+    z.footY = fy;
+    z.vy = 0;
     const hp = opts.hp ?? CONFIG.zombies.hp * 1.1;
     z.hp = z.maxHp = hp;
     z.speed = CONFIG.zombies.chaseMin + Math.random() * (CONFIG.zombies.chaseMax - CONFIG.zombies.chaseMin);
@@ -828,7 +858,7 @@ export class ZombieManager {
     z.active = true;
     z.deadT = 0; z.staggerT = 0; z.attackCd = 0; z.lungeT = -1;
     z.holder.visible = true;
-    z.holder.position.copy(z.pos);
+    z.holder.position.set(x, fy, zc);
     z.holder.rotation.set(0, Math.random() * Math.PI * 2, 0);
     z.yaw = z.targetYaw = z.holder.rotation.y;
     return z;
@@ -856,7 +886,9 @@ export class ZombieManager {
       if (this.toSpawn > 0 && this.spawnTimer <= 0 && active < this.cap) {
         const ok = this._spawnOne(this.time) !== false;
         if (ok) this.toSpawn--;
-        const gap = Math.max(1.4, cfg.spawnInterval - 0.45 * this.wave);
+        // horde waves pour in at double pace
+        let gap = Math.max(1.4, cfg.spawnInterval - 0.45 * this.wave);
+        if (this._horde) gap *= 0.5;
         this.spawnTimer = ok ? gap * (0.7 + Math.random() * 0.6) : 1;
       }
       if (this.toSpawn === 0 && active === 0) this._endWave();
@@ -897,7 +929,10 @@ export class ZombieManager {
           for (let k = 0; k < 8; k++) {
             const tx = z.pos.x + (Math.random() - 0.5) * 14;
             const tz = z.pos.z + (Math.random() - 0.5) * 14;
-            if (isWalkable(tx, tz)) { wx = tx; wz = tz; break; }
+            if (!isWalkable(tx, tz)) continue;
+            // floor-locked: wandering never walks a zombie off its storey
+            const wy = groundAt(tx, tz, z.footY, 0.8);
+            if (Math.abs(wy - z.footY) < 1.5) { wx = tx; wz = tz; break; }
           }
           z.waypoint.set(wx, 0, wz);
         }
@@ -906,14 +941,30 @@ export class ZombieManager {
 
       } else if (z.state === STATE.CHASE) {
         if (!playerAlive) { z.state = STATE.WANDER; continue; }
+        // vertical combat: on another storey? route to the nearest
+        // stairwell, climb it (the ramp sample lifts the feet), resume
+        const pf = playerPos.y - 1.7;              // player foot height
+        const dy = pf - z.footY;
+        let tx = playerPos.x, tz = playerPos.z;
+        if (dy > 1.5 || dy < -1.5) {
+          const st = nearestStair(z.pos.x, z.pos.z, z.footY, Math.sign(dy));
+          if (st) {
+            const r = st.r;
+            const onRamp = z.pos.x >= r[0] - 0.4 && z.pos.x <= r[2] + 0.4
+              && z.pos.z >= r[1] - 0.4 && z.pos.z <= r[3] + 0.4;
+            const nearEntry = Math.hypot(z.pos.x - st.entry[0], z.pos.z - st.entry[1]) < 1.2;
+            const tgt = (onRamp || nearEntry) ? st.far : st.entry;
+            tx = tgt[0]; tz = tgt[1];
+          }
+        }
         if (z.variant === 'D') {
           // blind hunter: slow shamble until 7 m, then burst-crawl
           const sp = dist < 8 ? z.speed * 1.9 : z.speed * 0.7;
-          this._moveToward(z, playerPos, sp, dt);
+          this._moveToward(z, { x: tx, z: tz }, sp, dt);
           this._crawlBob(z, dt, sp);
         } else {
           const sp = dist < 10 ? z.speed : z.speed * 0.85;
-          this._moveToward(z, playerPos, sp, dt);
+          this._moveToward(z, { x: tx, z: tz }, sp, dt);
           this._play(z, dist < 10 ? 'run' : 'walk', dist < 10 ? 1.0 : 0.85);
           if (z.variant === 'X') this._superStride(z, dist < 10 ? 1.35 : 1);
         }
@@ -950,7 +1001,7 @@ export class ZombieManager {
               z.pos.addScaledVector(fwd, dt * 3.2 * Math.sin(Math.min(k, 1) * Math.PI));
             } else {
               z.lungeT = -1;
-              z.holder.position.y = 0;
+              z.holder.position.y = z.footY;
               if (z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.7) {
                 const base = cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]);
                 this.game.damagePlayer(base * (z.boss ? 2.2 : z.variant === 'X' ? 1.7 : 1), z.pos);
@@ -966,14 +1017,21 @@ export class ZombieManager {
       // never leave the walkable district network
       if (!isWalkable(z.pos.x, z.pos.z)) { z.pos.x = prevX; z.pos.z = prevZ; }
 
+      // -------- vertical: feet follow the surface (stairs, floors, roofs)
+      const gy = groundAt(z.pos.x, z.pos.z, z.footY, 0.8);
+      if (gy > z.footY) z.footY = Math.min(gy, z.footY + 10 * dt);
+      else if (gy < z.footY) z.footY = Math.max(gy, z.footY - 14 * dt);
+      z.pos.y = z.footY + 1.0;                    // chest height for 3D ranges
+
       // face movement direction (smoothed)
-      let dy = z.targetYaw - z.yaw;
-      while (dy > Math.PI) dy -= Math.PI * 2;
-      while (dy < -Math.PI) dy += Math.PI * 2;
-      z.yaw += dy * Math.min(1, 8 * dt);
+      let dy2 = z.targetYaw - z.yaw;
+      while (dy2 > Math.PI) dy2 -= Math.PI * 2;
+      while (dy2 < -Math.PI) dy2 += Math.PI * 2;
+      z.yaw += dy2 * Math.min(1, 8 * dt);
       z.holder.rotation.y = z.yaw;
       z.holder.position.x = z.pos.x;
       z.holder.position.z = z.pos.z;
+      z.holder.position.y = z.footY;
 
       if (z.mixer) z.mixer.update(dt);
     }
@@ -1026,25 +1084,27 @@ export class ZombieManager {
 
   _crawlBob(z, dt, speed) {
     if (z.variant === 'D') {
-      z.holder.position.y = Math.abs(Math.sin(this.time * speed * 3)) * 0.05;
+      z.holder.position.y = z.footY + Math.abs(Math.sin(this.time * speed * 3)) * 0.05;
       z.holder.rotation.z = Math.sin(this.time * speed * 3) * 0.06;
     } else if (!z.mixer) {
-      z.holder.position.y = Math.abs(Math.sin(this.time * speed * 2.4)) * 0.04;
+      z.holder.position.y = z.footY + Math.abs(Math.sin(this.time * speed * 2.4)) * 0.04;
     }
   }
 
   /** procedural run cycle for the skeletal-less brute (variant X) */
   _superStride(z, intensity = 1) {
     const t = this.time * z.speed * 2.6 * intensity;
-    z.holder.position.y = Math.abs(Math.sin(t)) * 0.09;
+    z.holder.position.y = z.footY + Math.abs(Math.sin(t)) * 0.09;
     z.holder.rotation.x = 0.14 + Math.sin(t * 2) * 0.03;   // hunched charge
     z.holder.rotation.z = Math.sin(t) * 0.05;
   }
 
   _collide(z, truck) {
-    // obstacle circles + building rectangles (static world)
+    // obstacle circles + building rectangles (static world).
+    // y-ranged rects only block bodies standing on their own floor.
     for (const o of this.game.obstacles) {
       if (o.rect) {
+        if (o.truckOnly || !gateCheck(o, z.footY)) continue;
         const r = resolveRect(z.pos.x, z.pos.z, 0.4, o.rect);
         if (r) { z.pos.x = r[0]; z.pos.z = r[1]; }
         continue;

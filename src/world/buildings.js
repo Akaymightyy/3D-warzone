@@ -141,42 +141,57 @@ export function buildBuildings(scene, shootables, obstacles = []) {
   }
 
   // --------------------------------------------------- ruin roofscape row
-  // darker taller blocks rising behind the danger-zone ruins
-  const roofGeos = [];
-  const rr = mulberry(999);
-  const roofSpots = [
-    [-28, -48], [-14, -56], [-24, -68], [-10, -80], [16, -56], [28, -70],
-    [-62, -74], [-50, -84], [40, -78], [62, -48]
-  ];
-  for (let i = 0; i < roofSpots.length; i++) {
-    const [x, z] = roofSpots[i];
-    const w = 8 + rr() * 8, h = 14 + rr() * 12, d = 9 + rr() * 8;
-    const g = new THREE.BoxGeometry(w, h, d);
-    const px = x + (rr() - 0.5) * 4, pz = z + (rr() - 0.5) * 4;
-    g.translate(px, h / 2, pz);
-    solid(px, pz, w, d);
-    roofGeos.push(g);
+  // darker taller blocks rising behind the danger-zone ruins.
+  // Zone-parameterized: skyline.roofscape === null skips it, otherwise
+  // { spots, color } replaces the sector-7 defaults (untouched zones keep
+  // the original row exactly).
+  const SK = CONFIG.skyline || {};
+  const RS = SK.roofscape;
+  if (RS !== null) {
+    const roofGeos = [];
+    const rr = mulberry(RS?.seed ?? 999);
+    const roofSpots = RS?.spots || [
+      [-28, -48], [-14, -56], [-24, -68], [-10, -80], [16, -56], [28, -70],
+      [-62, -74], [-50, -84], [40, -78], [62, -48]
+    ];
+    for (let i = 0; i < roofSpots.length; i++) {
+      const [x, z] = roofSpots[i];
+      const w = (RS?.wMin ?? 8) + rr() * (RS?.wVar ?? 8),
+        h = (RS?.hMin ?? 14) + rr() * (RS?.hVar ?? 12),
+        d = (RS?.dMin ?? 9) + rr() * (RS?.dVar ?? 8);
+      const g = new THREE.BoxGeometry(w, h, d);
+      const px = x + (rr() - 0.5) * 4, pz = z + (rr() - 0.5) * 4;
+      g.translate(px, h / 2, pz);
+      solid(px, pz, w, d);
+      roofGeos.push(g);
+    }
+    const roofscape = new THREE.Mesh(
+      mergeGeometries(roofGeos),
+      new THREE.MeshStandardMaterial({ color: RS?.color ?? 0x6a6157, roughness: 1 })
+    );
+    scene.add(roofscape);
   }
-  const roofscape = new THREE.Mesh(
-    mergeGeometries(roofGeos),
-    new THREE.MeshStandardMaterial({ color: 0x6a6157, roughness: 1 })
-  );
-  scene.add(roofscape);
 
   // ------------------------------------------------------------- skyline
-  // ring of distant towers around the whole district map
+  // ring of distant towers around the whole district map — parameterized
+  // per zone (count/heights/colour/seed); defaults = sector 7
   const skGeos = [];
-  const sr = mulberry(1234);
+  const RG = SK.ring || {};
+  const sr = mulberry(RG.seed ?? 1234);
   const ring = [];
-  for (let i = 0; i < 46; i++) {
+  const ringCount = RG.count ?? 46;
+  const ringW = RG.width ?? 240, ringOut = RG.out ?? 102, ringSpread = RG.spread ?? 36;
+  for (let i = 0; i < ringCount; i++) {
     const side = i % 4;
-    if (side === 0) ring.push([(sr() - 0.5) * 240, -102 - sr() * 36]);       // south
-    else if (side === 1) ring.push([(sr() - 0.5) * 240, 44 + sr() * 36]);    // north
-    else if (side === 2) ring.push([-78 - sr() * 36, -90 + sr() * 128]);     // west
-    else ring.push([78 + sr() * 36, -90 + sr() * 128]);                      // east
+    if (side === 0) ring.push([(sr() - 0.5) * ringW, -ringOut - sr() * ringSpread]);
+    else if (side === 1) ring.push([(sr() - 0.5) * ringW, ringOut - 58 + sr() * ringSpread]);
+    else if (side === 2) ring.push([-ringOut + 28 - sr() * ringSpread, -90 + sr() * 128]);
+    else ring.push([ringOut - 28 + sr() * ringSpread, -90 + sr() * 128]);
   }
   for (const [x, z] of ring) {
-    const w = 8 + sr() * 16, h = 22 + sr() * 40, d = 8 + sr() * 14;
+    const w = (RG.wMin ?? 8) + sr() * (RG.wVar ?? 16),
+      h = (RG.hMin ?? 22) + sr() * (RG.hVar ?? 40),
+      d = (RG.dMin ?? 8) + sr() * (RG.dVar ?? 14);
     const g = new THREE.BoxGeometry(w, h, d);
     g.translate(x, h / 2, z);
     skGeos.push(g);
@@ -184,36 +199,38 @@ export function buildBuildings(scene, shootables, obstacles = []) {
   }
   const skyline = new THREE.Mesh(
     mergeGeometries(skGeos),
-    new THREE.MeshStandardMaterial({ color: 0x7b8288, roughness: 1 })
+    new THREE.MeshStandardMaterial({ color: RG.color ?? 0x7b8288, roughness: 1 })
   );
   scene.add(skyline);
 
   // --------------------------------------------------- broken hero tower
-  const bt = CONFIG.skyline.brokenTower;
-  const tower = new THREE.Mesh(
-    new THREE.BoxGeometry(...bt.size),
-    new THREE.MeshStandardMaterial({ color: 0x707880, roughness: 1 })
-  );
-  tower.position.set(bt.position[0], bt.size[1] / 2, bt.position[2]);
-  tower.rotation.z = bt.lean;
-  solid(bt.position[0], bt.position[2], bt.size[0] + 3, bt.size[2]);
-  scene.add(tower);
+  if (SK.brokenTower) {
+    const bt = SK.brokenTower;
+    const tower = new THREE.Mesh(
+      new THREE.BoxGeometry(...bt.size),
+      new THREE.MeshStandardMaterial({ color: 0x707880, roughness: 1 })
+    );
+    tower.position.set(bt.position[0], bt.size[1] / 2, bt.position[2]);
+    tower.rotation.z = bt.lean;
+    solid(bt.position[0], bt.position[2], bt.size[0] + 3, bt.size[2]);
+    scene.add(tower);
 
-  // snapped-off top slab
-  const top = new THREE.Mesh(
-    new THREE.BoxGeometry(bt.size[0] * 0.7, 4, bt.size[2] * 0.7),
-    new THREE.MeshStandardMaterial({ color: 0x7d858c, roughness: 1 })
-  );
-  top.position.set(bt.position[0] + 2.4, bt.size[1] + 1.2, bt.position[2] + 1);
-  top.rotation.z = bt.lean + 0.16;
-  top.rotation.x = 0.1;
-  scene.add(top);
+    // snapped-off top slab
+    const top = new THREE.Mesh(
+      new THREE.BoxGeometry(bt.size[0] * 0.7, 4, bt.size[2] * 0.7),
+      new THREE.MeshStandardMaterial({ color: 0x7d858c, roughness: 1 })
+    );
+    top.position.set(bt.position[0] + 2.4, bt.size[1] + 1.2, bt.position[2] + 1);
+    top.rotation.z = bt.lean + 0.16;
+    top.rotation.x = 0.1;
+    scene.add(top);
+  }
 
   // ------------------------------------------- M01 rescue safehouse
-  // Two-room enterable house from CONFIG.rescueHouse. Every wall segment
-  // is its own shootable mesh + obstacle rect; the door gaps between the
-  // rects stay open so the player, zombies and the hostage can walk
-  // through them. Interior: floor, partial roof (light), furniture.
+  // Two-room enterable house from CONFIG.rescueHouse (set by the Ashford
+  // zone's open houses). Every wall segment is its own shootable mesh +
+  // obstacle rect; the door gaps between the rects stay open so the
+  // player, zombies and the hostage can walk through them.
   buildRescueHouse(scene, shootables, obstacles);
 
   return {};
