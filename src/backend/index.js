@@ -97,7 +97,11 @@ export async function initBackend() {
   // 1) Anonymous sign-in. If the provider is not enabled we fall back to a
   //    local id — writes will then fail until Anonymous Auth is switched on.
   try {
-    const cred = await withTimeout(auth.signInAnonymously(_auth), 7000, 'auth');
+    // wait for the saved session to load; signInAnonymously() would otherwise
+    // replace a signed-in Google/email account with a fresh guest on every launch
+    try { await withTimeout(_auth.authStateReady(), 4000, 'auth-restore'); } catch { /* keep going */ }
+    const cred = _auth.currentUser ? { user: _auth.currentUser }
+      : await withTimeout(auth.signInAnonymously(_auth), 7000, 'auth');
     state.uid = cred.user.uid;
     state.anonymousAuth = true;
   } catch (err) {
