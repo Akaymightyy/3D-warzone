@@ -1,0 +1,15 @@
+import { Server } from '@colyseus/core';
+import { WebSocketTransport } from '@colyseus/ws-transport';
+import http from 'node:http';
+import { WarzoneRoom } from './WarzoneRoom.js';
+
+const port = Number(process.env.PORT) || 2567;
+const server = http.createServer((req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*'); // browser (Vercel site) -> this server
+  res.setHeader('Access-Control-Allow-Headers', '*');
+  if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+  if (req.url === '/' || req.url === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('warzone ok'); }
+});
+const gameServer = new Server({ transport: new WebSocketTransport({ server }) });
+gameServer.define('warzone', WarzoneRoom);
+gameServer.listen(port).then(() => console.log(`[warzone] listening on :${port}`));
