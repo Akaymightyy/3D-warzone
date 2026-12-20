@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>bake</title>
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from './FBXLoaderPatched.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+window.api = { THREE, FBXLoader, GLTFLoader, MeshoptDecoder };
+window.ready = true;
+</script>
