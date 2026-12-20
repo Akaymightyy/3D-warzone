@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CONFIG } from '../config.js';
 import { isWalkable } from '../world/nav.js';
+import { collideBody } from '../world/collide.js';
 import { autoRig } from './autorig.js';
 import { Locomotion } from './locomotion.js';
 
@@ -280,6 +281,7 @@ export class Robots {
     const nx = r.pos.x + (dx / d) * step, nz = r.pos.z + (dz / d) * step;
     if (!isWalkable(nx, nz)) return false;
     r.pos.x = nx; r.pos.z = nz;
+    collideBody(this.game.obstacles, r.pos, 0.6, r.pos.y || 0);   // walls + props are solid
     r.yaw = Math.atan2(dx, dz);
     return true;
   }

@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { isWalkable } from '../world/nav.js';
+import { collideBody } from '../world/collide.js';
 import { buildSoldier } from '../ui/opview.js';
 
 const V = THREE.Vector3;
@@ -338,6 +339,7 @@ export class Soldiers {
       else return false;
     }
     s.pos.x = nx; s.pos.z = nz;
+    collideBody(this.game.obstacles, s.pos, 0.42, s.pos.y || 0);   // walls + props are solid
     s.yaw = Math.atan2(dx, dz);
     return true;
   }

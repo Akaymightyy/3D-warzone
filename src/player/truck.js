@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { isWalkable, circleRectOverlap } from '../world/nav.js';
+import { driveSpeed, steerHeading, bodyCircles } from './vehicle-dyn.js';
 
 export class Truck {
   /** @param ctx { scene, game, audio } */
@@ -209,9 +210,8 @@ export class Truck {
 
   /** how far the body (centre + nose) overlaps solids or the map edge */
   _depth(x, z, heading) {
-    const nose = [x + Math.sin(heading) * 1.7, z + Math.cos(heading) * 1.7];
     let total = 0;
-    for (const [px, pz, pr] of [[x, z, 1.1], [nose[0], nose[1], 0.95]]) {
+    for (const [px, pz, pr] of bodyCircles(x, z, heading, 1.6, 1.1)) {
       for (const o of this.game.obstacles) {
         let d;
         if (o.rect) {
@@ -308,22 +308,13 @@ export class Truck {
 
     if (this.driver) {
       // ---- arcade drive
-      const accel = input.throttle > 0 ? C.accel : (input.throttle < 0 ? C.accel * 0.8 : 0);
-      if (input.throttle !== 0) {
-        this.speed += accel * input.throttle * dt;
-      } else {
-        this.speed = THREE.MathUtils.lerp(this.speed, 0, 1 - Math.exp(-1.8 * dt));
-      }
-      this.speed = THREE.MathUtils.clamp(this.speed, -C.maxRev, C.maxFwd);
+      this.speed = driveSpeed(this.speed, input.throttle, C.accel, C.maxFwd, C.maxRev, dt);
 
-      // ---- steering: smoothed input, authority ramps in then eases off
-      // near top speed so the truck feels planted, inverts in reverse
+      // ---- steering: smoothed input, bicycle-model yaw (tight when slow, planted when fast)
       this.steerSm = THREE.MathUtils.lerp(this.steerSm ?? 0, input.steer, 1 - Math.exp(-9 * dt));
-      const speedK = Math.min(1, Math.abs(this.speed) / 5);
-      const steerAuth = speedK * (1 - 0.4 * Math.abs(this.speed) / C.maxFwd);
       const oldHeading = this.heading;
       const now = this._depth(this.pos.x, this.pos.z, oldHeading);
-      const heading = oldHeading - this.steerSm * steerAuth * 2.0 * dt * Math.sign(this.speed || 1);
+      const heading = steerHeading(oldHeading, this.speed, this.steerSm, C.maxFwd, dt);
 
       // ---- move, turning included, only if it doesn't push further into
       // something. Otherwise drop the turn or slide along the wall, so the

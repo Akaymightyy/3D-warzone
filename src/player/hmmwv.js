@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { isWalkable, circleRectOverlap } from '../world/nav.js';
+import { driveSpeed, steerHeading, bodyCircles } from './vehicle-dyn.js';
 
 const V = THREE.Vector3;
 const LEN = 5.4;          // world length of the HMMWV body
@@ -324,9 +325,8 @@ export class HMMWVs {
 
   /** overlap depth of the body against solids — used for slide + unstick */
   _depth(h, x, z, heading) {
-    const nose = [x + Math.sin(heading) * 1.9, z + Math.cos(heading) * 1.9];
     let total = 0;
-    for (const [px, pz, pr] of [[x, z, 1.2], [nose[0], nose[1], 1.0]]) {
+    for (const [px, pz, pr] of bodyCircles(x, z, heading, 1.6, 1.2)) {
       for (const o of this.game.obstacles) {
         let d;
         if (o.rect) {
@@ -453,18 +453,12 @@ export class HMMWVs {
 
     if (h.driver) {
       // ---- arcade drive (same feel as the truck, slightly heavier)
-      const accel = input.throttle > 0 ? CONFIG.truck.accel * 0.92
-        : (input.throttle < 0 ? CONFIG.truck.accel * 0.78 : 0);
-      if (input.throttle !== 0) h.speed += accel * input.throttle * dt;
-      else h.speed = THREE.MathUtils.lerp(h.speed, 0, 1 - Math.exp(-1.8 * dt));
-      h.speed = THREE.MathUtils.clamp(h.speed, -CONFIG.truck.maxRev, CONFIG.truck.maxFwd);
+      h.speed = driveSpeed(h.speed, input.throttle, CONFIG.truck.accel * 0.92, CONFIG.truck.maxFwd, CONFIG.truck.maxRev, dt);
 
       h.steerSm = THREE.MathUtils.lerp(h.steerSm, input.steer, 1 - Math.exp(-9 * dt));
-      const speedK = Math.min(1, Math.abs(h.speed) / 5);
-      const steerAuth = speedK * (1 - 0.4 * Math.abs(h.speed) / CONFIG.truck.maxFwd);
       const oldHeading = h.heading;
       const now = this._depth(h, h.pos.x, h.pos.z, oldHeading);
-      const heading = oldHeading - h.steerSm * steerAuth * 2.0 * dt * Math.sign(h.speed || 1);
+      const heading = steerHeading(oldHeading, h.speed, h.steerSm, CONFIG.truck.maxFwd, dt);
 
       h.heading = heading;
       this._forward(h, fwd);
