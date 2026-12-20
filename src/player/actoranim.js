@@ -1,0 +1,182 @@
+/**
+ * ACTOR ANIMATION STATE MACHINE — plays the baked retargeted clips from
+ * public/anims/<rig>.json (tools/bake) on a live actor, driven by REAL
+ * gameplay state: ground speed picks idle/walk/run/sprint, damage picks
+ * hit reactions / knockdowns, combat picks attacks, death picks the death
+ * clip. Nothing here is random decoration.
+ *
+ * - smooth crossfades on every transition (0.08-0.24 s)
+ * - movement synchronisation: each locomotion clip carries its authored
+ *   speed (m/s) from the bake, so timeScale = real speed / authored speed
+ *   keeps the feet planted under the body (no sliding, no snapping)
+ * - one-shots (attack / hit / knock / getup / die) clamp when finished
+ *   and report back through onDone so AI can resume or chain
+ * - graceful fallback: when the JSON is missing the caller keeps its
+ *   legacy animation path (mixer from the GLB's own clips / procedural)
+ */
+import * as THREE from 'three';
+import { loadRigClips } from './animlib.js';
+
+export class ActorAnim {
+  /**
+   * @param root   the model the tracks target (bone names resolved inside)
+   * @param rig    rig key: zombie_a | zombie_b | zombie_c | military_male_03 |
+   *               business_male_01 | army_frank
+   * @param kind   'z' (z_* clips) or 's' (s_* clips)
+   */
+  constructor(root, rig, kind) {
+    this.k = kind;
+    this.root = root;
+    this.mixer = null;
+    this.clips = null;
+    this.meta = null;
+    this.cur = null;
+    this.curName = '';
+    this._finT = 0;
+    this._finCb = null;
+    this._loco = '';
+    this._locoTs = 1;
+    this.ready = loadRigClips(rig).then((lib) => {
+      if (!lib || !Object.keys(lib.clips).length) return null;
+      this.mixer = new THREE.AnimationMixer(root);
+      this.clips = lib.clips;
+      this.meta = lib.meta;
+      return this;
+    }).catch(() => null);
+  }
+
+  get ok() { return !!this.mixer; }
+  get busy() { return this._finT > 0; }        // a one-shot is still playing
+  has(state) { return !!(this.clips && this.clips[this._name(state)]); }
+  _name(state) { return `${this.k}_${state}`; }
+  _meta(state) { return this.meta[this._name(state)] || {}; }
+
+  /** hard reset (recycle/respawn): drop the one-shot and stand idle */
+  reset() {
+    if (!this.mixer) return;
+    if (this.cur) { this.cur.stop(); this.cur = null; }
+    this.curName = '';
+    this._loco = '';
+    this._finT = 0;
+    this._finCb = null;
+    this.play('idle', { fade: 0 });
+  }
+
+  /**
+   * Play a state with a crossfade.
+   * opts: { fade, once, timeScale, onDone }
+   */
+  play(state, opts = {}) {
+    const name = this._name(state);
+    if (!this.mixer || !this.clips[name]) return false;
+    const a = this.mixer.clipAction(this.clips[name]);
+    if (this.cur === a && !opts.force) {
+      a.timeScale = opts.timeScale ?? a.timeScale;
+      return true;
+    }
+    const fade = opts.fade ?? 0.18;
+    a.reset();
+    if (opts.once) { a.setLoop(THREE.LoopOnce, 0); a.clampWhenFinished = true; }
+    a.timeScale = opts.timeScale ?? 1;
+    a.play();
+    if (this.cur && this.cur !== a) a.crossFadeFrom(this.cur, fade, true);
+    this.cur = a;
+    this.curName = name;
+    const dur = this.meta[name].dur || a.getClip().duration;
+    this._finT = opts.once ? dur / a.timeScale : 0;
+    this._finCb = opts.onDone || null;
+    return true;
+  }
+
+  /**
+   * Locomotion picker from the REAL ground speed (m/s). Band thresholds are
+   * caller-tunable (zombies lumber: run above 1.7 m/s; soldiers sprint).
+   * Smooths timeScale so speed changes lean the stride instead of snapping.
+   */
+  locomotion(speed, opts = {}) {
+    if (!this.mixer || this.busy) return this.curName;
+    let st, ts = 1;
+    if (opts.crouch) {
+      st = speed > 0.35 && this.has('cwalk') ? 'cwalk' : 'cidle';
+      if (st === 'cwalk') ts = speed / (this._meta('cwalk').speed || 1.1);
+    } else {
+      const walkTop = opts.walkTop ?? 2.4;
+      const runTop = opts.runTop ?? 5.2;
+      if (speed < 0.35) { st = 'idle'; }
+      else if (speed <= walkTop && this.has('walk')) {
+        st = 'walk'; ts = speed / (this._meta('walk').speed || 1.5);
+      } else if (speed <= runTop && this.has('run')) {
+        st = 'run'; ts = speed / (this._meta('run').speed || 4);
+      } else if (this.has('sprint')) {
+        st = 'sprint'; ts = speed / (this._meta('sprint').speed || 5.5);
+      } else if (this.has('run')) {
+        st = 'run'; ts = speed / (this._meta('run').speed || 4);
+      } else {
+        st = this.has('walk') ? 'walk' : 'idle';
+        ts = st === 'walk' ? speed / (this._meta('walk').speed || 1.5) : 1;
+      }
+      ts = THREE.MathUtils.clamp(ts, 0.45, 1.7);
+    }
+    if (st !== this._loco) {
+      this.play(st, { fade: this._loco ? 0.22 : 0.05, timeScale: ts });
+      this._loco = st;
+      this._locoTs = ts;
+    } else {
+      // keep the stride glued to the ground speed
+      this._locoTs = THREE.MathUtils.lerp(this._locoTs, ts, 0.1);
+      if (this.cur) this.cur.timeScale = this._locoTs;
+    }
+    return st;
+  }
+
+  /** random combat strike (zombies): claw / claw / swipe / bite */
+  strike() {
+    const pool = ['claw', 'claw', 'swipe', 'bite'].filter((s) => this.has(s));
+    if (!pool.length) return false;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    return this.play(pick, {
+      once: true, fade: 0.12,
+      timeScale: pick === 'claw' ? 1.35 : pick === 'swipe' ? 1.15 : 1
+    });
+  }
+
+  /** hit reaction; heavy = knocked off the feet, then gets back up.
+   *  Light hits may interrupt a strike (feedback first) but never a
+   *  knockdown/getup/death. */
+  hurt(heavy = false) {
+    if (!this.mixer) return false;
+    const strikes = ['claw', 'swipe', 'bite'].map((s) => this._name(s));
+    if (this.busy && !heavy && !strikes.includes(this.curName)) return false;
+    if (heavy && this.has('knock')) {
+      return this.play('knock', {
+        once: true, fade: 0.1,
+        onDone: () => { if (this.has('getup')) this.play('getup', { once: true, fade: 0.18 }); }
+      });
+    }
+    const opts = ['hit', 'hithead'].filter((s) => this.has(s));
+    if (!opts.length) return false;
+    const pick = opts[Math.floor(Math.random() * opts.length)];
+    return this.play(pick, { once: true, fade: 0.08 });
+  }
+
+  /** death: play once and clamp (caller keeps the corpse pose) */
+  die() {
+    if (!this.mixer || !this.has('die')) return false;
+    this._loco = '';
+    return this.play('die', { once: true, fade: 0.14, timeScale: 1.05 });
+  }
+
+  /** advance the mixer; fires one-shot onDone callbacks */
+  update(dt) {
+    if (!this.mixer) return;
+    if (this._finT > 0) {
+      this._finT -= dt;
+      if (this._finT <= 0) {
+        const cb = this._finCb;
+        this._finCb = null;
+        if (cb) cb(this.curName);
+      }
+    }
+    this.mixer.update(dt);
+  }
+}

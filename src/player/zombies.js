@@ -19,6 +19,7 @@ import { CONFIG } from '../config.js';
 import { isWalkable, resolveRect } from '../world/nav.js';
 import { steerAround } from '../world/collide.js';
 import { groundAt, gateCheck, nearestStair } from '../world/heights.js';
+import { ActorAnim } from './actoranim.js';
 
 const STATE = { WANDER: 0, CHASE: 1, ATTACK: 2, DEAD: 3 };
 
@@ -244,8 +245,24 @@ export class ZombieManager {
       pos: new THREE.Vector3(), waypoint: new THREE.Vector3(),
       attackCd: 0, staggerT: 0, deadT: 0, aiT: 0,
       lungeT: -1, homeY: 0, active: false,
-      footY: 0, vy: 0, _stair: null   // vertical world state
+      footY: 0, vy: 0, _stair: null,   // vertical world state
+      anim: null, _useBaked: false
     };
+
+    // baked animation state machine (z_idle/walk/run/claw/swipe/bite/hit/
+    // hithead/knock/die/getup retargeted onto this rig). Once it loads it
+    // REPLACES the GLB-clip mixer; the GLB clips stay as fallback so nothing
+    // breaks if the JSON fetch fails.
+    if (variant === 'A' || variant === 'B' || variant === 'C') {
+      const anim = new ActorAnim(obj, `zombie_${variant.toLowerCase()}`, 'z');
+      anim.ready.then((a) => {
+        if (a && a.ok && z.mixer) {
+          z.mixer.stopAllAction();
+          z._useBaked = true;
+        }
+      });
+      z.anim = anim;
+    }
     return z;
   }
 
@@ -442,6 +459,7 @@ export class ZombieManager {
     z.holder.position.set(x, fy, zc);
     z.holder.rotation.set(0, Math.random() * Math.PI * 2, 0);
     z.yaw = z.targetYaw = z.holder.rotation.y;
+    if (z.anim) z.anim.reset();
     return z;
   }
 
@@ -574,6 +592,7 @@ export class ZombieManager {
     z.holder.rotation.set(0, Math.random() * Math.PI * 2, 0);
     z.yaw = z.targetYaw = z.holder.rotation.y;
 
+    if (z.anim) z.anim.reset();
     if (z.mixer) {
       for (const k in z.act) z.act[k].stop();
       z.act.walk?.reset().fadeIn(0.25).play();
@@ -714,7 +733,7 @@ export class ZombieManager {
       if (!z.active) continue;
       if (z.state === STATE.DEAD) this._updateDead(z, dt);
       else if (z.pos.distanceTo(pp) > 42) this._animOnly(z, dt);
-      else if (z.mixer) z.mixer.update(dt);
+      else this._tickAnim(z, dt);
     }
   }
 
@@ -728,6 +747,18 @@ export class ZombieManager {
     if (z.boss) this.game.onBossHp?.(z);   // boss health bar tracks live damage
 
     if (z.state === STATE.WANDER) z.state = STATE.CHASE;   // shots attract
+
+    // baked hit reactions: light hits flinch, heavy hits knock the feet away
+    if (z._useBaked && z.anim && !z.anim.busy) {
+      const heavy = amount >= z.maxHp * 0.35 && !z.boss;
+      if (heavy) {
+        z.staggerT = 2.1;                  // knock 0.83 s + get up 1.5 s
+        z.anim.hurt(true);
+      } else {
+        z.anim.hurt(false);
+      }
+    }
+
     if (z.hp <= 0) { this._kill(z, hitPoint, credit); return true; }
 
     // hurt vocal
@@ -747,6 +778,10 @@ export class ZombieManager {
     }
     this.audio.zombieDeath();
 
+    if (z._useBaked && z.anim) {
+      z.anim.die();                       // baked death: fall + clamp, pose stays
+      return;
+    }
     if (z.mixer && z.act.dieBack) {
       // fall away from the player
       const dir = this._v1.subVectors(z.pos, this.game.playerPos);
@@ -867,6 +902,7 @@ export class ZombieManager {
     z.holder.position.set(x, fy, zc);
     z.holder.rotation.set(0, Math.random() * Math.PI * 2, 0);
     z.yaw = z.targetYaw = z.holder.rotation.y;
+    if (z.anim) z.anim.reset();
     return z;
   }
 
@@ -943,7 +979,7 @@ export class ZombieManager {
           z.waypoint.set(wx, 0, wz);
         }
         this._moveToward(z, z.waypoint, z.speed * 0.35, dt);
-        this._play(z, 'walk', 0.55);
+        this._loco(z, dt, z.speed * 0.35);
 
       } else if (z.state === STATE.CHASE) {
         if (!playerAlive) { z.state = STATE.WANDER; continue; }
@@ -982,7 +1018,7 @@ export class ZombieManager {
         } else {
           const sp = dist < 10 ? z.speed : z.speed * 0.85;
           this._moveToward(z, { x: tx, z: tz }, sp, dt);
-          this._play(z, dist < 10 ? 'run' : 'walk', dist < 10 ? 1.0 : 0.85);
+          this._loco(z, dt, sp);
           if (z.variant === 'X') this._superStride(z, dist < 10 ? 1.35 : 1);
         }
         if (dist < cfg.attackRange) z.state = STATE.ATTACK;
@@ -995,13 +1031,26 @@ export class ZombieManager {
           // damage lands mid-swing
           if (z.attackCd <= 0) {
             z.attackCd = cfg.attackCd;
-            this._play(z, 'attack', 1.0, true);
+            if (z._useBaked && z.anim) z.anim.strike();
+            else this._play(z, 'attack', 1.0, true);
             this.audio.zombieAttack();
             setTimeout(() => {
               if (z.state === STATE.ATTACK && z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.6) {
                 this.game.damagePlayer(cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]), z.pos);
               }
             }, 320);
+          }
+        } else if (z._useBaked && z.anim && z.variant !== 'X') {
+          // B/C got real strike clips from the bake: same lunge + strike sync
+          if (z.attackCd <= 0) {
+            z.attackCd = cfg.attackCd;
+            z.anim.strike();
+            this.audio.zombieAttack();
+            setTimeout(() => {
+              if (z.state === STATE.ATTACK && z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.6) {
+                this.game.damagePlayer(cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]), z.pos);
+              }
+            }, 300);
           }
         } else {
           // procedural lunge (variants B, C, D)
@@ -1050,7 +1099,7 @@ export class ZombieManager {
       z.holder.position.z = z.pos.z;
       z.holder.position.y = z.footY;
 
-      if (z.mixer) z.mixer.update(dt);
+      if (z._useBaked && z.anim) z.anim.update(dt);
     }
 
     // blood puffs
@@ -1065,6 +1114,12 @@ export class ZombieManager {
     }
   }
 
+  /** advance whichever animation layer is live (baked clips or GLB clips) */
+  _tickAnim(z, dt) {
+    if (z._useBaked && z.anim) { z.anim.update(dt); return; }
+    if (z.mixer) z.mixer.update(dt);
+  }
+
   _animOnly(z, dt) {
     // distance LOD: far zombies animate at ~8 Hz instead of every frame —
     // big mixer-time win on phones with a full street
@@ -1072,7 +1127,16 @@ export class ZombieManager {
     if (z._animT < 0.125) return;
     const step = z._animT;
     z._animT = 0;
-    if (z.mixer) z.mixer.update(step);
+    this._tickAnim(z, step);
+  }
+
+  /** pick the baked locomotion from real ground speed (fallback: legacy clips) */
+  _loco(z, dt, speed) {
+    if (z._useBaked && z.anim) {
+      if (!z.anim.busy) z.anim.locomotion(speed, { walkTop: 1.7 });
+      return;   // baked mixer ticks once at the end of the update loop
+    }
+    if (z.mixer) z.mixer.update(dt);
   }
 
   _play(z, key, timeScale = 1, once = false) {
@@ -1162,10 +1226,13 @@ export class ZombieManager {
 
   _updateDead(z, dt) {
     z.deadT += dt;
-    if (z.mixer && z.act.dieBack) {
+    if ((z._useBaked && z.anim?.has('die')) || z.act?.dieBack) {
       // death clip runs ~2 s then clamps — freeze the mixer after that
       // (corpses linger ~10 s; every wasted update costs skinning time)
-      if (z.deadT < 2.5) z.mixer.update(dt);
+      if (z.deadT < 2.5) {
+        if (z._useBaked && z.anim) z.anim.update(dt);
+        else if (z.mixer) z.mixer.update(dt);
+      }
       if (z.deadT > 10) this._recycle(z);      // keep corpses a while, then clear
       return;
     }
@@ -1184,6 +1251,7 @@ export class ZombieManager {
     z.holder.visible = false;
     z.holder.rotation.set(0, 0, 0);
     z.holder.position.set(0, 0, 0);
+    if (z.anim) z.anim.reset();
     if (z.mixer && z._cur) { z._cur.stop(); z._cur = null; }
   }
 
