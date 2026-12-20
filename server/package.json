@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "main": "index.js",
-  "scripts": { "start": "node index.js", "test": "node test.mjs" },
+  "scripts": { "build": "echo no build step",
+    "start": "node index.js", "test": "node test.mjs" },
   "engines": { "node": ">=18" },
   "dependencies": {
     "colyseus": "0.16.5",
