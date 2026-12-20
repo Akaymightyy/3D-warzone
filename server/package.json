@@ -5,7 +5,7 @@
   "type": "module",
   "main": "index.js",
   "scripts": { "build": "echo no build step",
-    "start": "node index.js", "test": "node test.mjs" },
+    "start": "node index.js", "test": "node test.mjs", "test:solo": "node solo.mjs" },
   "engines": { "node": ">=18" },
   "dependencies": {
     "colyseus": "0.16.5",

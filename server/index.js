@@ -17,6 +17,6 @@ const server = http.createServer((req, res) => {
   }
   if (req.url === '/' || req.url === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('warzone ok'); }
 });
-const gameServer = new Server({ transport: new WebSocketTransport({ server }) });
+const gameServer = new Server({ transport: new WebSocketTransport({ server, pingInterval: 8000, pingMaxRetries: 4 }) });
 gameServer.define('warzone', WarzoneRoom);
 gameServer.listen(port).then(() => console.log(`[warzone] listening on :${port}`));

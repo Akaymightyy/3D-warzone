@@ -81,8 +81,11 @@ export class WarzoneRoom extends Room {
     const p = this._by(client); if (!p || p.client !== client) return; // stale socket (replaced by a refresh)
     p.connected = false;
     if (!consented) {
-      try { await this.allowReconnection(client, RECONNECT_S); p.connected = true; p.client = client; client.send('reconnected', { zone: this.zone });
+      // an empty room would be destroyed at once: keep it alive while its only player may come back
+      this.autoDispose = false;
+      try { await this.allowReconnection(client, RECONNECT_S); this.autoDispose = true; p.connected = true; p.client = client; client.send('reconnected', { zone: this.zone });
         if (this.hostUid === p.uid) this.hostSession = client.sessionId; return; } catch { /* timed out */ }
+      this.autoDispose = true;
     }
     this.players.delete(p.uid);
     this.broadcast('left', { id: p.uid });
@@ -91,6 +94,7 @@ export class WarzoneRoom extends Room {
       if (n) { this.hostUid = n.uid; this.hostSession = n.client.sessionId; this.broadcast('host_changed', { id: n.uid }); }
     }
     this._checkGo();
+    if (this.clients.length === 0) this.disconnect();     // nobody left and nobody coming back
   }
 
   _by(c) { return this.players.get(c.userData?.uid); }
