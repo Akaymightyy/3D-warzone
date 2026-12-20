@@ -499,8 +499,8 @@ body.ctl-edit .btn.ctl-sel { outline: 2px solid #ffb43c; background: rgba(255,18
 .btn.melee { width: 50px; height: 50px; right: 120px; bottom: 300px; border-color: rgba(255,120,80,0.55); color: #ffb39a; }
 .btn.jump:active, .btn.melee:active { transform: scale(0.92); background: rgba(255,255,255,0.18); }
 @media (pointer: coarse) and (orientation: landscape) {
-  .btn.jump   { right: calc(44px + env(safe-area-inset-right)); bottom: 150px; }
-  .btn.melee  { right: calc(112px + env(safe-area-inset-right)); bottom: 178px; }
+  .btn.jump   { width: 64px; height: 64px; right: calc(40px + env(safe-area-inset-right)); bottom: 150px; }
+  .btn.melee  { width: 58px; height: 58px; right: calc(112px + env(safe-area-inset-right)); bottom: 180px; }
   .btn.weapon { width: 50px; height: 50px; right: calc(200px + env(safe-area-inset-right)); bottom: 6px; }
 }
 .slashfx { position: fixed; left: 50%; top: 50%; width: 62vmin; height: 62vmin; margin: -31vmin 0 0 -31vmin;

@@ -132,8 +132,8 @@ export class HUD {
           <div class="btn reload" id="btnReload">R</div>
           <div class="btn sprint" id="btnSprint">RUN</div>
           <div class="btn weapon" id="btnWeapon">SWAP</div>
-          <div class="btn jump" id="btnJump"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l7-7 7 7M5 21l7-7 7 7"/></svg></div>
-          <div class="btn melee" id="btnMelee"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M20.5 2.5c-5 .4-9.4 3.2-12 7.3l-1.6 2.7 1.6 1 .9-1.3 2.1 2.1-1.4.8 1 1.6 2.7-1.6C17 12.9 19.800 8.500 20.500 2.500zM4 17.600l2.400-2.400 2.400 2.400L6.400 20z"/></svg></div>
+          <div class="btn jump" id="btnJump"><svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="23" cy="11" r="3.8"/><path d="M18.4 10Q23 3.800 27.600 10"/><path d="M23 15l1 12"/><path d="M23.500 18L16.500 10.500M23.500 18l7-7.500"/><path d="M24 27l6.500 4-3 7M24 27l-6 5 3 7"/><path d="M14 44h20M19 41.500h10" stroke-width="1.800" opacity=".7"/></svg></div>
+          <div class="btn melee" id="btnMelee"><svg viewBox="0 0 48 48" width="42" height="42" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="12" r="3.800"/><path d="M11.400 11Q16 4 20.600 11"/><path d="M16 16l3 12"/><path d="M17.500 19.500L30 17"/><path d="M30 17l11-10M30 17l3.500-1.500" /><path d="M19 28l-6 12M19 28l8 8-1 5"/><path d="M17 20l-7 5"/><path d="M45 14Q43 30 27 35" stroke-width="1.800" stroke-dasharray="3 3" opacity=".8"/></svg></div>
           <div class="btn interact" id="btnInteract">USE</div>
           <div class="btn drive hidden" id="btnDrive">DRIVE</div>
           <div class="btn rev hidden" id="btnRev">REV</div>
