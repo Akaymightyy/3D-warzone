@@ -14,12 +14,49 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { isWalkable } from '../world/nav.js';
-import { collideBody } from '../world/collide.js';
+import { collideBody, insideRect, steerAround } from '../world/collide.js';
 import { buildSoldier } from '../ui/opview.js';
 
 const V = THREE.Vector3;
 const STATE = { PATROL: 0, FOLLOW: 1, HOLD: 2, REGROUP: 3, COVER: 4, DEAD: 5 };
 const CMD_TEXT = { follow: 'FOLLOW', hold: 'HOLD POSITION', regroup: 'REGROUP' };
+
+/** shared walk step: wall detour via steerAround + axis slide + escape */
+function walkStep(owner, body, tx, tz, speed, dt, radius) {
+  const dxr = tx - body.pos.x, dzr = tz - body.pos.z;
+  const dr = Math.hypot(dxr, dzr);
+  if (dr < 0.12) return false;
+  const trapped = !isWalkable(body.pos.x, body.pos.z)
+    || insideRect(owner.game.obstacles, body.pos.x, body.pos.z, radius);
+  // pick a via around walls when the direct line is blocked (kept ~0.4 s
+  // so the chosen side sticks — re-picking every frame flip-flops)
+  let gx = tx, gz = tz;
+  if (!trapped) {
+    body._viaT = (body._viaT ?? 0) - dt;
+    if (body._viaT <= 0 || !body._via) {
+      body._viaT = 0.4;
+      body._via = steerAround(owner.game.obstacles, body.pos, { x: tx, z: tz }, radius);
+    }
+    if (body._via) {
+      if (Math.hypot(body._via[0] - body.pos.x, body._via[1] - body.pos.z) < 1.25) body._via = null;
+      else { gx = body._via[0]; gz = body._via[1]; }
+    }
+  }
+  const dx = gx - body.pos.x, dz = gz - body.pos.z;
+  const d = Math.hypot(dx, dz) || 1e-6;
+  const step = Math.min(speed * dt, d);
+  let nx = body.pos.x + (dx / d) * step;
+  let nz = body.pos.z + (dz / d) * step;
+  if (!trapped && !isWalkable(nx, nz)) {      // slide along the blocked axis
+    if (isWalkable(nx, body.pos.z)) { nz = body.pos.z; }
+    else if (isWalkable(body.pos.x, nz)) { nx = body.pos.x; }
+    else return false;
+  }
+  body.pos.x = nx; body.pos.z = nz;
+  collideBody(owner.game.obstacles, body.pos, radius, body.pos.y || 0);   // walls + props are solid
+  body.yaw = Math.atan2(dx, dz);
+  return true;
+}
 
 /* military posts per zone: patrol loops (walkable spots inside the base) */
 const POSTS = {
@@ -325,23 +362,14 @@ export class Soldiers {
     t.life = 0.07;
   }
 
-  /** walk towards tx/tz; returns true when it moved. runs when far */
+  /**
+   * walk towards tx/tz; returns true when it moved. runs when far.
+   * Bodies buried in a wall (bad cover pick, mission spawn) switch to
+   * escape mode: they walk straight out and let collideBody slide them
+   * through the nearest face instead of freezing forever.
+   */
   _step(s, tx, tz, speed, dt) {
-    const dx = tx - s.pos.x, dz = tz - s.pos.z;
-    const d = Math.hypot(dx, dz);
-    if (d < 0.12) return false;
-    const step = Math.min(speed * dt, d);
-    let nx = s.pos.x + (dx / d) * step;
-    let nz = s.pos.z + (dz / d) * step;
-    if (!isWalkable(nx, nz)) {           // slide along the blocked axis
-      if (isWalkable(nx, s.pos.z)) { nx = s.pos.x + (dx / d) * step; nz = s.pos.z; }
-      else if (isWalkable(s.pos.x, nz)) { nx = s.pos.x; nz = s.pos.z + (dz / d) * step; }
-      else return false;
-    }
-    s.pos.x = nx; s.pos.z = nz;
-    collideBody(this.game.obstacles, s.pos, 0.42, s.pos.y || 0);   // walls + props are solid
-    s.yaw = Math.atan2(dx, dz);
-    return true;
+    return walkStep(this, s, tx, tz, speed, dt, 0.42);
   }
 
   update(dt) {
@@ -423,7 +451,7 @@ export class Soldiers {
           moved = this._step(s, p.x, p.z, speed, dt);
         }
       } else if (s.state === STATE.REGROUP) {
-        if (distP > 2.2) { moved = this._step(s, s.spot.x, s.spot.z, 6.4, dt); }
+        if (distP > 2.2) { moved = this._step(s, s.spot?.x ?? p.x, s.spot?.z ?? p.z, 6.4, dt); }
         else { s.state = STATE.HOLD; chipDirty = true; }
       } else if (s.state === STATE.HOLD) {
         if (s.spot) {
@@ -445,7 +473,11 @@ export class Soldiers {
           if (best) {
             const dx = best.x - s.threat.x, dz = best.z - s.threat.z;
             const l = Math.hypot(dx, dz) || 1;
-            s.coverSpot = new V(best.x + (dx / l) * (best.r + 0.7), 0, best.z + (dz / l) * (best.r + 0.7));
+            const cxx = best.x + (dx / l) * (best.r + 0.7), czz = best.z + (dz / l) * (best.r + 0.7);
+            // only take cover spots that are actually standable
+            if (isWalkable(cxx, czz) && !insideRect(this.game.obstacles, cxx, czz, 0.6)) {
+              s.coverSpot = new V(cxx, 0, czz);
+            } else s.coverSpot = null;
           } else s.coverSpot = null;
         }
         if (s.coverSpot) {

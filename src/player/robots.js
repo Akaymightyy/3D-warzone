@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CONFIG } from '../config.js';
 import { isWalkable } from '../world/nav.js';
-import { collideBody } from '../world/collide.js';
+import { collideBody, insideRect, steerAround } from '../world/collide.js';
 import { autoRig } from './autorig.js';
 import { Locomotion } from './locomotion.js';
 
@@ -274,14 +274,36 @@ export class Robots {
 
   /* ---------------------------------------------------------------- AI */
   _step(r, tx, tz, speed, dt) {
-    const dx = tx - r.pos.x, dz = tz - r.pos.z;
-    const d = Math.hypot(dx, dz);
-    if (d < 0.15) return false;
+    const dxr = tx - r.pos.x, dzr = tz - r.pos.z;
+    const dr = Math.hypot(dxr, dzr);
+    if (dr < 0.15) return false;
+    // buried in a wall (mission spawn, bad push)? walk out instead of freezing
+    const trapped = !isWalkable(r.pos.x, r.pos.z) || insideRect(this.game.obstacles, r.pos.x, r.pos.z, 0.6);
+    // pick a via around walls when the direct line is blocked (kept ~0.4 s)
+    let gx = tx, gz = tz;
+    if (!trapped) {
+      r._viaT = (r._viaT ?? 0) - dt;
+      if (r._viaT <= 0 || !r._via) {
+        r._viaT = 0.4;
+        r._via = steerAround(this.game.obstacles, r.pos, { x: tx, z: tz }, 0.6);
+      }
+      if (r._via) {
+        if (Math.hypot(r._via[0] - r.pos.x, r._via[1] - r.pos.z) < 1.3) r._via = null;
+        else { gx = r._via[0]; gz = r._via[1]; }
+      }
+    }
+    const dx = gx - r.pos.x, dz = gz - r.pos.z;
+    const d = Math.hypot(dx, dz) || 1e-6;
     const step = Math.min(speed * dt, d);
     const nx = r.pos.x + (dx / d) * step, nz = r.pos.z + (dz / d) * step;
-    if (!isWalkable(nx, nz)) return false;
-    r.pos.x = nx; r.pos.z = nz;
-    collideBody(this.game.obstacles, r.pos, 0.6, r.pos.y || 0);   // walls + props are solid
+    if (!trapped && !isWalkable(nx, nz)) {
+      if (isWalkable(nx, r.pos.z)) { r.pos.x = nx; }
+      else if (isWalkable(r.pos.x, nz)) { r.pos.z = nz; }
+      else return false;
+    } else {
+      r.pos.x = nx; r.pos.z = nz;
+    }
+    collideBody(this.game.obstacles, r.pos, 0.6, r.footY ?? 0);   // walls + props are solid (footY, not chest!)
     r.yaw = Math.atan2(dx, dz);
     return true;
   }
@@ -357,6 +379,7 @@ export class Robots {
         if (r.servoT <= 0 && !far) { r.servoT = 4 + Math.random() * 5; this.audio.servo(0, 0.08); }
       } else if (r.state === STATE.CHASE || r.state === STATE.ATTACK) {
         // close the gap, but stop at a comfortable firing distance
+        // (_step routes around buildings via steerAround)
         const drv = g.mode === 'drive' ? (g.driveVeh || g.truck) : null;
         const tx = drv ? drv.pos.x : g.playerPos.x;
         const tz = drv ? drv.pos.z : g.playerPos.z;

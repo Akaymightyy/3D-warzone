@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CONFIG } from '../config.js';
 import { isWalkable, resolveRect } from '../world/nav.js';
+import { steerAround } from '../world/collide.js';
 import { groundAt, gateCheck, nearestStair } from '../world/heights.js';
 
 const STATE = { WANDER: 0, CHASE: 1, ATTACK: 2, DEAD: 3 };
@@ -961,6 +962,17 @@ export class ZombieManager {
             const tgt = (onRamp || nearEntry) ? st.far : st.entry;
             tx = tgt[0]; tz = tgt[1];
           }
+        }
+        // flow around buildings instead of pinning on their face (cheap,
+        // re-evaluated 2.5x/s per zombie only when the line is blocked)
+        z._viaT = (z._viaT ?? 0) - dt;
+        if (z._viaT <= 0) {
+          z._viaT = 0.4;
+          z._via = steerAround(this.game.obstacles, z.pos, { x: tx, z: tz }, 0.5);
+        }
+        if (z._via) {
+          if (Math.hypot(z._via[0] - z.pos.x, z._via[1] - z.pos.z) < 1.1) z._via = null;
+          else { tx = z._via[0]; tz = z._via[1]; }
         }
         if (z.variant === 'D') {
           // blind hunter: slow shamble until 7 m, then burst-crawl
