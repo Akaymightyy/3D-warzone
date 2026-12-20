@@ -881,6 +881,12 @@ export class ZombieManager {
    * Campaign spawn: activate a pool zombie at an exact spot (guards, ambushes).
    * opts: { state = STATE.CHASE, hp = null } — returns the zombie or null.
    */
+  /** a strike only lands if the zombie is alive, on screen-side of any wall, and nothing solid is between it and you */
+  _reach(z) {
+    if (!z.active || z.state === STATE.DEAD || z.hp <= 0) return false;
+    return this.game.canReach ? this.game.canReach(z.pos.x, z.footY + 1.2, z.pos.z) : true;
+  }
+
   spawnAt(x, zc, opts = {}) {
     // free slot first; fall back to a corpse slot still playing its death fade
     // (the BRUTE slot is reserved for spawnSuperAt)
@@ -1035,7 +1041,7 @@ export class ZombieManager {
             else this._play(z, 'attack', 1.0, true);
             this.audio.zombieAttack();
             setTimeout(() => {
-              if (z.state === STATE.ATTACK && z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.6) {
+              if (z.state === STATE.ATTACK && z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.6 && this._reach(z)) {
                 this.game.damagePlayer(cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]), z.pos);
               }
             }, 320);
@@ -1047,7 +1053,7 @@ export class ZombieManager {
             z.anim.strike();
             this.audio.zombieAttack();
             setTimeout(() => {
-              if (z.state === STATE.ATTACK && z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.6) {
+              if (z.state === STATE.ATTACK && z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.6 && this._reach(z)) {
                 this.game.damagePlayer(cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]), z.pos);
               }
             }, 300);
@@ -1068,7 +1074,7 @@ export class ZombieManager {
             } else {
               z.lungeT = -1;
               z.holder.position.y = z.footY;
-              if (z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.7) {
+              if (z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.7 && this._reach(z)) {
                 const base = cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]);
                 this.game.damagePlayer(base * (z.boss ? 2.2 : z.variant === 'X' ? 1.7 : 1), z.pos);
               }

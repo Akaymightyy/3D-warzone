@@ -182,6 +182,17 @@ const game = {
     weapon?.addAmmo(amount);
     hud.notify(`+${amount} AMMO`);
   },
+  /** can something at (x,y,z) physically reach the player? false when a wall/building is in between */
+  canReach(x, y, z) {
+    if (!weapon || !camera) return true;
+    const to = camera.position;
+    const dir = new THREE.Vector3(to.x - x, to.y - y, to.z - z);
+    const len = dir.length();
+    if (len < 0.8) return true;
+    dir.divideScalar(len);
+    const rc = new THREE.Raycaster(new THREE.Vector3(x, y, z), dir, 0.05, len - 0.25);
+    return rc.intersectObjects(weapon._solidTargets(), false).length === 0;
+  },
   damagePlayer(dmg, src) {
     if (this.dead || this.mode === 'drive' || this.mode === 'heli') return;
     // kevlar plate: soaks 60% of every hit while the vest holds
