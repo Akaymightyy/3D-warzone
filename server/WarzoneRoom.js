@@ -16,6 +16,17 @@ const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const wrapYaw = (y) => { y = num(y) % TAU; if (y > Math.PI) y -= TAU; if (y < -Math.PI) y += TAU; return y; };
 
+// cheap per-connection rate limits (messages/second with a small burst);
+// excess is dropped silently — a normal client never comes close
+const RL = {
+  s:    { r: 35, b: 60 },   // state: normal clients send at 20 Hz
+  fire: { r: 12, b: 30 },
+  chat: { r: 4,  b: 8 },
+  zdmg: { r: 10, b: 20 },   // several zombies can strike one player in a second
+  hit:  { r: 12, b: 30 },
+  host: { r: 20, b: 40 }    // zstate relay: 8 Hz normal
+};
+
 export class WarzoneRoom extends Room {
   maxClients = 8;
 
@@ -26,6 +37,7 @@ export class WarzoneRoom extends Room {
     this.hostSession = null;
     this.started = false;
     this.players = new Map(); // uid -> player
+    this._rl = new Map();     // sessionId -> { kind -> token bucket }
     this.setMetadata({ zone: this.zone, mode: this.mode, host: String(opts.name || 'Host').slice(0, 16), started: false });
     if (opts.isPublic === false) this.setPrivate(true);
     this.maxClients = clamp(num(opts.maxPlayers, 4), 2, 8);
@@ -38,17 +50,38 @@ export class WarzoneRoom extends Room {
       else if (this.started) c.send('go', { zone: this.zone, t: Date.now() }); // late joiner / refresh
       this._checkGo();
     });
-    this.onMessage('s', (c, m) => this._state(c, m));
-    this.onMessage('fire', (c, m) => { const p = this._by(c); if (!p || !p.alive) return;
+    this.onMessage('s', (c, m) => { if (this._ok(c, 's')) this._state(c, m); });
+    this.onMessage('fire', (c, m) => { const p = this._by(c); if (!p || !p.alive || !this._ok(c, 'fire')) return;
       this.broadcast('fire', { id: p.uid, o: m?.o, d: m?.d, w: String(m?.w || '').slice(0, 16) }, { except: c }); });
     this.onMessage('hit', (c, m) => this._hit(c, m));
     // client -> host: "I shot zombie X" (host owns the zombie simulation)
     this.onMessage('zhit', (c, m) => { const p = this._by(c); const h = this.clients.find((k) => k.sessionId === this.hostSession);
       if (p && h && h !== c) h.send('zhit', { by: p.uid, id: String(m?.id || '').slice(0, 24), d: clamp(num(m?.d, 0), 0, 200), x: num(m?.x), z: num(m?.z) }); });
-    this.onMessage('chat', (c, m) => { const p = this._by(c); if (p) this.broadcast('chat', { id: p.uid, n: p.name, t: String(m?.t || '').slice(0, 120) }); });
+    this.onMessage('chat', (c, m) => { const p = this._by(c); if (!p || !this._ok(c, 'chat')) return;
+      this.broadcast('chat', { id: p.uid, n: p.name, t: String(m?.t || '').slice(0, 120) }); });
     this.onMessage('respawn', (c) => { const p = this._by(c); if (p && !p.alive) { p.hp = 100; p.alive = true; this.broadcast('respawn', { id: p.uid }); } });
+    // co-op: a client reports its OWN death — it owns its health (armour, medkits)
+    this.onMessage('down', (c) => {
+      const p = this._by(c); if (!p || !p.alive) return;
+      p.alive = false; p.hp = 0;
+      this.broadcast('died', { id: p.uid });
+    });
+    // host-only: a zombie strike landed on a REMOTE player (the host's zombie
+    // sim is authoritative). The victim is told the amount and applies it
+    // locally; the server hp is just the mirror everyone else sees.
+    this.onMessage('zdmg', (c, m) => {
+      if (c.sessionId !== this.hostSession || !this._ok(c, 'zdmg')) return;
+      const b = this.players.get(String(m?.to));
+      if (!b || !b.alive) return;
+      const d = clamp(num(m?.d, 0), 1, 60);
+      b.hp = Math.max(0, b.hp - d);
+      this.clients.forEach((k) => {
+        if (k === b.client) k.send('dmg', { id: b.uid, d, hp: b.hp });
+        else k.send('dmg', { id: b.uid, hp: b.hp });
+      });
+    });
     // host-only: authoritative AI/wave data is relayed to everyone else untouched
-    this.onMessage('host', (c, m) => { if (c.sessionId === this.hostSession) this.broadcast('host', m, { except: c }); });
+    this.onMessage('host', (c, m) => { if (c.sessionId === this.hostSession && this._ok(c, 'host')) this.broadcast('host', m, { except: c }); });
     this.onMessage('start', (c) => { if (c.sessionId === this.hostSession) { this._wantStart = true; this._checkGo(true); } });
 
     this.setSimulationInterval(() => this._tick(), TICK);
@@ -88,6 +121,7 @@ export class WarzoneRoom extends Room {
       this.autoDispose = true;
     }
     this.players.delete(p.uid);
+    this._rl.delete(client.sessionId);
     this.broadcast('left', { id: p.uid });
     if (this.hostUid === p.uid) { // host migration: oldest remaining player
       const n = this.players.values().next().value;
@@ -98,6 +132,21 @@ export class WarzoneRoom extends Room {
   }
 
   _by(c) { return this.players.get(c.userData?.uid); }
+
+  /** token-bucket rate limit: true if this connection may send one more of `kind` */
+  _ok(c, k) {
+    const spec = RL[k]; if (!spec) return true;
+    const now = Date.now();
+    let buckets = this._rl.get(c.sessionId);
+    if (!buckets) { buckets = {}; this._rl.set(c.sessionId, buckets); }
+    let b = buckets[k];
+    if (!b) { b = { n: spec.b, t: now }; buckets[k] = b; }
+    b.n = Math.min(spec.b, b.n + ((now - b.t) / 1000) * spec.r);
+    b.t = now;
+    if (b.n < 1) return false;
+    b.n -= 1;
+    return true;
+  }
   _pub(p) { return { id: p.uid, n: p.name, x: p.x, y: p.y, z: p.z, r: p.yaw, a: p.anim, w: p.w, hp: p.hp, k: p.kills, al: p.alive ? 1 : 0, c: p.connected ? 1 : 0 }; }
 
   _state(c, m) {
@@ -114,7 +163,7 @@ export class WarzoneRoom extends Room {
   }
 
   _hit(c, m) { // PvP damage — server decides, shooter only claims "I hit X with weapon W"
-    if (this.mode !== 'pvp') return;
+    if (this.mode !== 'pvp' || !this._ok(c, 'hit')) return;
     const a = this._by(c), b = this.players.get(String(m?.to));
     if (!a || !b || a === b || !a.alive || !b.alive) return;
     if (Math.hypot(a.x - b.x, a.z - b.z) > 220) return;
