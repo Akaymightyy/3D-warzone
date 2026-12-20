@@ -45,6 +45,16 @@ export const OPERATORS = [
 export function operatorPerks(id) {
   return (OPERATORS.find((x) => x.id === id) || {}).perk || null;
 }
+
+/** operators whose skins have baked retargeted clips in public/anims/<rig>.json
+ *  (tools/bake) — these field bodies get the full animation state machine; the
+ *  rest keep the procedural Locomotion rig as fallback */
+const BAKED_RIG = {
+  frank: 'army_frank',
+  military: 'military_male_03',
+  business: 'business_male_01'
+};
+
 export const OP_KEY = 'wz.operators.v1';
 export const OP_EVENT = 'wz-operator';
 
@@ -309,6 +319,11 @@ export async function buildSoldier(opId, gunDef) {
   cur.updateMatrixWorld(true);
   // walking / running / strafing, driven by update(dt, right m/s, forward m/s, sprint)
   wrap.userData.rig = new Locomotion(cur, posed?.refresh);
+  // arm-IK re-seater for the baked-clip layer: after every animation frame
+  // the hands snap back onto the rifle (the clips animate the whole body,
+  // the gun stays parented to the holder)
+  wrap.userData.aimArms = posed?.refresh || null;
   wrap.userData.opId = o.id;
+  wrap.userData.animRig = BAKED_RIG[o.id] || null;
   return wrap;
 }

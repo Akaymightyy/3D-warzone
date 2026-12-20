@@ -16,6 +16,7 @@ import { CONFIG } from '../config.js';
 import { isWalkable } from '../world/nav.js';
 import { collideBody, insideRect, steerAround } from '../world/collide.js';
 import { buildSoldier } from '../ui/opview.js';
+import { ActorAnim } from './actoranim.js';
 
 const V = THREE.Vector3;
 const STATE = { PATROL: 0, FOLLOW: 1, HOLD: 2, REGROUP: 3, COVER: 4, DEAD: 5 };
@@ -187,12 +188,24 @@ export class Soldiers {
       meleeCd: 0,
       coverT: 0,
       hurtT: 0,
-      deadT: 0
+      deadT: 0,
+      mag: 12, reloadT: 0,
+      gSpeed: 0,
+      anim: null, _useBaked: false
     };
     body.position.set(x, 0, z);
     body.visible = true;
     this.scene.add(body);
     this.soldiers.push(s);
+    // baked clip layer (s_idle/walk/run/sprint/crouch/aim/shoot/reload/hit/
+    // die retargeted onto this operator's rig) REPLACES the procedural
+    // Locomotion rig once loaded; the rig stays as fallback so nothing
+    // breaks if the JSON fetch fails
+    if (body.userData.animRig) {
+      const anim = new ActorAnim(body, body.userData.animRig, 's');
+      anim.ready.then((a) => { if (a && a.ok) s._useBaked = true; });
+      s.anim = anim;
+    }
     // a green indicator above friendly soldiers (readable in a crowd)
     const mark = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.13),
@@ -224,7 +237,8 @@ export class Soldiers {
         s.state = s.assigned ? STATE.FOLLOW : STATE.PATROL;
         s.deadT = 0;
         s.body.position.y = 0;
-        s.body.userData.rig?.setDown(false);
+        if (s._useBaked && s.anim) s.anim.reset();   // drop the death clamp, stand back up
+        else s.body.userData.rig?.setDown(false);
       }
       s.hp = s.maxHp;
     }
@@ -269,12 +283,14 @@ export class Soldiers {
     if (!s || s.state === STATE.DEAD) return;
     s.hp -= amount;
     s.hurtT = 0.5;
+    if (s._useBaked && s.anim) s.anim.hurt(false);   // flinch (never interrupts shoot/reload/death)
     if (src && s.state !== STATE.COVER) s.threat = src.clone ? src.clone() : new V(src.x, 0, src.z);
     if (s.hp <= 0) {
       s.hp = 0;
       s.state = STATE.DEAD;
       s.assigned = false;
-      s.body.userData.rig?.setDown(true);
+      if (s._useBaked && s.anim) s.anim.die();   // baked fall + clamp, the pose stays
+      else s.body.userData.rig?.setDown(true);
       this.game.hud?.notify?.('SOLDIER DOWN');
       this._updateChip();
     } else if (s.hp < s.maxHp * 0.4 && s.threat) {
@@ -400,7 +416,8 @@ export class Soldiers {
       if (s.state === STATE.DEAD) {
         s.deadT += dt;
         s.body.position.y = -Math.min(0.25, Math.max(0, (s.deadT - 3) * 0.12));   // slowly sink after 3 s
-        rig?.update(far ? dt * 0.5 : dt, 0, 0);
+        if (s._useBaked && s.anim) s.anim.update(far ? dt * 0.5 : dt);   // death clip finishes + clamps
+        else rig?.update(far ? dt * 0.5 : dt, 0, 0);
         continue;
       }
 
@@ -418,6 +435,7 @@ export class Soldiers {
         }
       }
       s.hurtT = Math.max(0, s.hurtT - dt);
+      s.reloadT = Math.max(0, s.reloadT - dt);
 
       // ---- target scan (staggered)
       if (s.scanCd <= 0) {
@@ -427,36 +445,42 @@ export class Soldiers {
 
       // ---- shooting while a target is live (any state except DEAD)
       s.shotCd -= dt;
-      if (s.target && s.shotCd <= 0 && distP < 70) {
+      if (s.target && s.shotCd <= 0 && distP < 70 && s.reloadT <= 0) {
         s.shotCd = 0.55 + Math.random() * 0.25;
         const ty = Math.atan2(s.target.pos.x - s.pos.x, s.target.pos.z - s.pos.z);
         let dy = ty - s.yaw;
         dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         s.yaw += dy * 0.55;
+        if (s._useBaked && s.anim) {
+          s.mag -= 1;
+          if (s.mag <= 0) { s.mag = 12; s.reloadT = 2.3; s.anim.reload(); }   // dry: swap mag
+          else if (s.gSpeed < 0.35) s.anim.shoot();   // fire from the aimed stance
+        }
         this._shoot(s, s.target, dt);
       }
 
-      // ---- movement by state
+      // ---- movement by state (a reloading soldier plants his feet)
+      const reloc = s._useBaked && s.reloadT > 0;
       let moved = false, speed = 2.7;
       if (s.state === STATE.PATROL && s.loop) {
         const w = s.loop[s.li];
-        if (this._step(s, w.x, w.z, 2.2, dt)) { moved = true; speed = 2.2; }
+        if (!reloc && this._step(s, w.x, w.z, 2.2, dt)) { moved = true; speed = 2.2; }
         else if (Math.hypot(s.pos.x - w.x, s.pos.z - w.z) < 0.7) {
           s.li = (s.li + 1) % s.loop.length;
         }
       } else if (s.state === STATE.FOLLOW) {
         const d = distP;
-        if (d > 2.4) {
+        if (d > 2.4 && !reloc) {
           speed = d > 9 ? 6.6 : 3.4;
           moved = this._step(s, p.x, p.z, speed, dt);
         }
       } else if (s.state === STATE.REGROUP) {
-        if (distP > 2.2) { moved = this._step(s, s.spot?.x ?? p.x, s.spot?.z ?? p.z, 6.4, dt); }
+        if (distP > 2.2 && !reloc) { moved = this._step(s, s.spot?.x ?? p.x, s.spot?.z ?? p.z, 6.4, dt); }
         else { s.state = STATE.HOLD; chipDirty = true; }
       } else if (s.state === STATE.HOLD) {
         if (s.spot) {
           const d = Math.hypot(s.pos.x - s.spot.x, s.pos.z - s.spot.z);
-          if (d > 0.5) moved = this._step(s, s.spot.x, s.spot.z, 4.6, dt);
+          if (d > 0.5 && !reloc) moved = this._step(s, s.spot.x, s.spot.z, 4.6, dt);
         }
       } else if (s.state === STATE.COVER) {
         s.coverT -= dt;
@@ -480,7 +504,7 @@ export class Soldiers {
             } else s.coverSpot = null;
           } else s.coverSpot = null;
         }
-        if (s.coverSpot) {
+        if (s.coverSpot && !reloc) {
           moved = this._step(s, s.coverSpot.x, s.coverSpot.z, 5.4, dt) || moved;
         }
         if (s.coverT <= 0 || !s.threat) {
@@ -493,8 +517,33 @@ export class Soldiers {
       // ---- write transform + animation
       s.body.position.set(s.pos.x, 0, s.pos.z);
       s.body.rotation.y = s.yaw + Math.PI;   // rig faces -Z; yaw is +Z-forward
-      const vx = Math.sin(s.yaw), vz = Math.cos(s.yaw);
-      rig?.update(far ? dt * 0.5 : dt, 0, moved ? (speed > 5 ? 6.8 : 3.2) : 0, speed > 5);
+      if (s._useBaked && s.anim) {
+        s.anim.update(far ? dt * 0.5 : dt);
+        if (!s.anim.busy) {
+          const g = moved ? speed : 0;
+          if (g < 0.35 && s.target && distP < 45 && s.reloadT <= 0) {
+            // standing with a live target: hold the rifle up and keep the
+            // muzzle tracking him (play() is a no-op when already aiming)
+            s.anim.play('aim', { fade: 0.16 });
+            const ty = Math.atan2(s.target.pos.x - s.pos.x, s.target.pos.z - s.pos.z);
+            let dy = ty - s.yaw;
+            dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+            s.yaw += dy * Math.min(1, 6 * dt);
+            s.body.rotation.y = s.yaw + Math.PI;
+          } else {
+            s.anim.locomotion(g, {
+              crouch: s.state === STATE.COVER && g < 2.5,
+              walkTop: 2.4, runTop: 5.6
+            });
+          }
+        }
+        // the clips animate the whole body but the gun is parented to the
+        // holder: re-seat both hands on the rifle after every frame
+        s.body.userData.aimArms?.();
+      } else {
+        rig?.update(far ? dt * 0.5 : dt, 0, moved ? (speed > 5 ? 6.8 : 3.2) : 0, speed > 5);
+      }
+      s.gSpeed = moved ? speed : 0;
     }
 
     if (chipDirty) this._updateChip();

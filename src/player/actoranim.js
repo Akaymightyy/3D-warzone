@@ -82,6 +82,10 @@ export class ActorAnim {
     if (this.cur && this.cur !== a) a.crossFadeFrom(this.cur, fade, true);
     this.cur = a;
     this.curName = name;
+    // a one-shot (or external state) desyncs the locomotion picker — clearing
+    // _loco forces the next locomotion() call to re-pick and crossfade back,
+    // so actors never stay frozen in a finished attack / hit pose
+    this._loco = '';
     const dur = this.meta[name].dur || a.getClip().duration;
     this._finT = opts.once ? dur / a.timeScale : 0;
     this._finCb = opts.onDone || null;
@@ -140,11 +144,29 @@ export class ActorAnim {
     });
   }
 
+  /** soldier fires the rifle (one-shot; the stance/locomotion resumes after) */
+  shoot() {
+    if (!this.has('shoot')) return false;
+    return this.play('shoot', { once: true, fade: 0.06, timeScale: 1.2 });
+  }
+
+  /** soldier magazine reload (one-shot; the caller plants the feet while it plays) */
+  reload() {
+    if (!this.has('reload')) return false;
+    return this.play('reload', { once: true, fade: 0.15 });
+  }
+
   /** hit reaction; heavy = knocked off the feet, then gets back up.
    *  Light hits may interrupt a strike (feedback first) but never a
-   *  knockdown/getup/death. */
+   *  knockdown/getup/death. Soldiers just flinch — a flinch never interrupts
+   *  shoot / reload / death one-shots. */
   hurt(heavy = false) {
     if (!this.mixer) return false;
+    if (this.k === 's') {
+      if (this.busy || !this.has('hit')) return false;
+      const pick = Math.random() < 0.5 && this.has('hit2') ? 'hit2' : 'hit';
+      return this.play(pick, { once: true, fade: 0.08 });
+    }
     const strikes = ['claw', 'swipe', 'bite'].map((s) => this._name(s));
     if (this.busy && !heavy && !strikes.includes(this.curName)) return false;
     if (heavy && this.has('knock')) {
@@ -159,10 +181,17 @@ export class ActorAnim {
     return this.play(pick, { once: true, fade: 0.08 });
   }
 
-  /** death: play once and clamp (caller keeps the corpse pose) */
+  /** death: play once and clamp (caller keeps the corpse pose).
+   *  Soldiers get a random pick from die / die2 / die3. */
   die() {
-    if (!this.mixer || !this.has('die')) return false;
+    if (!this.mixer) return false;
     this._loco = '';
+    if (this.k === 's') {
+      const pool = ['die', 'die2', 'die3'].filter((s) => this.has(s));
+      if (!pool.length) return false;
+      return this.play(pool[Math.floor(Math.random() * pool.length)], { once: true, fade: 0.14 });
+    }
+    if (!this.has('die')) return false;
     return this.play('die', { once: true, fade: 0.14, timeScale: 1.05 });
   }
 
