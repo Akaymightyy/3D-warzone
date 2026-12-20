@@ -34,6 +34,7 @@ export class Weapon {
     this.elapsed = 0;
 
     this.recoilZ = 0;
+    this.meleeT = -1;
     this.recoilX = 0;
     this.adsLerp = 0;
     this.ads = false;
@@ -659,6 +660,20 @@ export class Weapon {
     this.gun.position.y -= switchDip;
     this.gun.rotation.z += Math.sin(this.elapsed * 1.3) * 0.004 * (1 - this.adsLerp);
     this.gun.position.y += Math.sin(this.elapsed * 1.7) * 0.0018 * (1 - this.adsLerp);
+
+    // knife swipe: the whole viewmodel sweeps across the screen
+    if (this.meleeT >= 0) {
+      this.meleeT += dt / 0.34;
+      if (this.meleeT >= 1) this.meleeT = -1;
+      else {
+        const k = this.meleeT, s = Math.sin(k * Math.PI);
+        this.gun.position.x += (0.5 - k) * 0.55;
+        this.gun.position.y += s * 0.06;
+        this.gun.position.z -= s * 0.14;
+        this.gun.rotation.z += (0.5 - k) * 1.5;
+        this.gun.rotation.y += (0.5 - k) * 0.7;
+      }
+    }
 
     // recoil springs
     this.recoilZ = THREE.MathUtils.lerp(this.recoilZ, 0, 1 - Math.exp(-9 * dt));

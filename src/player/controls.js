@@ -51,6 +51,8 @@ export class FPControls {
     window.addEventListener('keydown', (e) => {
       this.keys[e.code] = true;
       if (e.code === 'KeyR' && this.onReload) this.onReload();
+      if (e.code === 'Space') { this.jump(); e.preventDefault(); }
+      if (e.code === 'KeyF' && this.onMelee) this.onMelee();
       if (e.code === 'KeyE' && this.onInteract) this.onInteract();
       if (e.code === 'KeyQ' && this.onLock) this.onLock();
       if (/^Digit[1-9]$/.test(e.code) && this.onWeaponKey) {
@@ -162,6 +164,7 @@ export class FPControls {
 
   /** back from the dead: reset to spawn */
   respawn() {
+    this.jumping = false;
     this.position.set(
       CONFIG.spawn.position[0], CONFIG.world.eyeHeight, CONFIG.spawn.position[1]
     );
@@ -174,6 +177,14 @@ export class FPControls {
     this.camera.rotation.set(this.pitch, this.yaw, 0);
     this.enabled = true;
     if (!this.isTouch) this.dom.requestPointerLock?.();
+  }
+
+  /** hop (~0.85 m). Ground only. */
+  jump() {
+    if (!this.enabled || this.jumping || this.vy !== 0) return;
+    this.jumping = true;
+    this.vy = 6.4;
+    this.onJump && this.onJump();
   }
 
   update(dt) {
@@ -235,7 +246,11 @@ export class FPControls {
     // roofs). Up to 0.55 m is a step (stairs climb smoothly); deeper drops
     // fall with gravity so rooftops are real ledges.
     const gy = groundAt(this.position.x, this.position.z, this.groundY);
-    if (gy >= this.groundY - 0.55) {
+    if (this.jumping) {                         // airborne from a jump: plain ballistic arc
+      this.vy -= 24 * dt;
+      this.groundY += this.vy * dt;
+      if (this.vy <= 0 && this.groundY <= gy) { this.groundY = gy; this.vy = 0; this.jumping = false; this.onLand && this.onLand(); }
+    } else if (gy >= this.groundY - 0.55) {
       this.groundY = gy;
       this.vy = 0;
     } else {

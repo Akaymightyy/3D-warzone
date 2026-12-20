@@ -132,6 +132,8 @@ export class HUD {
           <div class="btn reload" id="btnReload">R</div>
           <div class="btn sprint" id="btnSprint">RUN</div>
           <div class="btn weapon" id="btnWeapon">SWAP</div>
+          <div class="btn jump" id="btnJump"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l7-7 7 7M5 21l7-7 7 7"/></svg></div>
+          <div class="btn melee" id="btnMelee"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M20.5 2.5c-5 .4-9.4 3.2-12 7.3l-1.6 2.7 1.6 1 .9-1.3 2.1 2.1-1.4.8 1 1.6 2.7-1.6C17 12.9 19.800 8.500 20.500 2.500zM4 17.600l2.400-2.400 2.400 2.400L6.400 20z"/></svg></div>
           <div class="btn interact" id="btnInteract">USE</div>
           <div class="btn drive hidden" id="btnDrive">DRIVE</div>
           <div class="btn rev hidden" id="btnRev">REV</div>
@@ -227,6 +229,8 @@ export class HUD {
     const reload = document.getElementById('btnReload');
     const sprint = document.getElementById('btnSprint');
     const weapon = document.getElementById('btnWeapon');
+    const jumpB = document.getElementById('btnJump');
+    const meleeB = document.getElementById('btnMelee');
     const interact = document.getElementById('btnInteract');
     const lock = document.getElementById('btnLock');
     const drive = document.getElementById('btnDrive');
@@ -246,6 +250,8 @@ export class HUD {
       sprint.classList.toggle('active', this.sprintToggle);
     });
     press(weapon, () => this.onSwitch && this.onSwitch());
+    press(jumpB, () => this.onJump && this.onJump());
+    press(meleeB, () => this.onMelee && this.onMelee());
     press(interact, () => this.onInteract && this.onInteract());
     press(lock, () => this.onLock && this.onLock());
     // truck pedals: hold to keep the throttle on
@@ -273,7 +279,7 @@ export class HUD {
       if (n) n.classList.toggle('hidden', !vis);
     };
     set('btnDrive', on); set('btnRev', on);
-    ['btnAim', 'btnReload', 'btnLock', 'btnWeapon', 'btnSprint'].forEach((id) => set(id, !on));
+    ['btnAim', 'btnReload', 'btnLock', 'btnWeapon', 'btnSprint', 'btnJump', 'btnMelee'].forEach((id) => set(id, !on));
     this.driveFwd = false; this.driveBack = false;
     document.getElementById('btnDrive').classList.remove('active');
     document.getElementById('btnRev').classList.remove('active');
@@ -522,6 +528,14 @@ export class HUD {
   }
 
   /** kill streak call-out, resets when 4 s pass without a kill */
+  /** white knife-slash arc across the screen */
+  slash() {
+    const n = document.createElement('div');
+    n.className = 'slashfx';
+    this.root.appendChild(n);
+    setTimeout(() => n.remove(), 360);
+  }
+
   streak(n) {
     if (!this._streakEl) {
       this._streakEl = document.createElement('div');

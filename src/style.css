@@ -493,3 +493,19 @@ body.ctl-edit .btn.ctl-sel { outline: 2px solid #ffb43c; background: rgba(255,18
 .ctl-bar span { flex: 1; font-weight: 500; letter-spacing: .04em; opacity: .7; }
 .ctl-bar button { padding: 9px 12px; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.06); color: inherit; font: inherit; border-radius: 3px; }
 .ctl-bar button.main { background: #d9541d; border-color: #d9541d; }
+
+/* ---------------- jump + knife swipe (CoD style) ---------------- */
+.btn.jump  { width: 58px; height: 58px; right: 44px; bottom: 270px; border-color: rgba(255,255,255,0.55); }
+.btn.melee { width: 50px; height: 50px; right: 120px; bottom: 300px; border-color: rgba(255,120,80,0.55); color: #ffb39a; }
+.btn.jump:active, .btn.melee:active { transform: scale(0.92); background: rgba(255,255,255,0.18); }
+@media (pointer: coarse) and (orientation: landscape) {
+  .btn.jump   { right: calc(44px + env(safe-area-inset-right)); bottom: 150px; }
+  .btn.melee  { right: calc(112px + env(safe-area-inset-right)); bottom: 178px; }
+  .btn.weapon { width: 50px; height: 50px; right: calc(200px + env(safe-area-inset-right)); bottom: 6px; }
+}
+.slashfx { position: fixed; left: 50%; top: 50%; width: 62vmin; height: 62vmin; margin: -31vmin 0 0 -31vmin;
+  pointer-events: none; z-index: 40; border-radius: 50%;
+  border-top: 5px solid rgba(255,255,255,0.9); border-left: 3px solid transparent; border-right: 3px solid transparent; border-bottom: 0;
+  filter: drop-shadow(0 0 8px rgba(255,255,255,0.8));
+  transform: rotate(-70deg) scale(0.8); opacity: 0; animation: slashSwipe 0.32s ease-out forwards; }
+@keyframes slashSwipe { 0% { opacity: 0; transform: rotate(-70deg) scale(0.8); } 25% { opacity: 1; } 100% { opacity: 0; transform: rotate(70deg) scale(1.05); } }

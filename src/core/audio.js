@@ -179,6 +179,8 @@ export class AudioFX {
     setTimeout(() => this._click(1300, 0.06, 0.25), 420);
     setTimeout(() => this._click(1700, 0.05, 0.28), 1200);
   }
+  meleeSwish() { this._noiseBurst({ dur: 0.2, freq: 2600, q: 0.9, gain: 0.35, type: 'bandpass', decay: 9 }); }
+  meleeHit() { this._noiseBurst({ dur: 0.14, freq: 700, gain: 0.7 }); this._click(1200, 0.04, 0.3); }
   hitThud() { this._noiseBurst({ dur: 0.12, freq: 420, gain: 0.35 }); }
 
   /* -------------------------------------------- outbreak additions */

@@ -702,6 +702,38 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   controls.onFireHeld = (v) => weapon.setFireHeld(v);
   controls.onAds = (v) => weapon.setAds(v);
   controls.onReload = () => weapon.reload();
+  // ---- knife swipe (CoD-style melee): 2.4 m cone in front, 2 hits kill a walker
+  let meleeCd = 0;
+  const doMelee = () => {
+    if (game.paused || game.dead || game.mode !== 'walk') return;
+    const now = performance.now();
+    if (now < meleeCd) return;
+    meleeCd = now + 700;
+    weapon.meleeT = 0;
+    audio.meleeSwish();
+    hud.slash?.();
+    const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y = 0;
+    if (fwd.lengthSq() < 1e-4) return;
+    fwd.normalize();
+    const p = controls.position;
+    let best = null, bd = 1e9, isRobot = false;
+    const consider = (o, robot) => {
+      const dx = o.pos.x - p.x, dz = o.pos.z - p.z, d = Math.hypot(dx, dz);
+      if (d > 2.4 || d < 1e-3 || (dx * fwd.x + dz * fwd.z) / d < 0.5) return;      // ~60 deg cone
+      if (d < bd) { bd = d; best = o; isRobot = robot; }
+    };
+    for (const z of zombieMgr?.zombies || []) if (z.active && z.hp > 0 && z.variant !== 'NPC') consider(z, false);
+    for (const r of game.robots?.robots || []) if (r.hp > 0 && !r.dead) consider(r, true);
+    if (!best) return;
+    audio.meleeHit();
+    const pt = new THREE.Vector3(best.pos.x, p.y - 0.5, best.pos.z);
+    if (isRobot) game.robotHit(best, 22, pt, false);
+    else {
+      game.hitZombie(best, 55, pt);
+      if (best.hp > 0 && best.pos) { best.pos.x += fwd.x * 0.7; best.pos.z += fwd.z * 0.7; }   // shove back
+    }
+  };
+  controls.onMelee = doMelee;
   controls.onWeaponKey = (idx) => weapon.switchTo(idx);
   const doPause = () => {
     if (game.dead || game.paused || !hud.el.start.classList.contains('hidden')) return;
@@ -791,6 +823,8 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   hud.onFireHeld = (v) => weapon.setFireHeld(v);
   hud.onReload = () => weapon.reload();
   hud.onSwitch = () => weapon.cycleWeapon(1);
+  hud.onMelee = doMelee;
+  hud.onJump = () => { if (!game.paused && game.mode === 'walk') controls.jump(); };
   hud.onInteract = () => tryInteract();
   hud.onRedeploy = () => { game.paused = false; audio.ctx?.resume?.(); respawnPlayer(); controls.lock(); };
   // leaving the driver seat: put the held weapon back into the ammo HUD
