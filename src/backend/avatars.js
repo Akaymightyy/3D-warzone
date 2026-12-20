@@ -216,6 +216,35 @@ export class RemoteAvatars {
     }).catch(() => { /* no gun is fine */ });
   }
 
+  /** cosmetic remote gunfire: a quick tracer streak from that avatar's gun
+   *  (o/d arrive as [x,y,z] arrays from the room's fire relay) */
+  fxFire(uid, o, d) {
+    const a = this.map.get(uid);
+    if (!a || !Array.isArray(d) || d.length < 3) return;
+    const from = (Array.isArray(o) && o.length >= 3)
+      ? new THREE.Vector3(o[0], o[1], o[2])
+      : new THREE.Vector3(a.root.position.x, a.root.position.y + 1.35, a.root.position.z);
+    const dir = new THREE.Vector3(d[0], d[1], d[2]);
+    if (dir.lengthSq() < 1e-6) return;
+    dir.normalize();
+    const to = from.clone().addScaledVector(dir, 30);
+    const len = from.distanceTo(to);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.85 });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.022, len), mat);
+    m.position.copy(from).add(to).multiplyScalar(0.5);
+    m.lookAt(to);
+    m.frustumCulled = false;
+    this.group.add(m);
+    const t0 = performance.now();
+    const fade = () => {
+      const k = (performance.now() - t0) / 90;
+      if (k >= 1) { this.group.remove(m); m.geometry.dispose(); mat.dispose(); return; }
+      mat.opacity = 0.85 * (1 - k);
+      requestAnimationFrame(fade);
+    };
+    fade();
+  }
+
   _dispose(a) {
     a._disposed = true;
     a.root.traverse((o) => {

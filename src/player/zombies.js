@@ -38,6 +38,7 @@ export class ZombieManager {
     this.onProgress = onProgress;
 
     this.zombies = [];
+    this.targets = [];          // HOST: remote players as zombie targets (net snapshot)
     this.wavesEnabled = true;   // campaign missions freeze the street waves
     this.hpMult = 1;            // admin config/game.zombieHpMult (item 10)
     this.spawnIdx = 0;
@@ -514,9 +515,9 @@ export class ZombieManager {
     const z = this.zombies.find((x) => !x.active && x.variant !== 'X');
     if (!z) return false;
 
-    // random point that is far from the player and clear of obstacles,
+    // random point that is far from the nearest player and clear of obstacles,
     // the truck and other zombies. None free: try again shortly.
-    const pp = this.game.playerPos;
+    const pp = this._spawnCenter();
     const truck = this.game.truckCollider;
     const clear = (x, z, minDist = 24, fy = 0) => {
       if (Math.hypot(x - pp.x, z - pp.z) < minDist) return false;
@@ -673,8 +674,8 @@ export class ZombieManager {
     else { this.wavesEnabled = true; this.restT = 3; }   // back to solo / new host: waves resume
   }
 
-  /** HOST: compact per-zombie states for the RTDB stream (~8 writes/s). */
-  netSnapshot(max = 40) {
+  /** HOST: compact per-zombie states for the net stream (relayed at 8 Hz). */
+  netSnapshot(max = 64) {
     const NAMES = ['wander', 'chase', 'attack', 'dead'];
     const out = [];
     for (const z of this.zombies) {
@@ -881,10 +882,50 @@ export class ZombieManager {
    * Campaign spawn: activate a pool zombie at an exact spot (guards, ambushes).
    * opts: { state = STATE.CHASE, hp = null } — returns the zombie or null.
    */
-  /** a strike only lands if the zombie is alive, on screen-side of any wall, and nothing solid is between it and you */
-  _reach(z) {
+  /** a strike only lands if the zombie is alive, on screen-side of any wall, and nothing solid is between it and its target */
+  _reach(z, T) {
     if (!z.active || z.state === STATE.DEAD || z.hp <= 0) return false;
-    return this.game.canReach ? this.game.canReach(z.pos.x, z.footY + 1.2, z.pos.z) : true;
+    if (!this.game.canReach) return true;
+    return this.game.canReach(z.pos.x, z.footY + 1.2, z.pos.z,
+      T ? { x: T.x, y: T.y, z: T.z } : undefined);
+  }
+
+  /** nearest living player for a zombie: the local player or a remote teammate */
+  _pick(z, playerPos, playerAlive) {
+    let best = null, bd = Infinity;
+    if (playerAlive && playerPos) {
+      best = { uid: null, x: playerPos.x, y: playerPos.y, z: playerPos.z };
+      bd = (z.pos.x - playerPos.x) ** 2 + (z.pos.z - playerPos.z) ** 2;
+    }
+    for (const t of this.targets) {
+      if (!t.alive) continue;
+      const d = (z.pos.x - t.x) ** 2 + (z.pos.z - t.z) ** 2;
+      if (d < bd) { bd = d; best = { uid: t.uid, x: t.x, y: t.y, z: t.z }; }
+    }
+    return best;
+  }
+
+  /** a strike lands: the local player takes it locally, a remote one via the server */
+  _hurt(z, T, dmg) {
+    if (!T) return;
+    if (!T.uid) this.game.damagePlayer(dmg, z.pos);
+    else this.game.zdmgTo?.(T.uid, Math.round(dmg));
+  }
+
+  /** HOST: remote players as valid zombie targets (fed from the net snapshot) */
+  setTargets(list) {
+    this.targets = (list || []).filter((t) => t && Number.isFinite(t.x) && Number.isFinite(t.z))
+      .slice(0, 8).map((t) => ({ uid: String(t.uid), x: t.x, y: t.y, z: t.z, alive: t.alive !== false }));
+  }
+
+  /** spawn pressure follows players: the local player or a random living remote */
+  _spawnCenter() {
+    const pool = [];
+    const pp = this.game.playerPos;
+    if (pp) pool.push(pp);
+    for (const t of this.targets) if (t.alive) pool.push(t);
+    const p = pool.length ? pool[Math.floor(Math.random() * pool.length)] : pp;
+    return { x: p.x, z: p.z };
   }
 
   spawnAt(x, zc, opts = {}) {
@@ -957,8 +998,11 @@ export class ZombieManager {
         continue;
       }
 
+      // hunt the NEAREST living player — the host or any remote teammate
+      const T = this._pick(z, playerPos, playerAlive);
+      const dist = T ? Math.hypot(z.pos.x - T.x, (T.y - 0.7) - z.pos.y, z.pos.z - T.z)
+                     : z.pos.distanceTo(playerPos);
       // distance LOD: far zombies think at 4 Hz
-      const dist = z.pos.distanceTo(playerPos);
       z.aiT -= dt;
       if (dist > 42 && z.aiT > 0) { this._animOnly(z, dt); continue; }
       if (dist > 42) z.aiT = 0.25;
@@ -968,7 +1012,7 @@ export class ZombieManager {
       // -------- state machine
       const prevX = z.pos.x, prevZ = z.pos.z;   // last walkable spot
       if (z.state === STATE.WANDER) {
-        if (dist < cfg.detectRange && playerAlive) {
+        if (T && dist < cfg.detectRange) {
           z.state = STATE.CHASE;
           if (dist < 20 && this.time - (this._lastScream || -9) > 4) { this._lastScream = this.time; this.audio.zombieScream(); }
         }
@@ -988,12 +1032,12 @@ export class ZombieManager {
         this._loco(z, dt, z.speed * 0.35);
 
       } else if (z.state === STATE.CHASE) {
-        if (!playerAlive) { z.state = STATE.WANDER; continue; }
+        if (!T) { z.state = STATE.WANDER; continue; }
         // vertical combat: on another storey? route to the nearest
         // stairwell, climb it (the ramp sample lifts the feet), resume
-        const pf = playerPos.y - 1.7;              // player foot height
+        const pf = T.y - 1.7;                      // target's foot height
         const dy = pf - z.footY;
-        let tx = playerPos.x, tz = playerPos.z;
+        let tx = T.x, tz = T.z;
         if (dy > 1.5 || dy < -1.5) {
           const st = nearestStair(z.pos.x, z.pos.z, z.footY, Math.sign(dy));
           if (st) {
@@ -1030,8 +1074,8 @@ export class ZombieManager {
         if (dist < cfg.attackRange) z.state = STATE.ATTACK;
 
       } else if (z.state === STATE.ATTACK) {
-        if (!playerAlive || dist > cfg.attackRange + 1.2) { z.state = STATE.CHASE; continue; }
-        z.targetYaw = Math.atan2(playerPos.x - z.pos.x, playerPos.z - z.pos.z);
+        if (!T || dist > cfg.attackRange + 1.2) { z.state = STATE.CHASE; continue; }
+        z.targetYaw = Math.atan2(T.x - z.pos.x, T.z - z.pos.z);
         z.attackCd -= dt;
         if (z.variant === 'A' && z.act.attack) {
           // damage lands mid-swing
@@ -1041,8 +1085,9 @@ export class ZombieManager {
             else this._play(z, 'attack', 1.0, true);
             this.audio.zombieAttack();
             setTimeout(() => {
-              if (z.state === STATE.ATTACK && z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.6 && this._reach(z)) {
-                this.game.damagePlayer(cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]), z.pos);
+              if (T && z.state === STATE.ATTACK
+                  && Math.hypot(z.pos.x - T.x, z.pos.z - T.z) < cfg.attackRange + 0.6 && this._reach(z, T)) {
+                this._hurt(z, T, cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]));
               }
             }, 320);
           }
@@ -1053,8 +1098,9 @@ export class ZombieManager {
             z.anim.strike();
             this.audio.zombieAttack();
             setTimeout(() => {
-              if (z.state === STATE.ATTACK && z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.6 && this._reach(z)) {
-                this.game.damagePlayer(cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]), z.pos);
+              if (T && z.state === STATE.ATTACK
+                  && Math.hypot(z.pos.x - T.x, z.pos.z - T.z) < cfg.attackRange + 0.6 && this._reach(z, T)) {
+                this._hurt(z, T, cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]));
               }
             }, 300);
           }
@@ -1074,9 +1120,10 @@ export class ZombieManager {
             } else {
               z.lungeT = -1;
               z.holder.position.y = z.footY;
-              if (z.pos.distanceTo(this.game.playerPos) < cfg.attackRange + 0.7 && this._reach(z)) {
-                const base = cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]);
-                this.game.damagePlayer(base * (z.boss ? 2.2 : z.variant === 'X' ? 1.7 : 1), z.pos);
+              if (T && Math.hypot(z.pos.x - T.x, z.pos.z - T.z) < cfg.attackRange + 0.7 && this._reach(z, T)) {
+                const base = (cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]))
+                  * (z.boss ? 2.2 : z.variant === 'X' ? 1.7 : 1);
+                this._hurt(z, T, base);
               }
             }
           }

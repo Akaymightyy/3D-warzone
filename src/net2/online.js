@@ -7,7 +7,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const zname = (id) => (ZONES.find((z) => z.id === id) || { short: id }).short;
 
 export function mountOnline(ctx) {
-  const { menus, hud, getAvatars, getPose } = ctx;
+  const { menus, hud, game, getAvatars, getPose } = ctx;
   const Z = () => ctx.zombieMgr;   // created later than this mount
   const net = new WZNet();
   const loaded = () => window.__loadedZone;
@@ -75,7 +75,7 @@ export function mountOnline(ctx) {
     busy = true; set('Joining…');
     try { await net.join(id, { name: myName(), uid }); } catch (e) { set('Could not join: ' + (e.message || e)); } busy = false; draw();
   }
-  function leave() { net.leave(); running = false; players = []; Z()?.setRemote?.(false); getAvatars()?.sync([]); try { sessionStorage.removeItem(PEND); } catch {} draw(); }
+  function leave() { net.leave(); running = false; players = []; lastList = []; pendingRemote = null; if (remoteT) clearInterval(remoteT); Z()?.setRemote?.(false); Z()?.setTargets?.([]); getAvatars()?.sync([]); hud.setCoopSquad?.([]); try { sessionStorage.removeItem(PEND); } catch {} draw(); }
 
   net.onWelcome = (m) => {
     players = m.players; running = !!m.started;
@@ -87,17 +87,45 @@ export function mountOnline(ctx) {
   };
   net.on_joined = (p) => { players = players.filter((x) => x.id !== p.id).concat(p); draw(); };
   net.on_left = (m) => { players = players.filter((x) => x.id !== m.id); draw(); getAvatars()?.sync(lastList.filter((a) => a.uid !== m.id)); };
-  net.on_host_changed = (m) => { net.hostUid = m.id; Z()?.setRemote?.(m.id !== uid); draw(); };
+  net.on_host_changed = (m) => { net.hostUid = m.id; pendingRemote = m.id !== uid; if (!applyRemote()) armRemoteRetry(); draw(); };
   net.onNotReady = (m) => set('Waiting for: ' + (m.waiting || []).join(', '));
   net.onZoneMismatch = () => set('Wrong zone loaded — reload.');
+  // remote mode must survive a fast lobby: if the host hits START while the
+  // joiner's zombie assets are still loading (zombieMgr not built yet), keep
+  // the pending value and retry until the manager exists
+  let pendingRemote = null, remoteT = null;
+  const applyRemote = () => {
+    const z = Z();
+    if (!z || pendingRemote === null) return false;
+    z.setRemote(pendingRemote);
+    pendingRemote = null;
+    return true;
+  };
+  const armRemoteRetry = () => {
+    if (remoteT) clearInterval(remoteT);
+    remoteT = setInterval(() => { if (applyRemote() || !running) clearInterval(remoteT); }, 300);
+    setTimeout(() => clearInterval(remoteT), 30000);
+  };
   net.onGo = () => { // everyone is on the same zone -> start playing
-    running = true; menus._tab(null); Z()?.setRemote?.(net.hostUid !== uid);
+    running = true; menus._tab(null); pendingRemote = net.hostUid !== uid;
+    if (!applyRemote()) armRemoteRetry();
     hud.onCoopStart?.(); draw();
   };
   net.onLeave = (code) => { if (code === 4000) return; set('Connection lost — reconnecting…'); };
   net.onLost = () => { leave(); set('Disconnected from server.'); };
   let lastList = [];
-  net.onSnapshot = (list) => { lastList = list.filter((a) => a.connected !== false).map((a) => ({ ...a, weapon: Number(a.weapon) || 0 })); getAvatars()?.sync(lastList); };
+  net.onSnapshot = (list) => {
+    lastList = list.filter((a) => a.connected !== false).map((a) => ({ ...a, weapon: Number(a.weapon) || 0 }));
+    getAvatars()?.sync(lastList);
+    // HOST: remote players become valid zombie targets (zombies hunt everyone)
+    if (net.hostUid === uid) Z()?.setTargets?.(lastList.filter((a) => a.alive !== false)
+      .map((a) => ({ uid: a.uid, x: a.x, y: (a.y ?? 0) + 1.7, z: a.z, alive: true })));
+  };
+  // a zombie strike on ME (host sim -> server -> victim applies it locally,
+  // so armour and medkits keep working)
+  net.on_dmg = (m) => { if (m?.id === uid && Number(m.d) > 0) game.damagePlayer(Number(m.d), null); };
+  // cosmetic remote gunfire: tracer streak from that avatar's gun
+  net.on_fire = (m) => getAvatars()?.fxFire?.(m.id, m.o, m.d);
   net.on_host = (m) => { if (m?.type === 'zstate' && Z()?.remote) Z().applyNet(m.z); };
   net.on_zhit = (m) => { // HOST resolves a client's shot against the authoritative zombie pool
     if (net.hostUid !== uid) return;
@@ -106,10 +134,20 @@ export function mountOnline(ctx) {
   };
 
   /* ---- per-frame hooks (called from main.js) ---- */
-  let zT = 0;
+  let zT = 0, sT = 0;
   window.__online = {
     active: () => !!net.room,
     net,
+    running: () => running,
+    othersAlive: () => lastList.some((a) => a.connected !== false && a.alive !== false),
+    zdmg(to, d) { net.room?.send('zdmg', { to, d: Math.round(Math.min(60, Math.max(1, d))) }); },
+    down() { net.room?.send('down'); },
+    up() { if (running) net.respawn(); },
+    fireFrom(o, d, w) {
+      if (!running || !o || !d) return;
+      net.fire([+o.x.toFixed(1), +o.y.toFixed(1), +o.z.toFixed(1)],
+               [+d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2)], w);
+    },
     tick(dt) {
       if (!net.room || !running) return;
       const p = getPose();
@@ -119,6 +157,19 @@ export function mountOnline(ctx) {
         zT = 0; const map = {};
         for (const z of Z().netSnapshot()) map[z.id] = z;
         net.room.send('host', { type: 'zstate', z: map });
+      }
+      // teammate health chips (1 Hz, only while the match runs)
+      sT += dt;
+      if (sT > 1) {
+        sT = 0;
+        const g = game;
+        hud.setCoopSquad?.(lastList.map((a) => ({
+          name: a.name, hp: a.hp ?? 100, alive: a.alive !== false, kills: a.kills || 0,
+          self: false, host: a.uid === net.hostUid
+        })).concat([{
+          name: myName(), hp: Math.round(g?.health ?? 100), alive: !g?.dead,
+          kills: g?.kills || 0, self: true, host: net.hostUid === uid
+        }]).sort((a, b) => b.kills - a.kills));
       }
     },
     hitZombie(z, amount, point, base) { // keeps main.js's hitZombie hook a one-liner

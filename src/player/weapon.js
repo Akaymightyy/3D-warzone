@@ -296,6 +296,13 @@ export class Weapon {
     this.hud.flashCrosshair();
     this.game.onGunshot();                      // zombies hear it
 
+    // co-op: everyone else sees this shot (tracer from my gun, muffled by distance)
+    if (window.__online?.running?.()) {
+      const o = new THREE.Vector3(); this.camera.getWorldPosition(o);
+      const d = new THREE.Vector3(); this.camera.getWorldDirection(d);
+      window.__online.fireFrom?.(o, d, this.hud?.menus?.s?.weapon || 0);
+    }
+
     // recoil
     this.recoilZ = def.recoilZ;
     this.recoilX = def.recoilX;

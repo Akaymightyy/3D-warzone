@@ -183,9 +183,9 @@ const game = {
     hud.notify(`+${amount} AMMO`);
   },
   /** can something at (x,y,z) physically reach the player? false when a wall/building is in between */
-  canReach(x, y, z) {
+  canReach(x, y, z, to) {
     if (!weapon || !camera) return true;
-    const to = camera.position;
+    to = to || camera.position;   // default: the local player's camera (remote targets pass a point)
     const dir = new THREE.Vector3(to.x - x, to.y - y, to.z - z);
     const len = dir.length();
     if (len < 0.8) return true;
@@ -225,6 +225,8 @@ const game = {
 // gun store: the weapon sim asks this before raising any gun
 // (menus.s.guns is the owned list; index 0 bolt is standard issue)
 game.gunOwned = (i) => hud.menus.gunOwned(i);
+// online co-op: the host's zombie sim routes remote-player strikes through the server
+game.zdmgTo = (to, d) => window.__online?.zdmg?.(to, d);
 
 function controls_pos() {
   return new THREE.Vector3(
@@ -235,6 +237,7 @@ function controls_pos() {
 function killPlayer() {
   game.dead = true;
   game.clearRun?.();
+  window.__online?.down?.();          // co-op: the room hears about my death at once
   controls.kill();
   weapon?.setFireHeld(false);
   audio.engineStop();
@@ -247,6 +250,16 @@ function killPlayer() {
     game.missions?.abort();
     hud.die(game.kills, game.survived, zombieMgr.wave);
   }, 900);
+  // co-op rule: a teammate still standing -> redeploy after 8 s; all dead -> the
+  // normal death screen stays (each client owns its match end)
+  setTimeout(() => {
+    if (!game.dead || !window.__online?.running?.()) return;
+    if (window.__online?.othersAlive?.()) {
+      respawnPlayer();
+      hud.el.death?.classList.add('hidden');
+      hud.notify('REDEPLOYED — SQUAD STILL ACTIVE');
+    }
+  }, 8000);
 }
 
 function respawnPlayer() {
@@ -257,7 +270,8 @@ function respawnPlayer() {
   game.survived = 0;
   game.missions?.abort();
   audio.engineStop();
-  zombieMgr.reset();
+  // online co-op: the host must NOT reset the shared zombie sim on redeploy
+  if (!window.__online?.running?.()) zombieMgr.reset();
   game.supplies.reset();
   game.soldiers?.healAll();   // the squad redeploys with the operator
   game.robots?.reset();       // hostile units power back up
@@ -277,6 +291,7 @@ function respawnPlayer() {
   game.hideViewmodel(false);
   hud.showDrivePrompt(false);
   hud.setDriveMode(false);
+  window.__online?.up?.();            // co-op: the room hears that I am back up
 }
 
 /** push the equipped operator's field perk into the live game (speed, HP cap,
@@ -575,7 +590,9 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   // squad panel + wave-end revives + match persistence (host)
   let prevWs = null;
   setInterval(() => {
-    if (!MP.inRoom() && zombieMgr.remote) zombieMgr.setRemote(false);   // left co-op
+    // "left co-op": must ignore ONLINE-tab matches — they are not Firebase rooms
+    if (!MP.inRoom() && !window.__online?.active() && zombieMgr.remote) zombieMgr.setRemote(false);
+    if (window.__online?.active()) return;   // the ONLINE tab owns squad panel + waves
     const snap = MP.inRoom() ? window.__mp.snapshot() : null;
     if (snap?.meta.mode === 'dm' && snap.meta.state === 'playing') { hud.setCoopBar?.({ code: snap.code, ping: MP.ping() }); return; }
     hud.setCoopSquad?.(!snap ? null : snap.players.map((p) => ({
@@ -1013,7 +1030,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   if (import.meta.env.DEV) window.__dbg = { game, controls, houses, hud }; window.__r = renderer;   // dev probe
 
   // debug hook
-  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, THREE, lockon, nav: { isWalkable, isRoad, districtAt }, heights: { heightStats, groundAt, nearestStair, snapY } };
+  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, THREE, lockon, nav: { isWalkable, isRoad, districtAt }, heights: { heightStats, groundAt, nearestStair, snapY }, get avatars() { return avatars; } };
 
   /* ----------------------------------------------------------- loop */
   const clock = new THREE.Clock();
