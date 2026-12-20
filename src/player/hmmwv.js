@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { isWalkable, circleRectOverlap } from '../world/nav.js';
-import { driveSpeed, steerHeading, bodyCircles } from './vehicle-dyn.js';
+import { driveSpeed, steerHeading, driveStep, hullDepth, resolveHull } from './vehicle-dyn.js';
 
 const V = THREE.Vector3;
 const LEN = 5.4;          // world length of the HMMWV body
@@ -105,6 +105,8 @@ export class HMMWVs {
       maxHp: MAX_HP,
       destroyed: false,
       steerSm: 0,
+      hullHalf: 1.6,
+      hullR: 1.2,
       _shake: 0,
       _clawCd: 0,
       flashT: 0,
@@ -120,6 +122,7 @@ export class HMMWVs {
     this.game.shootables.push(obj);
     this.saveHome(h);
     this.vehicles.push(h);
+    if (this.game.obstacles?.length) this._settle(h);   // never park inside dressing
     return h;
   }
 
@@ -169,6 +172,7 @@ export class HMMWVs {
         h.hp = h.maxHp;
         if (h.smoke) h.smoke.visible = false;
       }
+      if (!h.wreck && this.game.obstacles?.length) this._settle(h);
     }
   }
 
@@ -303,7 +307,7 @@ export class HMMWVs {
     playerPos.set(h.pos.x, CONFIG.world.eyeHeight, h.pos.z);
   }
 
-  /** solid-body probe: centre + nose blocked by obstacles / map edge */
+  /** solid-body probe: centre + nose blocked by obstacles / map edge (coast mode) */
   _blocked(h, nx, nz, fx, fz) {
     const obs = this.game.obstacles;
     for (let i = 0; i < obs.length; i++) {
@@ -323,41 +327,44 @@ export class HMMWVs {
     return !isWalkable(nx, nz) || !isWalkable(fx, fz);
   }
 
-  /** overlap depth of the body against solids — used for slide + unstick */
-  _depth(h, x, z, heading) {
-    let total = 0;
-    for (const [px, pz, pr] of bodyCircles(x, z, heading, 1.6, 1.2)) {
-      for (const o of this.game.obstacles) {
-        let d;
-        if (o.rect) {
-          const [x0, z0, x1, z1] = o.rect;
-          const ox = Math.max(x0 - px, 0, px - x1), oz = Math.max(z0 - pz, 0, pz - z1);
-          d = ox || oz ? pr - Math.hypot(ox, oz)
-            : pr + Math.min(px - x0, x1 - px, pz - z0, z1 - pz);
-        } else {
-          d = o.r + pr - Math.hypot(px - o.x, pz - o.z);
+  /** park the hull cleanly: prefer a resolve, else hop to the nearest clear ring spot */
+  _settle(h) {
+    resolveHull(this.game.obstacles, h.pos, h.heading, 1.6, 1.2, CONFIG.nav.bounds);
+    if (hullDepth(this.game.obstacles, h.pos.x, h.pos.z, h.heading, 1.6, 1.2, CONFIG.nav.bounds) > 0.2) {
+      let best = null, bestD = Infinity;
+      for (let r = 0.5; r <= 4; r += 0.5) {
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2;
+          const p = { x: h.pos.x + Math.cos(a) * r, z: h.pos.z + Math.sin(a) * r };
+          resolveHull(this.game.obstacles, p, h.heading, 1.6, 1.2, CONFIG.nav.bounds);
+          const d = hullDepth(this.game.obstacles, p.x, p.z, h.heading, 1.6, 1.2, CONFIG.nav.bounds);
+          if (d === 0) { h.pos.x = p.x; h.pos.z = p.z; h.obj.position.x = p.x; h.obj.position.z = p.z; return; }
+          if (d < bestD) { bestD = d; best = p; }
         }
-        if (d > 0) total += d;
       }
-      if (!isWalkable(px, pz)) {
-        const b = CONFIG.nav.bounds;
-        total += 0.01 + Math.max(b.x0 - px, 0, px - b.x1) + Math.max(b.z0 - pz, 0, pz - b.z1);
-      }
+      if (best) { h.pos.x = best.x; h.pos.z = best.z; h.obj.position.x = best.x; h.obj.position.z = best.z; }
     }
-    return total;
+    h.obj.position.x = h.pos.x;
+    h.obj.position.z = h.pos.z;
   }
 
   _unstick(h) {
+    let best = null, bestD = Infinity;
     for (let r = 1; r <= 5; r += 0.5) {
       for (let k = 0; k < 16; k++) {
         const a = (k / 16) * Math.PI * 2;
         const x = h.pos.x + Math.cos(a) * r, z = h.pos.z + Math.sin(a) * r;
-        if (this._depth(h, x, z, h.heading) === 0) {
-          h.pos.x = x; h.pos.z = z; h.speed = 0;
+        const probe = { x, z };
+        resolveHull(this.game.obstacles, probe, h.heading, 1.6, 1.2, CONFIG.nav.bounds);
+        const d = hullDepth(this.game.obstacles, probe.x, probe.z, h.heading, 1.6, 1.2, CONFIG.nav.bounds);
+        if (d === 0) {
+          h.pos.x = probe.x; h.pos.z = probe.z; h.speed = 0;
           return;
         }
+        if (d < bestD) { bestD = d; best = probe; }
       }
     }
+    if (best) { h.pos.x = best.x; h.pos.z = best.z; h.speed = 0; }
   }
 
   /** roof gun while driving (same contract as the truck turret) */
@@ -456,45 +463,22 @@ export class HMMWVs {
       h.speed = driveSpeed(h.speed, input.throttle, CONFIG.truck.accel * 0.92, CONFIG.truck.maxFwd, CONFIG.truck.maxRev, dt);
 
       h.steerSm = THREE.MathUtils.lerp(h.steerSm, input.steer, 1 - Math.exp(-9 * dt));
-      const oldHeading = h.heading;
-      const now = this._depth(h, h.pos.x, h.pos.z, oldHeading);
-      const heading = steerHeading(oldHeading, h.speed, h.steerSm, CONFIG.truck.maxFwd, dt);
-
-      h.heading = heading;
+      h.heading = steerHeading(h.heading, h.speed, h.steerSm, CONFIG.truck.maxFwd, dt);
       this._forward(h, fwd);
-      const dx = fwd.x * h.speed * dt, dz = fwd.z * h.speed * dt;
-      const tries = [
-        [dx, dz, heading], [dx, dz, oldHeading],
-        [dx, 0, oldHeading], [0, dz, oldHeading]
-      ];
-      const move = tries.find(([mx, mz, hh]) => {
-        if (Math.hypot(mx, mz) < Math.abs(h.speed) * dt * 0.35) return false;
-        const d = this._depth(h, h.pos.x + mx, h.pos.z + mz, hh);
-        return d === 0 || d < now - 1e-4;
-      });
-
-      if (move) {
-        h.pos.x += move[0];
-        h.pos.z += move[1];
-        h.heading = move[2];
-      } else {
-        h.heading = oldHeading;
-        if (Math.abs(h.speed) > 6) {
-          this.audio.crashThud();
+      // resolve-and-slide: walls stop the hull and let it slide, no glue
+      const step = driveStep(h, this.game.obstacles, fwd, dt, CONFIG.nav.bounds,
+        this.audio, (sp) => {
           h._shake = 0.35;
-          // crashes hurt the vehicle too
-          this.damage(h, 6 + Math.abs(h.speed) * 0.8, null);
-        }
-        h.speed *= -0.22;
-      }
+          this.damage(h, 6 + sp * 0.8, null);   // crashes hurt the vehicle too
+        });
 
-      // ---- stuck recovery
+      // ---- stuck recovery (rare corner captures between two rects)
       h._mark ??= h.pos.clone();
       h._stuckT = input.throttle !== 0 ? (h._stuckT ?? 0) + dt : 0;
       if (h.pos.distanceTo(h._mark) > 0.8 || input.throttle === 0) {
         h._mark.copy(h.pos);
         h._stuckT = 0;
-      } else if (h._stuckT > 1.5) {
+      } else if (h._stuckT > 2.2) {
         this._unstick(h);
         h._stuckT = 0;
       }

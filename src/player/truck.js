@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { isWalkable, circleRectOverlap } from '../world/nav.js';
-import { driveSpeed, steerHeading, bodyCircles } from './vehicle-dyn.js';
+import { driveSpeed, steerHeading, driveStep, hullDepth, resolveHull } from './vehicle-dyn.js';
 
 export class Truck {
   /** @param ctx { scene, game, audio } */
@@ -27,6 +27,8 @@ export class Truck {
     this._ray = new THREE.Raycaster();
     this.steerSm = 0;
     this._shake = 0;
+    this.hullHalf = 1.6;
+    this.hullR = 1.1;
     this.turret = null;
     this.muzzle = null;
     this.flashT = 0;
@@ -129,7 +131,35 @@ export class Truck {
 
   /** remember the parking spot, and put the truck back there */
   saveHome() {
+    // park cleanly first: never save a home inside dressing/walls
+    if (this.game.obstacles?.length) {
+      resolveHull(this.game.obstacles, this.pos, this.heading, this.hullHalf, this.hullR, CONFIG.nav.bounds);
+      this.obj.position.x = this.pos.x;
+      this.obj.position.z = this.pos.z;
+    }
     this.home = { pos: this.pos.clone(), heading: this.heading, obj: this.obj.position.clone(), rot: this.obj.quaternion.clone() };
+  }
+
+  /** hop to the nearest clear ring spot when wedged between two rects */
+  _unstick() {
+    let best = null, bestD = Infinity;
+    for (let r = 1; r <= 5; r += 0.5) {
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        const x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r;
+        const probe = { x, z };
+        resolveHull(this.game.obstacles, probe, this.heading, this.hullHalf, this.hullR, CONFIG.nav.bounds);
+        const d = hullDepth(this.game.obstacles, probe.x, probe.z, this.heading, this.hullHalf, this.hullR, CONFIG.nav.bounds);
+        if (d === 0) {
+          this.pos.x = probe.x;
+          this.pos.z = probe.z;
+          this.speed = 0;
+          return;
+        }
+        if (d < bestD) { bestD = d; best = probe; }
+      }
+    }
+    if (best) { this.pos.x = best.x; this.pos.z = best.z; this.speed = 0; }
   }
 
   reset() {
@@ -208,46 +238,6 @@ export class Truck {
     return !isWalkable(nx, nz) || !isWalkable(fx, fz);
   }
 
-  /** how far the body (centre + nose) overlaps solids or the map edge */
-  _depth(x, z, heading) {
-    let total = 0;
-    for (const [px, pz, pr] of bodyCircles(x, z, heading, 1.6, 1.1)) {
-      for (const o of this.game.obstacles) {
-        let d;
-        if (o.rect) {
-          const [x0, z0, x1, z1] = o.rect;
-          const ox = Math.max(x0 - px, 0, px - x1), oz = Math.max(z0 - pz, 0, pz - z1);
-          d = ox || oz
-            ? pr - Math.hypot(ox, oz)
-            : pr + Math.min(px - x0, x1 - px, pz - z0, z1 - pz);
-        } else {
-          d = o.r + pr - Math.hypot(px - o.x, pz - o.z);
-        }
-        if (d > 0) total += d;
-      }
-      if (!isWalkable(px, pz)) {
-        const b = CONFIG.nav.bounds;
-        total += 0.01 + Math.max(b.x0 - px, 0, px - b.x1) + Math.max(b.z0 - pz, 0, pz - b.z1);
-      }
-    }
-    return total;
-  }
-
-  _unstick() {
-    for (let r = 1; r <= 5; r += 0.5) {
-      for (let k = 0; k < 16; k++) {
-        const a = (k / 16) * Math.PI * 2;
-        const x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r;
-        if (this._depth(x, z, this.heading) === 0) {
-          this.pos.x = x;
-          this.pos.z = z;
-          this.speed = 0;
-          return;
-        }
-      }
-    }
-  }
-
   /**
    * Roof gun: one shot per press while driving, aimed where the camera
    * looks. 300 ms cooldown, hits the first zombie along the ray (walls
@@ -312,38 +302,13 @@ export class Truck {
 
       // ---- steering: smoothed input, bicycle-model yaw (tight when slow, planted when fast)
       this.steerSm = THREE.MathUtils.lerp(this.steerSm ?? 0, input.steer, 1 - Math.exp(-9 * dt));
-      const oldHeading = this.heading;
-      const now = this._depth(this.pos.x, this.pos.z, oldHeading);
-      const heading = steerHeading(oldHeading, this.speed, this.steerSm, C.maxFwd, dt);
-
-      // ---- move, turning included, only if it doesn't push further into
-      // something. Otherwise drop the turn or slide along the wall, so the
-      // truck can never rotate itself into a trap.
-      this.heading = heading;
+      this.heading = steerHeading(this.heading, this.speed, this.steerSm, C.maxFwd, dt);
       this._forward(fwd);
-      const dx = fwd.x * this.speed * dt, dz = fwd.z * this.speed * dt;
-      const tries = [
-        [dx, dz, heading], [dx, dz, oldHeading],
-        [dx, 0, oldHeading], [0, dz, oldHeading]
-      ];
-      const move = tries.find(([mx, mz, h]) => {
-        if (Math.hypot(mx, mz) < Math.abs(this.speed) * dt * 0.35) return false;
-        const d = this._depth(this.pos.x + mx, this.pos.z + mz, h);
-        return d === 0 || d < now - 1e-4;
+      // resolve-and-slide: walls stop the hull and let it slide, no glue,
+      // no velocity inversion (that read as rubber-banding)
+      driveStep(this, this.game.obstacles, fwd, dt, CONFIG.nav.bounds, this.audio, (sp) => {
+        this._shake = 0.35;                       // camera kick on hard hits
       });
-
-      if (move) {
-        this.pos.x += move[0];
-        this.pos.z += move[1];
-        this.heading = move[2];
-      } else {
-        this.heading = oldHeading;
-        if (Math.abs(this.speed) > 6) {
-          this.audio.crashThud();
-          this._shake = 0.35;                       // camera kick on hard hits
-        }
-        this.speed *= -0.22;
-      }
 
       // ---- last resort: pedal down but going nowhere, so hop to the
       // nearest clear spot
