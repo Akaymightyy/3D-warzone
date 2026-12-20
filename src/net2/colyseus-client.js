@@ -1,12 +1,13 @@
-// Colyseus client adapter — NOT WIRED IN. Nothing imports this file yet, so the Firebase
-// multiplayer (mp.js / rtdb.js / lobby.js / avatars.js) is untouched.
-// To enable later: `npm i colyseus.js@0.16`, set VITE_WZ_SERVER=wss://your-server, then wire:
+// Colyseus client adapter. Independent of the Firebase multiplayer (mp.js / rtdb.js / lobby.js).
+// Wired by src/net2/online.js (ONLINE tab). Server URL: ?wzserver=, VITE_WZ_SERVER, or the Render default. API:
 //   const net = new WZNet(); await net.create({zone, name, uid})  | await net.join(roomId, {name, uid})
 //   net.onWelcome  = ({zone}) => load zone (reload page if != window.__loadedZone) THEN net.ready(zone)
 //   net.onGo       = () => start gameplay            (host presses start -> net.start())
 //   net.onSnapshot = (list) => avatars.sync(list)    (same shape RemoteAvatars.sync already takes)
 //   each frame     = net.sendState({x, y: camera.y, z, yaw, anim, weapon})   (throttled to 20 Hz)
-const URL = (import.meta.env && import.meta.env.VITE_WZ_SERVER) || 'ws://localhost:2567';
+const DEFAULT = 'wss://threed-warzone-server.onrender.com';
+let q = null; try { q = new URLSearchParams(location.search).get('wzserver'); } catch {}   // ?wzserver=ws://localhost:2567 for local tests
+const URL = q || (import.meta.env && import.meta.env.VITE_WZ_SERVER) || DEFAULT;
 
 export class WZNet {
   constructor(url = URL) { this.url = url; this.room = null; this.zone = null; this.started = false; this._last = 0; this._buf = new Map(); }
@@ -17,7 +18,7 @@ export class WZNet {
     return this._bind(await (await this._client()).create('warzone', { zone, name, uid, mode, maxPlayers, isPublic }));
   }
   async join(roomId, { name, uid }) { return this._bind(await (await this._client()).joinById(roomId, { name, uid })); }
-  async list() { return (await (await this._client()).getAvailableRooms('warzone')).map((r) => ({ id: r.roomId, ...r.metadata, n: r.clients, max: r.maxClients })); }
+  async list() { const r = await fetch(this.url.replace(/^ws/, 'http') + '/rooms'); if (!r.ok) throw new Error('rooms ' + r.status); return r.json(); }
 
   _bind(room) {
     this.room = room; this.id = room.sessionId;

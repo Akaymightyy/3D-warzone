@@ -6,7 +6,7 @@
 //  * Dropped players can reconnect within 30 s and keep identity/hp/position (no duplicate).
 import { Room } from '@colyseus/core';
 
-const ZONES = ['sector-7', 'granite', 'ironcast', 'frostline', 'dustbowl', 'harbor']; // overridden by ZONE_IDS env
+const ZONES = ['sector-7', 'ashford', 'ironcast', 'granite', 'foundry']; // overridden by ZONE_IDS env
 const TICK = 50;            // ms (20 Hz)
 const RECONNECT_S = 30;
 const MAX_SPEED = 14;       // m/s, anti-teleport (vehicles included)
@@ -35,12 +35,16 @@ export class WarzoneRoom extends Room {
       // only counts if the client actually loaded THIS zone
       p.ready = m && m.zone === this.zone;
       if (!p.ready) c.send('zone_mismatch', { zone: this.zone });
+      else if (this.started) c.send('go', { zone: this.zone, t: Date.now() }); // late joiner / refresh
       this._checkGo();
     });
     this.onMessage('s', (c, m) => this._state(c, m));
     this.onMessage('fire', (c, m) => { const p = this._by(c); if (!p || !p.alive) return;
       this.broadcast('fire', { id: p.uid, o: m?.o, d: m?.d, w: String(m?.w || '').slice(0, 16) }, { except: c }); });
     this.onMessage('hit', (c, m) => this._hit(c, m));
+    // client -> host: "I shot zombie X" (host owns the zombie simulation)
+    this.onMessage('zhit', (c, m) => { const p = this._by(c); const h = this.clients.find((k) => k.sessionId === this.hostSession);
+      if (p && h && h !== c) h.send('zhit', { by: p.uid, id: String(m?.id || '').slice(0, 24), d: clamp(num(m?.d, 0), 0, 200), x: num(m?.x), z: num(m?.z) }); });
     this.onMessage('chat', (c, m) => { const p = this._by(c); if (p) this.broadcast('chat', { id: p.uid, n: p.name, t: String(m?.t || '').slice(0, 120) }); });
     this.onMessage('respawn', (c) => { const p = this._by(c); if (p && !p.alive) { p.hp = 100; p.alive = true; this.broadcast('respawn', { id: p.uid }); } });
     // host-only: authoritative AI/wave data is relayed to everyone else untouched

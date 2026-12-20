@@ -389,6 +389,10 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     hud.deploy?.();
   };
   game.lobby = createLobby({ menus: hud.menus, hud, audio });
+  import('./net2/online.js').then((m) => m.mountOnline({ menus: hud.menus, hud, audio, game, get zombieMgr() { return zombieMgr; }, getAvatars: () => avatars,
+    getPose: () => { const c = coopState(), ms = controls.moveState;
+      return { x: c.x, y: camera.position.y, z: c.z, yaw: c.ry, weapon: hud.menus.s.weapon,
+        anim: game.dead ? 'down' : ms.moving ? (ms.sprinting ? 'sprint' : 'run') : 'idle' }; } })).catch((e) => console.warn('online tab', e));
   window.__mp = MP;                  // E2E/integration test hook
   window.__game = game;              // E2E/integration test hook
 
@@ -396,7 +400,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
      before the Firestore probe — so rooms work even when cloud saves flake;
      the save/rank parts degrade separately below. ---- */
   let avatars = new RemoteAvatars(scene);
-  onRemoteUpdate((list) => { if (!MP.inRoom()) avatars.sync(list); });
+  onRemoteUpdate((list) => { if (!MP.inRoom() && !window.__online?.active()) avatars.sync(list); });
   MP.onPeerState((list) => {
     if (MP.inRoom() && avatars) {
       avatars.sync(list.map((p) => ({
@@ -465,6 +469,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   const baseDamage = (z, amount, point) =>
     zombieMgr ? zombieMgr.damage(z, amount, point, true) : false;
   game.hitZombie = (z, amount, point) => {
+    if (window.__online?.active()) return window.__online.hitZombie(z, amount, point, baseDamage);
     if (MP.inRoom() && game.mode === 'walk' && !game.dead
       && window.__mp.snapshot()?.meta.state === 'playing') {
       if (MP.amHost()) return baseDamage(z, amount, point);
@@ -913,7 +918,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     /* ---- multiplayer + presence: needs only the RTDB fast lane, so it
        wires even when the Firestore probe flakes (saves/ranks degrade) ---- */
     avatars = new RemoteAvatars(scene);
-    onRemoteUpdate((list) => { if (!MP.inRoom()) avatars.sync(list); });
+    onRemoteUpdate((list) => { if (!MP.inRoom() && !window.__online?.active()) avatars.sync(list); });
     startPresence(st.uid);             // RTDB online flag (admin dashboard + co-op counts)
     // admin-driven: maintenance flag + notice (config/game) + live announcement
     Save.fetchGameConfig().then((cfg) => {
@@ -1139,6 +1144,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
         anim: game.dead ? 'down' : ms.moving ? (ms.sprinting ? 'sprint' : 'run') : 'idle'
       });
     }
+    window.__online?.tick(dt);
     avatars?.tick(dt, camera);
     world.smoke.update(dt, t);
     burnShared.uTime.value = t;
