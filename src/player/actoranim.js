@@ -150,6 +150,12 @@ export class ActorAnim {
     return this.play('shoot', { once: true, fade: 0.06, timeScale: 1.2 });
   }
 
+  /** mantle over a low prop (one-shot; the caller carries the body across) */
+  climb(timeScale = 0.7) {
+    if (!this.has('climb')) return false;
+    return this.play('climb', { once: true, fade: 0.1, timeScale, force: true });
+  }
+
   /** soldier magazine reload (one-shot; the caller plants the feet while it plays) */
   reload() {
     if (!this.has('reload')) return false;

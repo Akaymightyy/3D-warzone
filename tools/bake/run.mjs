@@ -16,7 +16,8 @@ const SET = {
   s_reload:[H('Combat/Rifle/HumanM@Rifle_Reload01.fbx'),'human',0,0],
   s_hit:   [H('Combat/HumanM@Damage01.fbx'),'human',0,0], s_hit2:[H('Combat/HumanM@Damage02.fbx'),'human',0,0],
   s_die:   [H('Combat/HumanM@Death01.fbx'),'human',0,0], s_die2:[H('Combat/HumanM@Death02.fbx'),'human',0,0], s_die3:[H('Combat/HumanM@Death03.fbx'),'human',0,0],
-  s_throw: [H('Combat/Grenade/HumanM@ThrowGrenade01_L.fbx'),'human',0,0]
+  s_throw: [H('Combat/Grenade/HumanM@ThrowGrenade01_L.fbx'),'human',0,0],
+  s_climb: [KQ+'Move_climb_up_1_m.fbx','quat',0,0], s_roll: [KQ+'Dodge_roll.fbx','quat',0,0]
 };
 const RIGS = {
   zombie_a: ['/models/zombie_a.glb', 'z'], zombie_b: ['/models/zombie_b.glb', 'z'], zombie_c: ['/models/zombie_c.glb', 'z'],

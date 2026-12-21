@@ -189,7 +189,7 @@ export class Soldiers {
       coverT: 0,
       hurtT: 0,
       deadT: 0,
-      mag: 12, reloadT: 0, magFx: -1, duckT: 0, duckCd: 0, duckSide: 1,
+      mag: 12, reloadT: 0, magFx: -1, vault: null, vaultCd: 0, duckT: 0, duckCd: 0, duckSide: 1,
       gSpeed: 0,
       anim: null, _useBaked: false
     };
@@ -353,6 +353,27 @@ export class Soldiers {
     }
   }
 
+  /* -------------------------------------------------------- vault / climb */
+  /** a low prop (sandbags, barricade, log) dead ahead while walking: mantle over it */
+  _tryVault(s) {
+    if (s.vault || s.vaultCd > 0 || !s.anim?.has('climb')) return false;
+    const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
+    for (const o of this.game.obstacles) {
+      if (!o.low || o.rect) continue;
+      const dx = o.x - s.pos.x, dz = o.z - s.pos.z, d = Math.hypot(dx, dz);
+      if (d > o.r + 0.85 || d < 0.01) continue;
+      if ((dx * fx + dz * fz) / d < 0.7) continue;            // must be straight ahead
+      const dist = o.r * 2 + 1.0;                              // land on the far side
+      const tx = s.pos.x + (dx / d) * (d + o.r + 0.55), tz = s.pos.z + (dz / d) * (d + o.r + 0.55);
+      if (!isWalkable(tx, tz) || insideRect(this.game.obstacles, tx, tz, 0.5)) continue;
+      s.vault = { t: 0, dur: 0.95, fx: s.pos.x, fz: s.pos.z, tx, tz };
+      s.vaultCd = 2.5;
+      s.anim.climb(0.63 / 0.95);
+      return true;
+    }
+    return false;
+  }
+
   /* ------------------------------------------------------ duck / dodge */
   /** a round just passed close: squat and sidestep out of the line of fire */
   duck(s, dir) {
@@ -501,6 +522,7 @@ export class Soldiers {
       }
       s.hurtT = Math.max(0, s.hurtT - dt);
       s.reloadT = Math.max(0, s.reloadT - dt);
+      s.vaultCd = Math.max(0, s.vaultCd - dt);
       s.duckT = Math.max(0, s.duckT - dt);
       s.duckCd = Math.max(0, s.duckCd - dt);
       if (s.magFx > 0) { s.magFx -= dt; if (s.magFx <= 0) this._dropMag(s); }
@@ -528,6 +550,16 @@ export class Soldiers {
       }
 
       // ---- movement by state (a reloading soldier plants his feet)
+      if (s.vault) {                 // mid-vault: carry the body over the prop (hop arc), ignore walking AI
+        const v = s.vault; v.t += dt;
+        const k = Math.min(1, v.t / v.dur), e = k * k * (3 - 2 * k);
+        s.pos.x = v.fx + (v.tx - v.fx) * e; s.pos.z = v.fz + (v.tz - v.fz) * e;
+        s.body.position.set(s.pos.x, Math.sin(Math.PI * k) * 0.28, s.pos.z);
+        s.body.rotation.y = s.yaw + Math.PI;
+        s.anim.update(dt); s.body.userData.aimArms?.();
+        if (k >= 1) { s.vault = null; s.anim._finT = 0; s.anim._loco = ''; }
+        continue;
+      }
       const reloc = s._useBaked && s.reloadT > 0;
       let moved = false, speed = 2.7;
       const ducking = s._useBaked && s.duckT > 0 && !reloc;
@@ -588,6 +620,7 @@ export class Soldiers {
         }
       }
 
+      if (moved && s._useBaked && !ducking) this._tryVault(s);
       // ---- write transform + animation
       s.body.position.set(s.pos.x, 0, s.pos.z);
       s.body.rotation.y = s.yaw + Math.PI;   // rig faces -Z; yaw is +Z-forward

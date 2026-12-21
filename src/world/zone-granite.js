@@ -324,11 +324,11 @@ export function buildExtras(scene, shootables, obstacles = []) {
   box(4.6, 0.18, 0.24, -18, 1.0, -4.7, metalMat, 0.06);
   box(0.18, 1.0, 0.24, -19.8, 0.5, -4.7, metalMat, 0);
   box(0.18, 1.0, 0.24, -16.2, 0.5, -4.7, metalMat, 0);
-  obstacles.push({ x: -18, z: -4.7, r: 0.6 });
+  obstacles.push({ x: -18, z: -4.7, r: 0.6, low: true });
   box(4.6, 0.18, 0.24, 24, 1.0, -4.7, metalMat, -0.05);
   box(0.18, 1.0, 0.24, 22.2, 0.5, -4.7, metalMat, 0);
   box(0.18, 1.0, 0.24, 25.8, 0.5, -4.7, metalMat, 0);
-  obstacles.push({ x: 24, z: -4.7, r: 0.6 });
+  obstacles.push({ x: 24, z: -4.7, r: 0.6, low: true });
 
   // ---- rubble heaps at the ruin mouths
   const heap = (x, z, s) => {

@@ -290,12 +290,12 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
   // fallen log → three blocking circles
   const log = CONFIG.fallenLog;
   for (const f of [-0.32, 0, 0.32]) {
-    obstacles.push({ x: log.position[0] + f * log.length, z: log.position[2], r: log.radius + 0.25 });
+    obstacles.push({ x: log.position[0] + f * log.length, z: log.position[2], r: log.radius + 0.25, low: true });
   }
-  for (const w of CONFIG.sandbagWalls) obstacles.push({ x: w.position[0], z: w.position[2], r: 1.6 });
+  for (const w of CONFIG.sandbagWalls) obstacles.push({ x: w.position[0], z: w.position[2], r: 1.6, low: true });
   const B = CONFIG.barricade.position;
-  obstacles.push({ x: B[0] - 1.9, z: B[2], r: 0.85 });
-  obstacles.push({ x: B[0] + 1.7, z: B[2] + 0.15, r: 0.85 });
+  obstacles.push({ x: B[0] - 1.9, z: B[2], r: 0.85, low: true });
+  obstacles.push({ x: B[0] + 1.7, z: B[2] + 0.15, r: 0.85, low: true });
   for (const p of CONFIG.poles) obstacles.push({ x: p.position[0], z: p.position[2], r: 0.24 });
 
   // buildings + containers: solid rectangle obstacles (AABB of footprint)
