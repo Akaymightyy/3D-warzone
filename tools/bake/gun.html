@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>gun pose check</title>
+<script type="module">
+import * as THREE from 'three';
+import { buildSoldier } from '/src/ui/opview.js';
+import { CONFIG } from '/src/config.js';
+import { ActorAnim } from '/src/player/actoranim.js';
+// ?op=military|frank & states=idle,aim,... & t=0.4 (seconds into each clip) & view=side|front
+const q = new URLSearchParams(location.search);
+const op = q.get('op') || 'military', states = (q.get('states') || 'idle,aim,shoot,run,cidle,reload,climb').split(','), t = +(q.get('t') || 0.35);
+const rigOf = { military: 'military_male_03', frank: 'army_frank', recruit: null, trooper: null };
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(1400, 420); document.body.appendChild(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0x56606c);
+sc.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.4)); const dl = new THREE.DirectionalLight(0xffffff, 2); dl.position.set(2, 4, 3); sc.add(dl);
+const gi = +(q.get('gun') || 0);
+const out = [];
+for (let i = 0; i < states.length; i++) {
+  const body = await buildSoldier(op, CONFIG.weapons[gi]);
+  body.position.x = (i - (states.length - 1) / 2) * 1.45;
+  body.rotation.y = Math.PI / 2 * (q.get('view') === 'front' ? 0 : 1) + Math.PI;      // side view: facing screen-right
+  sc.add(body);
+  const rig = body.userData.animRig; const a = new ActorAnim(body, rig, 's'); await a.ready;
+  a.play(states[i], { force: true, once: false, fade: 0 });
+  a.update(t); body.updateMatrixWorld(true); body.userData.aimArms?.();
+  const gi2 = body.userData.gunInfo; const dd = gi2 ? gi2.gun.getWorldPosition(new THREE.Vector3()).distanceTo(gi2.hand.getWorldPosition(new THREE.Vector3())).toFixed(2) : 'na';
+  out.push(states[i] + ':' + a.curName + ' handToGunCentre=' + dd + ' chest=' + (gi2 && gi2.chest ? gi2.chest.name : 'none') + ' gunParent=' + (gi2 && gi2.gun.parent ? gi2.gun.parent.name : '?'));
+}
+const cam = new THREE.PerspectiveCamera(30, 1400 / 420, 0.1, 50); cam.position.set(0, 1.0, 6.2); cam.lookAt(0, 0.85, 0);
+r.render(sc, cam); window.done = out.join(',');
+</script>

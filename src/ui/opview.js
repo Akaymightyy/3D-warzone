@@ -190,13 +190,23 @@ function poseWithGun(holder, gunObj, gunLen, ready = false) {
   const gy = new V().crossVectors(gz, gx).normalize();
   const len = gunLen * Math.max(A, 0.62 * C.y);   // stylised bodies have short arms: scale the gun by body height too
   const stock = ready
-    ? C.clone().addScaledVector(side, -0.30 * A).addScaledVector(up, -0.10 * A).addScaledVector(fwd, 0.55 * A)
+    ? C.clone().addScaledVector(side, -0.34 * A).addScaledVector(up, -0.03 * A).addScaledVector(fwd, 0.22 * A)   // stock at the shoulder pocket, elbows bent (was 0.55A out front = arms straight)
     : C.clone().addScaledVector(side, -0.10 * A).addScaledVector(up, -0.22 * A).addScaledVector(fwd, 0.10 * A);
   const centre = stock.clone().addScaledVector(g, 0.5 * len);
   gunObj.scale.setScalar(len);                                   // caller pre-normalises to unit length
   gunObj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(gx, gy, gz));
   gunObj.position.copy(centre);
   holder.add(gunObj);
+  // The rifle keeps its level 'ready' orientation but TRAVELS with the torso: when a clip crouches,
+  // leans or mantles, the chest moves and the rifle (and the hands that hold it) go with it. Before,
+  // it stayed at standing chest height, so a crouching/climbing soldier held it in mid-air.
+  let chest = null;
+  { const anc = new Set(); for (let o = B.lUp.parent; o; o = o.parent) anc.add(o);
+    for (let o = B.rUp.parent; o; o = o.parent) if (anc.has(o)) { chest = o; break; } }
+  for (let i = 0; chest && i < 6 && !/spine|chest|rib|torso/.test(clean(chest.name)); i++) chest = chest.parent && chest.parent.isBone ? chest.parent : null;
+  const chestL0 = chest ? holder.worldToLocal(wp(chest)) : null;
+  const gunP0 = gunObj.position.clone();
+  const tmpD = new V();
 
   const rHand = stock.clone().addScaledVector(g, 0.28 * len).addScaledVector(gy, -0.09 * A);   // pistol grip
   const lHand = stock.clone().addScaledVector(g, 0.52 * len).addScaledVector(gy, -0.04 * A);   // handguard
@@ -208,10 +218,13 @@ function poseWithGun(holder, gunObj, gunLen, ready = false) {
   const refresh = () => {
     holder.updateWorldMatrix(true, false);
     const hq = holder.getWorldQuaternion(new Q());
-    solveArm(B.rUp, B.rFo, B.rHa, rHand.clone().applyMatrix4(holder.matrixWorld), rPole.clone().applyQuaternion(hq));
-    solveArm(B.lUp, B.lFo, B.lHa, lHand.clone().applyMatrix4(holder.matrixWorld), lPole.clone().applyQuaternion(hq));
+    if (chest) { chest.updateWorldMatrix(true, false); tmpD.copy(holder.worldToLocal(wp(chest))).sub(chestL0); } else tmpD.set(0, 0, 0);
+    gunObj.position.copy(gunP0).add(tmpD);
+    holder.updateWorldMatrix(true, true);
+    solveArm(B.rUp, B.rFo, B.rHa, rHand.clone().add(tmpD).applyMatrix4(holder.matrixWorld), rPole.clone().applyQuaternion(hq));
+    solveArm(B.lUp, B.lFo, B.lHa, lHand.clone().add(tmpD).applyMatrix4(holder.matrixWorld), lPole.clone().applyQuaternion(hq));
   };
-  return { yaw: -Math.atan2(fwd.x, fwd.z), refresh };
+  return { yaw: -Math.atan2(fwd.x, fwd.z), refresh, gun: gunObj, hand: B.rHa, chest };
 }
 
 const gunCache = new Map();
@@ -323,6 +336,7 @@ export async function buildSoldier(opId, gunDef) {
   // the hands snap back onto the rifle (the clips animate the whole body,
   // the gun stays parented to the holder)
   wrap.userData.aimArms = posed?.refresh || null;
+  wrap.userData.gunInfo = posed ? { gun: posed.gun, hand: posed.hand, chest: posed.chest } : null;
   wrap.userData.opId = o.id;
   wrap.userData.animRig = BAKED_RIG[o.id] || null;
   return wrap;
