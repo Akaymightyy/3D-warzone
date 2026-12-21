@@ -49,7 +49,6 @@ import { initAccounts, onAccount } from './backend/auth.js';
 import { joinNet, netTick, leaveNet, onRemoteUpdate, onPresence } from './backend/net.js';
 import { startPresence, stopPresence } from './backend/rtdb.js';
 import * as MP from './backend/mp.js';
-import { createLobby } from './ui/lobby.js';
 import { RemoteAvatars } from './backend/avatars.js';
 
 const container = document.getElementById('app');
@@ -403,7 +402,6 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     }
     hud.deploy?.();
   };
-  game.lobby = createLobby({ menus: hud.menus, hud, audio });
   import('./net2/online.js').then((m) => m.mountOnline({ menus: hud.menus, hud, audio, game, get zombieMgr() { return zombieMgr; }, getAvatars: () => avatars,
     getPose: () => { const c = coopState(), ms = controls.moveState;
       return { x: c.x, y: camera.position.y, z: c.z, yaw: c.ry, weapon: hud.menus.s.weapon,

@@ -152,12 +152,12 @@ export function mountOnline(ctx) {
   menus.main.querySelector('.mm-panel').parentElement.appendChild(pane);
   const tabs = menus.main.querySelector('.hm-tabs');
   const tab = document.createElement('button');
-  tab.textContent = 'ONLINE'; tab.dataset.tab = 'online';
+  tab.textContent = 'ONLINE MULTIPLAYER'; tab.dataset.tab = 'online';
   tabs.insertBefore(tab, tabs.querySelector('[data-proxy]'));
   const side = menus.main.querySelector('.hm-left');
   const card = document.createElement('button');
   card.className = 'hm-card'; card.dataset.tab = 'online';
-  card.innerHTML = '<b>ONLINE (NEW)</b><span>Same zone &middot; synced players</span>';
+  card.innerHTML = '<b>ONLINE MULTIPLAYER</b><span>Team up &middot; same zone &middot; 2&ndash;4 players</span>';
   side.insertBefore(card, side.children[1]);
   menus.main.querySelectorAll('[data-tab="online"]').forEach((b) => b.addEventListener('click', () => { menus._tab('online'); refreshList(); draw(); }));
 
