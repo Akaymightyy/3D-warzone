@@ -189,7 +189,7 @@ export class Soldiers {
       coverT: 0,
       hurtT: 0,
       deadT: 0,
-      mag: 12, reloadT: 0,
+      mag: 12, reloadT: 0, magFx: -1, duckT: 0, duckCd: 0, duckSide: 1,
       gSpeed: 0,
       anim: null, _useBaked: false
     };
@@ -283,6 +283,7 @@ export class Soldiers {
     if (!s || s.state === STATE.DEAD) return;
     s.hp -= amount;
     s.hurtT = 0.5;
+    if (src && s.hp > 0) this.duck(s, { x: src.x - s.pos.x, z: src.z - s.pos.z });
     if (s._useBaked && s.anim) s.anim.hurt(false);   // flinch (never interrupts shoot/reload/death)
     if (src && s.state !== STATE.COVER) s.threat = src.clone ? src.clone() : new V(src.x, 0, src.z);
     if (s.hp <= 0) {
@@ -297,6 +298,70 @@ export class Soldiers {
       s.state = STATE.COVER;
       s.coverT = 5;
     }
+  }
+
+  /* ------------------------------------------------- reload + mag drop */
+  /** start the baked reload; the spent magazine drops out of the support hand mid-clip */
+  reloadNow(s) {
+    s.mag = 12; s.reloadT = 2.3; s.magFx = 0.45;
+    s.anim?.reload();
+  }
+
+  _handBone(s) {
+    if (s._handL !== undefined) return s._handL;
+    let found = null;
+    s.body.traverse((o) => { if (!found && o.isBone && /(left.?hand|hand.?l\b|hand_l|l.?hand)$/i.test(o.name.replace(/[:.]/g, '_'))) found = o; });
+    return (s._handL = found);
+  }
+
+  _dropMag(s) {
+    if (!this._mags) {
+      this._mags = [];
+      const g = new THREE.BoxGeometry(0.045, 0.17, 0.085);
+      const m = new THREE.MeshStandardMaterial({ color: 0x1b1d1f, roughness: 0.55, metalness: 0.6 });
+      for (let i = 0; i < 14; i++) {
+        const mesh = new THREE.Mesh(g, m); mesh.visible = false; mesh.castShadow = false;
+        this.scene.add(mesh);
+        this._mags.push({ mesh, v: new V(), life: 0, spin: new V() });
+      }
+    }
+    const f = this._mags.find((q) => q.life <= 0) || this._mags[0];
+    const h = this._handBone(s);
+    if (h) h.getWorldPosition(f.mesh.position);
+    else f.mesh.position.set(s.pos.x + Math.sin(s.yaw) * 0.3, 1.0, s.pos.z + Math.cos(s.yaw) * 0.3);
+    f.v.set((Math.random() - 0.5) * 0.7, 0.4, (Math.random() - 0.5) * 0.7);
+    f.spin.set((Math.random() - 0.5) * 9, 0, (Math.random() - 0.5) * 9);
+    f.mesh.rotation.set(0, s.yaw, 0);
+    f.life = 5; f.mesh.visible = true; f.mesh.material.opacity = 1;
+    this.game.audio?.magDrop?.();
+  }
+
+  _tickMags(dt) {
+    if (!this._mags) return;
+    for (const f of this._mags) {
+      if (f.life <= 0) continue;
+      f.life -= dt;
+      f.v.y -= 9.8 * dt;
+      f.mesh.position.addScaledVector(f.v, dt);
+      f.mesh.rotation.x += f.spin.x * dt; f.mesh.rotation.z += f.spin.z * dt;
+      if (f.mesh.position.y < 0.06) {                       // hit the ground: one bounce, then rest
+        f.mesh.position.y = 0.06;
+        if (Math.abs(f.v.y) > 1.2) { f.v.y *= -0.3; f.v.x *= 0.5; f.v.z *= 0.5; f.spin.multiplyScalar(0.4); }
+        else { f.v.set(0, 0, 0); f.spin.set(0, 0, 0); f.mesh.rotation.x = Math.PI / 2; }
+      }
+      if (f.life <= 0) f.mesh.visible = false;
+    }
+  }
+
+  /* ------------------------------------------------------ duck / dodge */
+  /** a round just passed close: squat and sidestep out of the line of fire */
+  duck(s, dir) {
+    if (!s || s.state === STATE.DEAD || s.duckCd > 0) return false;
+    s.duckT = 0.9 + Math.random() * 0.5;
+    s.duckCd = 2.2;
+    const side = dir ? Math.sign(dir.x * Math.cos(s.yaw) - dir.z * Math.sin(s.yaw)) || 1 : 1;
+    s.duckSide = Math.random() < 0.25 ? -side : side;
+    return true;
   }
 
   /* --------------------------------------------------------------- AI */
@@ -436,6 +501,9 @@ export class Soldiers {
       }
       s.hurtT = Math.max(0, s.hurtT - dt);
       s.reloadT = Math.max(0, s.reloadT - dt);
+      s.duckT = Math.max(0, s.duckT - dt);
+      s.duckCd = Math.max(0, s.duckCd - dt);
+      if (s.magFx > 0) { s.magFx -= dt; if (s.magFx <= 0) this._dropMag(s); }
 
       // ---- target scan (staggered)
       if (s.scanCd <= 0) {
@@ -453,7 +521,7 @@ export class Soldiers {
         s.yaw += dy * 0.55;
         if (s._useBaked && s.anim) {
           s.mag -= 1;
-          if (s.mag <= 0) { s.mag = 12; s.reloadT = 2.3; s.anim.reload(); }   // dry: swap mag
+          if (s.mag <= 0) this.reloadNow(s);   // dry: eject the spent mag, seat a fresh one
           else if (s.gSpeed < 0.35) s.anim.shoot();   // fire from the aimed stance
         }
         this._shoot(s, s.target, dt);
@@ -462,6 +530,12 @@ export class Soldiers {
       // ---- movement by state (a reloading soldier plants his feet)
       const reloc = s._useBaked && s.reloadT > 0;
       let moved = false, speed = 2.7;
+      const ducking = s._useBaked && s.duckT > 0 && !reloc;
+      if (ducking) {   // crouched sidestep across the line of fire
+        const sx = Math.cos(s.yaw) * s.duckSide, sz = -Math.sin(s.yaw) * s.duckSide;
+        const nx = s.pos.x + sx * 1.5 * dt, nz = s.pos.z + sz * 1.5 * dt;
+        if (isWalkable(nx, nz) && !insideRect(this.game.obstacles, nx, nz, 0.5)) { s.pos.x = nx; s.pos.z = nz; moved = true; speed = 1.5; }
+      }
       if (s.state === STATE.PATROL && s.loop) {
         const w = s.loop[s.li];
         if (!reloc && this._step(s, w.x, w.z, 2.2, dt)) { moved = true; speed = 2.2; }
@@ -521,7 +595,7 @@ export class Soldiers {
         s.anim.update(far ? dt * 0.5 : dt);
         if (!s.anim.busy) {
           const g = moved ? speed : 0;
-          if (g < 0.35 && s.target && distP < 45 && s.reloadT <= 0) {
+          if (g < 0.35 && s.target && distP < 45 && s.reloadT <= 0 && !ducking) {
             // standing with a live target: hold the rifle up and keep the
             // muzzle tracking him (play() is a no-op when already aiming)
             s.anim.play('aim', { fade: 0.16 });
@@ -532,7 +606,7 @@ export class Soldiers {
             s.body.rotation.y = s.yaw + Math.PI;
           } else {
             s.anim.locomotion(g, {
-              crouch: s.state === STATE.COVER && g < 2.5,
+              crouch: ducking || (s.state === STATE.COVER && g < 2.5),
               walkTop: 2.4, runTop: 5.6
             });
           }
@@ -546,6 +620,7 @@ export class Soldiers {
       s.gSpeed = moved ? speed : 0;
     }
 
+    this._tickMags(dt);
     if (chipDirty) this._updateChip();
   }
 }

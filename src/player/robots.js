@@ -247,6 +247,12 @@ export class Robots {
         const chest = this._v.set(pl.x, pl.y, pl.z);   // pl is eye height
         if (p.distanceTo(chest) < 0.85) { this.game.damagePlayer(b.dmg, b.src); hit = true; }
       }
+      // near-miss on an allied soldier: he squats and sidesteps (checked once per bullet)
+      if (!hit && this.game.soldiers?.soldiers) for (const s of this.game.soldiers.soldiers) {
+        if (s.state === 5 || s.duckCd > 0) continue;
+        const dx = s.pos.x - p.x, dz = s.pos.z - p.z, d2 = dx * dx + dz * dz;
+        if (d2 < 9 && p.y < 2.4 && (dx * b.vel.x + dz * b.vel.z) > 0) this.game.soldiers.duck(s, b.vel);
+      }
       // allied soldiers get hit too
       if (!hit) for (const s of this.game.soldiers?.soldiers || []) {
         if (s.state === 5) continue;   // DEAD
