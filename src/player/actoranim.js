@@ -110,11 +110,11 @@ export class ActorAnim {
       else if (speed <= walkTop && this.has('walk')) {
         st = 'walk'; ts = speed / (this._meta('walk').speed || 1.5);
       } else if (speed <= runTop && this.has('run')) {
-        st = 'run'; ts = speed / (this._meta('run').speed || 4);
+        st = 'run'; ts = speed / (opts.runSpeed || this._meta('run').speed || 4);
       } else if (this.has('sprint')) {
         st = 'sprint'; ts = speed / (this._meta('sprint').speed || 5.5);
       } else if (this.has('run')) {
-        st = 'run'; ts = speed / (this._meta('run').speed || 4);
+        st = 'run'; ts = speed / (opts.runSpeed || this._meta('run').speed || 4);
       } else {
         st = this.has('walk') ? 'walk' : 'idle';
         ts = st === 'walk' ? speed / (this._meta('walk').speed || 1.5) : 1;

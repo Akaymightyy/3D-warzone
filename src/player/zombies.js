@@ -1186,7 +1186,9 @@ export class ZombieManager {
   /** pick the baked locomotion from real ground speed (fallback: legacy clips) */
   _loco(z, dt, speed) {
     if (z._useBaked && z.anim) {
-      if (!z.anim.busy) z.anim.locomotion(speed, { walkTop: 1.7 });
+      // zombies chase at 2-3.4 m/s but the baked run clip was authored for a 5 m/s sprint, which played it at
+      // ~0.45x (slow motion). Treat it as a 2.4 m/s lurch so the tempo reads natural.
+      if (!z.anim.busy) z.anim.locomotion(speed, { walkTop: 1.7, runSpeed: 2.4 });
       return;   // baked mixer ticks once at the end of the update loop
     }
     if (z.mixer) z.mixer.update(dt);
