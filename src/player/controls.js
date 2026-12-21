@@ -35,7 +35,8 @@ export class FPControls {
     this.vy = 0;                   // fall speed
     this.sprintMult = 1;           // operator perk multiplier (RAIDER +8%)
     this.idleT = Math.random() * 10;   // idle breathing phase (de-synced)
-    this.moveState = { moving: false, sprinting: false, bobPhase: 0 };
+    this.moveState = { moving: false, sprinting: false, bobPhase: 0, sliding: false };
+    this.slideT = 0; this.slideCd = 0; this.slideLow = 0; this.slideDir = { x: 0, z: 0 }; this._in = { ix: 0, iz: 0 };
 
     // touch state
     this.joy = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 };
@@ -53,6 +54,7 @@ export class FPControls {
       if (e.code === 'KeyR' && this.onReload) this.onReload();
       if (e.code === 'Space') { this.jump(); e.preventDefault(); }
       if (e.code === 'KeyF' && this.onMelee) this.onMelee();
+      if (e.code === 'KeyC' || e.code === 'ControlLeft') this.slide();
       if (e.code === 'KeyE' && this.onInteract) this.onInteract();
       if (e.code === 'KeyQ' && this.onLock) this.onLock();
       if (/^Digit[1-9]$/.test(e.code) && this.onWeaponKey) {
@@ -164,7 +166,7 @@ export class FPControls {
 
   /** back from the dead: reset to spawn */
   respawn() {
-    this.jumping = false;
+    this.jumping = false; this.slideT = 0; this.slideCd = 0; this.slideLow = 0;
     this.position.set(
       CONFIG.spawn.position[0], CONFIG.world.eyeHeight, CONFIG.spawn.position[1]
     );
@@ -179,9 +181,25 @@ export class FPControls {
     if (!this.isTouch) this.dom.requestPointerLock?.();
   }
 
+  get sliding() { return this.slideT > 0; }
+
+  /** CoD tactical slide: a fast low skid in the current move direction (forward if standing still).
+   *  The eye drops ~1 m, so rounds aimed at standing height pass overhead. Shooting stays allowed. */
+  slide() {
+    if (!this.enabled || this.jumping || this.vy !== 0 || this.slideT > 0 || this.slideCd > 0) return false;
+    const { ix, iz } = this._in, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    let dx = -sin, dz = -cos;                                   // forward by default
+    if (Math.hypot(ix, iz) > 0.15) { dx = -sin * -iz + cos * ix; dz = -cos * -iz + -sin * ix; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; }
+    this.slideDir.x = dx; this.slideDir.z = dz;
+    this.slideDur = 0.85; this.slideT = this.slideDur; this.slideCd = 1.5;
+    this.onSlide && this.onSlide();
+    return true;
+  }
+
   /** hop (~0.85 m). Ground only. */
   jump() {
     if (!this.enabled || this.jumping || this.vy !== 0) return;
+    this.slideT = 0;                           // jump cancels a slide (slide-hop)
     this.jumping = true;
     this.vy = 6.4;
     this.onJump && this.onJump();
@@ -200,6 +218,8 @@ export class FPControls {
     if (this.joy.active) { ix += this.joy.x; iz += this.joy.y; }
     const il = Math.hypot(ix, iz);
     if (il > 1) { ix /= il; iz /= il; }
+    this._in.ix = ix; this._in.iz = iz;
+    this.slideCd = Math.max(0, this.slideCd - dt);
 
     const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.hud.sprintToggle) && il > 0.15;
     const speed = (sprinting ? W.sprintSpeed : W.walkSpeed) * (this.sprintMult || 1);
@@ -212,9 +232,15 @@ export class FPControls {
     const vx = (fx * -iz + rx * ix) * speed;
     const vz = (fz * -iz + rz * ix) * speed;
 
-    const k = 1 - Math.exp(-12 * dt);
-    this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, vx, k);
-    this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, vz, k);
+    if (this.slideT > 0) {                                     // slide: momentum burst that bleeds off, input ignored
+      this.slideT = Math.max(0, this.slideT - dt);
+      const u = 1 - this.slideT / this.slideDur, sp = 10.2 * (1 - u * u) + 1.6;
+      this.velocity.x = this.slideDir.x * sp; this.velocity.z = this.slideDir.z * sp;
+    } else {
+      const k = 1 - Math.exp(-12 * dt);
+      this.velocity.x = THREE.MathUtils.lerp(this.velocity.x, vx, k);
+      this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, vz, k);
+    }
 
     this.position.x += this.velocity.x * dt;
     this.position.z += this.velocity.z * dt;
@@ -258,7 +284,11 @@ export class FPControls {
       this.groundY += this.vy * dt;
       if (this.groundY <= gy) { this.groundY = gy; this.vy = 0; }
     }
-    this.position.y = this.groundY + W.eyeHeight;
+    // eye drops while sliding (this IS the hitbox: enemy rounds are tested against position)
+    const lowTarget = this.slideT > 0 ? 1 : 0;
+    this.slideLow += (lowTarget - this.slideLow) * (1 - Math.exp(-(lowTarget ? 16 : 8) * dt));
+    const drop = 0.95 * this.slideLow;
+    this.position.y = this.groundY + W.eyeHeight - drop;
 
     // ---- head bob
     const moving = il > 0.08;
@@ -274,15 +304,16 @@ export class FPControls {
 
     this.camera.position.set(
       this.position.x + walkSwayX,
-      this.groundY + W.eyeHeight + bob + breath,
+      this.groundY + W.eyeHeight - drop + (this.slideT > 0 ? 0 : bob) + breath,
       this.position.z
     );
     this.camera.rotation.y = this.yaw;
     this.camera.rotation.x = this.pitch;
-    this.camera.rotation.z = (moving ? Math.sin(this.bobPhase) * 0.006 : 0) + idleRoll;
+    this.camera.rotation.z = (moving ? Math.sin(this.bobPhase) * 0.006 : 0) + idleRoll + this.slideLow * 0.07;
 
     this.moveState.moving = moving;
-    this.moveState.sprinting = sprinting;
+    this.moveState.sprinting = sprinting && this.slideT <= 0;
+    this.moveState.sliding = this.slideT > 0;
     this.moveState.bobPhase = this.bobPhase;
   }
 }
