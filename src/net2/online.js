@@ -1,6 +1,7 @@
 // ONLINE (Colyseus) tab — self-contained. Hooks in main.js are 4 one-liners (see window.__online).
 import { WZNet } from './colyseus-client.js';
-import { ZONES } from '../world/zones.js';
+import { ZONES, computeDmSpawns } from '../world/zones.js';
+import { createDmHud } from '../ui/dm.js';
 
 const PEND = 'wz.online.pend';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -12,8 +13,12 @@ export function mountOnline(ctx) {
   const net = new WZNet();
   const loaded = () => window.__loadedZone;
   let rooms = [], players = [], msg = '', busy = false, running = false, listT = 0;
+  // deathmatch state: mode comes from the server (welcome/go), kill/death
+  // counters are event tallies of SERVER decisions (dmg/died) for display only
+  let dmEndsAt = 0, myK = 0, myD = 0, respawnT = null;
   const uid = (() => { try { let u = localStorage.getItem('wz.online.uid'); if (!u) { u = 'u' + Math.random().toString(36).slice(2, 10); localStorage.setItem('wz.online.uid', u); } return u; } catch { return 'u' + Math.random().toString(36).slice(2, 10); } })();
   const myName = () => (menus.s.name || 'OPERATOR').slice(0, 16);
+  const dm = createDmHud({ hud });
 
   /* ---- cinematic server-wake overlay (Render Free cold starts can take ~1 min;
      progress crawls toward 90% while waiting and only hits 100% on a REAL
@@ -166,7 +171,11 @@ export function mountOnline(ctx) {
     if (net.room) {
       const host = net.hostUid === uid;
       const ok = net.zone === loaded();
+      const modeLine = net.mode === 'dm'
+        ? `DEATHMATCH &middot; first to ${net.killLimit || 20} kills &middot; ${Math.round((net.timeLimit || 600) / 60)} min`
+        : 'CO-OP &middot; survive together';
       pane.innerHTML = `<h3 class="mm-h">ROOM &middot; ${esc(zname(net.zone))}${host ? ' &middot; YOU ARE HOST' : ''}</h3>
+        <p class="mm-p">${modeLine}</p>
         <p class="mm-p">${ok ? (running ? 'Match running.' : host ? 'Wait for everyone to show READY, then START.' : 'Ready. Waiting for the host to start.') : 'Loading the host\'s zone&hellip;'}</p>
         <div class="mp-box">${players.map((p) => `<div class="mp-row"><b>${esc(p.n)}</b>${p.id === net.hostUid ? ' (HOST)' : ''} &middot; ${p.c ? 'online' : 'reconnecting…'}</div>`).join('') || '<div class="mp-row">&hellip;</div>'}</div>
         ${host && !running ? '<button class="lo-btn main" id="on-start">START MATCH</button>' : ''}
@@ -176,15 +185,22 @@ export function mountOnline(ctx) {
       return;
     }
     pane.innerHTML = `<h3 class="mm-h">ONLINE MULTIPLAYER</h3>
-      <p class="mm-p">The host picks the zone. Everyone loads that same zone before the match starts.</p>
+      <p class="mm-p">The host picks the zone and the mode. Everyone loads that same zone before the match starts.</p>
       <div class="mp-grid"><div class="mp-box"><h4>CREATE ROOM</h4>
         <div class="mp-row"><select id="on-zone" class="mp-sel">${ZONES.filter((z) => z.ready).map((z) => `<option value="${z.id}"${z.id === loaded() ? ' selected' : ''}>${esc(z.short)}</option>`).join('')}</select>
         <select id="on-max" class="mp-sel"><option>2</option><option>3</option><option selected>4</option></select></div>
+        <div class="mp-row"><select id="on-mode" class="mp-sel"><option value="coop">CO-OP</option><option value="dm">DEATHMATCH</option></select>
+        <span id="on-dmopts" hidden><select id="on-kl" class="mp-sel" title="kill limit"><option>5</option><option>10</option><option>15</option><option selected>20</option><option>30</option><option>50</option></select>
+        <select id="on-tl" class="mp-sel" title="time limit"><option value="180">3 MIN</option><option value="300">5 MIN</option><option value="600" selected>10 MIN</option><option value="1200">20 MIN</option></select></span></div>
         <button class="lo-btn main" id="on-create"${busy ? ' disabled' : ''}>CREATE ROOM</button></div>
-      <div class="mp-box"><h4>OPEN ROOMS</h4>${rooms.length ? rooms.map((r) => `<div class="mp-row"><span>${esc(r.host || 'Host')} &middot; ${esc(zname(r.zone))} &middot; ${r.n}/${r.max}</span>
+      <div class="mp-box"><h4>OPEN ROOMS</h4>${rooms.length ? rooms.map((r) => `<div class="mp-row"><span>${esc(r.host || 'Host')} &middot; ${esc(zname(r.zone))}${r.mode === 'dm' ? ` &middot; <b>DM</b> (${r.killLimit || 20} kills)` : ''} &middot; ${r.n}/${r.max}</span>
         <button class="lo-btn" data-join="${esc(r.id)}"${r.started ? ' disabled' : ''}>${r.started ? 'STARTED' : 'JOIN'}</button></div>`).join('') : '<p class="mm-p">No rooms yet (first connect can take ~30s while the server wakes).</p>'}
         <button class="lo-btn" id="on-refresh">REFRESH</button></div></div><p class="mm-p">${esc(msg)}</p>`;
-    pane.querySelector('#on-create').addEventListener('click', () => create(pane.querySelector('#on-zone').value, +pane.querySelector('#on-max').value));
+    pane.querySelector('#on-mode')?.addEventListener('change', (e) => { pane.querySelector('#on-dmopts').hidden = e.target.value !== 'dm'; });
+    pane.querySelector('#on-create').addEventListener('click', () => create(
+      pane.querySelector('#on-zone').value, +pane.querySelector('#on-max').value,
+      pane.querySelector('#on-mode')?.value || 'coop',
+      +(pane.querySelector('#on-kl')?.value || 20), +(pane.querySelector('#on-tl')?.value || 600)));
     pane.querySelector('#on-refresh').addEventListener('click', refreshList);
     pane.querySelectorAll('[data-join]').forEach((b) => b.addEventListener('click', () => join(b.dataset.join)));
   }
@@ -258,11 +274,11 @@ export function mountOnline(ctx) {
     };
     return attempt();
   }
-  async function create(zone, max) {
-    if (zone !== loaded()) return switchZone(zone, { create: { zone, max } });
+  async function create(zone, max, mode = 'coop', killLimit = 20, timeLimit = 600) {
+    if (zone !== loaded()) return switchZone(zone, { create: { zone, max, mode, killLimit, timeLimit } });
     busy = true;
-    try { sessionStorage.setItem(PEND, JSON.stringify({ create: { zone, max } })); } catch {}
-    const r = await connectFlow('MULTIPLAYER', () => net.create({ zone, name: myName(), uid, maxPlayers: max }));
+    try { sessionStorage.setItem(PEND, JSON.stringify({ create: { zone, max, mode, killLimit, timeLimit } })); } catch {}
+    const r = await connectFlow('MULTIPLAYER', () => net.create({ zone, name: myName(), uid, maxPlayers: max, mode, killLimit, timeLimit }));
     // on success PEND now holds {join: roomId} (set by onWelcome) so a refresh rejoins
     if (r !== 'ok') { try { sessionStorage.removeItem(PEND); } catch {} }
     busy = false; draw();
@@ -274,7 +290,16 @@ export function mountOnline(ctx) {
     if (r !== 'ok') { try { sessionStorage.removeItem(PEND); } catch {} }
     busy = false; draw();
   }
-  function leave() { net.leave(); running = false; players = []; lastList = []; pendingRemote = null; if (remoteT) clearInterval(remoteT); Z()?.setRemote?.(false); Z()?.setTargets?.([]); getAvatars()?.sync([]); hud.setCoopSquad?.([]); try { sessionStorage.removeItem(PEND); } catch {} draw(); }
+  function leave() {
+    net.leave(); running = false; players = []; lastList = []; pendingRemote = null;
+    if (remoteT) clearInterval(remoteT);
+    clearInterval(respawnT); myK = 0; myD = 0; dmEndsAt = 0;
+    dm.setActive(false); dm.reset();
+    Z()?.setRemote?.(false); Z()?.setTargets?.([]);
+    getAvatars()?.sync([]); hud.setCoopSquad?.([]);
+    try { sessionStorage.removeItem(PEND); } catch {}
+    draw();
+  }
 
   net.onWelcome = (m) => {
     players = m.players; running = !!m.started;
@@ -284,7 +309,12 @@ export function mountOnline(ctx) {
       try { sessionStorage.setItem(PEND, JSON.stringify({ join: net.room.roomId })); } catch {}
       return switchZone(m.zone, { join: net.room.roomId });
     }
-    net.ready(m.zone); draw();
+    // dm: the loader of the zone sends its computed spawn list with `ready`
+    // (computeDmSpawns reads the loaded zone's nav + building obstacles);
+    // the server re-validates and falls back to its own list if unusable
+    net.ready(m.zone, m.mode === 'dm' ? { spawns: computeDmSpawns(() => game.obstacles) } : null);
+    if (m.mode === 'dm' && m.phase !== 'lobby' && !running) set('Match in progress — you will join at the next respawn window or lobby.');
+    draw();
   };
   net.on_joined = (p) => { players = players.filter((x) => x.id !== p.id).concat(p); draw(); };
   net.on_left = (m) => { players = players.filter((x) => x.id !== m.id); draw(); getAvatars()?.sync(lastList.filter((a) => a.uid !== m.id)); };
@@ -307,11 +337,65 @@ export function mountOnline(ctx) {
     remoteT = setInterval(() => { if (applyRemote() || !running) clearInterval(remoteT); }, 300);
     setTimeout(() => clearInterval(remoteT), 30000);
   };
-  net.onGo = () => { // everyone is on the same zone -> start playing
-    running = true; menus._tab(null); pendingRemote = net.hostUid !== uid;
+  net.onGo = (m) => { // everyone is on the same zone -> start playing
+    running = true; menus._tab(null);
+    if (net.mode === 'dm' || m?.mode === 'dm') {
+      // DEATHMATCH: no zombies at all — nobody simulates, waves stay off,
+      // remote target list cleared. Deploy through the co-op path.
+      dmEndsAt = +m?.endsAt || 0; myK = 0; myD = 0;
+      pendingRemote = true; if (!applyRemote()) armRemoteRetry();
+      Z()?.setTargets?.([]);
+      dm.setActive(true); dm.hideMatchEnd(); dm.hideCountdown();
+      hud.notify(`DEATHMATCH — FIRST TO ${net.killLimit || 20} KILLS`);
+      hud.onCoopStart?.(); draw();
+      return;
+    }
+    pendingRemote = net.hostUid !== uid;
     if (!applyRemote()) armRemoteRetry();
     hud.onCoopStart?.(); draw();
   };
+  net.onCount = (m) => {          // dm: server countdown before the match
+    if (net.mode !== 'dm') return;
+    menus._tab(null);
+    dm.setActive(true);           // the countdown lives in the dm HUD block
+    dm.countdown(m?.t || 3);
+  };
+  net.onMatchEnd = (m) => {       // dm: server-decided match end
+    if (net.mode !== 'dm') return;
+    running = false;
+    clearInterval(respawnT);
+    dm.hideTop();
+    dm.matchEnd(m, uid, () => {   // BACK TO LOBBY: menu over the world, online tab, no auto-ready
+      document.exitPointerLock?.();
+      hud.el.hud?.classList.add('hidden');
+      if (hud.el.touch) hud.el.touch.classList.add('hidden');
+      hud.el.start.classList.remove('hidden');
+      menus._tab('online'); draw();
+    });
+    set('MATCH OVER');
+    draw();
+  };
+  net.onLobby = () => {           // dm: back to the lobby, everyone un-readied
+    if (net.mode !== 'dm') return;
+    dm.setActive(false);
+    running = false;
+    set('Back in the lobby — the host starts the next match.');
+    draw();
+  };
+  // dm deaths: schedule respawn requests — the server denies everything
+  // earlier than 3 s after death, so this just retries until accepted
+  const scheduleRespawn = () => {
+    clearInterval(respawnT);
+    let tries = 0;
+    respawnT = setInterval(() => {
+      tries++;
+      if (!running || tries > 30) { clearInterval(respawnT); return; }
+      net.respawn();
+    }, 500);
+  };
+  // dm player names for the feed/scoreboard (server events carry uids)
+  const nameOf = (id) => (id === uid ? myName()
+    : (lastList.find((a) => a.uid === id)?.name || players.find((p) => p.id === id)?.n || 'SOLDIER'));
   net.onLeave = (code) => { if (code === 4000) return; set('Connection lost — reconnecting…'); };
   // drop handling lives here: _reconnect (in colyseus-client) climbs an
   // exponential ladder through token-restore then same-room rejoin — the
@@ -345,15 +429,63 @@ export function mountOnline(ctx) {
   net.onSnapshot = (list) => {
     lastList = list.filter((a) => a.connected !== false).map((a) => ({ ...a, weapon: Number(a.weapon) || 0 }));
     getAvatars()?.sync(lastList);
+    if (net.mode === 'dm') return;    // no zombies in dm — nobody is a target
     // HOST: remote players become valid zombie targets (zombies hunt everyone)
     if (net.hostUid === uid) Z()?.setTargets?.(lastList.filter((a) => a.alive !== false)
       .map((a) => ({ uid: a.uid, x: a.x, y: (a.y ?? 0) + 1.7, z: a.z, alive: true })));
   };
-  // a zombie strike on ME (host sim -> server -> victim applies it locally,
-  // so armour and medkits keep working)
-  net.on_dmg = (m) => { if (m?.id === uid && Number(m.d) > 0) game.damagePlayer(Number(m.d), null); };
-  // cosmetic remote gunfire: tracer streak from that avatar's gun
-  net.on_fire = (m) => getAvatars()?.fxFire?.(m.id, m.o, m.d);
+  // dm: the server's damage verdict mirrors to my hp verbatim (no local
+  // armour soak — the server owns hp); the shooter gets a hit marker
+  net.on_dmg = (m) => {
+    if (net.mode === 'dm') {
+      if (m?.id === uid) {
+        const src = lastList.find((a) => a.uid === m?.by);
+        game.dmDamage?.(Math.max(0, Math.round(m.hp ?? 0)), src ? { x: src.x, z: src.z } : null);
+      } else if (m?.by === uid) hud.hitMarker(false, !!m.head);
+      return;
+    }
+    if (m?.id === uid && Number(m.d) > 0) game.damagePlayer(Number(m.d), null);
+  };
+  // cosmetic remote gunfire: tracer streak from that avatar's gun;
+  // in dm it also pings the radar for a moment (enemies shown on fire only)
+  net.on_fire = (m) => {
+    getAvatars()?.fxFire?.(m.id, m.o, m.d);
+    if (net.mode === 'dm' && Array.isArray(m.o)) ctx.getRadar?.()?.ping?.(m.o[0], m.o[2]);
+  };
+  net.on_died = (m) => {          // dm: server-decided kill
+    if (net.mode !== 'dm') return;
+    const victim = nameOf(m?.id), killer = nameOf(m?.by);
+    dm.feed(killer, m?.w, victim, !!m?.head);
+    if (m?.id === uid) {
+      myD++;
+      dm.death(killer, m?.w, m?.head);
+      scheduleRespawn();
+    } else if (m?.by === uid) {
+      myK++;
+      hud.hitMarker(true, !!m?.head);
+      hud.notify(`YOU ELIMINATED ${victim}`);
+      hud.menus.addXp?.(25);
+    }
+  };
+  net.on_respawn = (m) => {       // dm: server-chosen spawn teleport
+    if (net.mode !== 'dm') return;
+    if (m?.id === uid) {
+      clearInterval(respawnT);
+      game.dmRespawn?.();         // full local redeploy (weapons, health, FX)
+      const c = ctx.getControls?.();
+      if (c && Number.isFinite(+m.x) && Number.isFinite(+m.z)) {
+        c.position.x = +m.x; c.position.z = +m.z;
+        c.velocity?.set?.(0, 0, 0);
+      }
+      hud.el.death?.classList.add('hidden');
+      dm.hideDeath();
+      dm.protect(+m.pr || 2000);
+      hud.notify('SPAWN PROTECTED — 2s');
+      c?.lock?.();
+    } else {
+      getAvatars()?.snapAt?.(m.id, +m.x, 0, +m.z);   // snap, don't lerp
+    }
+  };
   net.on_host = (m) => { if (m?.type === 'zstate' && Z()?.remote) Z().applyNet(m.z); };
   net.on_zhit = (m) => { // HOST resolves a client's shot against the authoritative zombie pool
     if (net.hostUid !== uid) return;
@@ -367,19 +499,34 @@ export function mountOnline(ctx) {
     active: () => !!net.room,
     net,
     running: () => running,
+    dmActive: () => net.mode === 'dm' && running,
+    inDm: () => net.mode === 'dm' && !!net.room,   // in a dm room even between matches
     othersAlive: () => lastList.some((a) => a.connected !== false && a.alive !== false),
-    zdmg(to, d) { net.room?.send('zdmg', { to, d: Math.round(Math.min(60, Math.max(1, d))) }); },
-    down() { net.room?.send('down'); },
-    up() { if (running) net.respawn(); },
-    fireFrom(o, d, w) {
+    zdmg(to, d) { if (net.mode === 'dm') return; net.room?.send('zdmg', { to, d: Math.round(Math.min(60, Math.max(1, d))) }); },
+    down() { if (net.mode === 'dm') return; net.room?.send('down'); },   // dm: the server decides death
+    up() { if (running && net.mode !== 'dm') net.respawn(); },           // dm respawn is server-driven
+    fireFrom(o, d, w, fd) {
       if (!running || !o || !d) return;
       net.fire([+o.x.toFixed(1), +o.y.toFixed(1), +o.z.toFixed(1)],
-               [+d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2)], w);
+               [+d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2)], w, fd);
     },
     tick(dt) {
       if (!net.room || !running) return;
       const p = getPose();
       net.sendState(p);
+      if (net.mode === 'dm') {
+        // top bar + scoreboard at 1 Hz; no zombie host relay in dm
+        sT += dt;
+        if (sT > 1) {
+          sT = 0;
+          const kl = net.killLimit || 20;
+          dm.top(myK, kl, Math.max(0, (dmEndsAt || 0) - Date.now()));
+          dm.scoreboard(lastList.map((a) => ({ n: a.name, k: a.kills || 0, d: a.deaths || 0, self: false, host: a.uid === net.hostUid }))
+            .concat([{ n: myName(), k: myK, d: myD, self: true, host: net.hostUid === uid }])
+            .sort((a, b) => b.k - a.k || a.d - b.d));
+        }
+        return;
+      }
       zT += dt;
       if (net.hostUid === uid && zT > 0.125 && Z()) {
         zT = 0; const map = {};
@@ -412,7 +559,8 @@ export function mountOnline(ctx) {
   try {
     const pend = JSON.parse(sessionStorage.getItem(PEND) || 'null'); sessionStorage.removeItem(PEND);
     if (pend) { menus._tab('online'); draw();
-      if (pend.create) create(pend.create.zone, pend.create.max); else if (pend.join) join(pend.join); }
+      if (pend.create) create(pend.create.zone, pend.create.max, pend.create.mode, pend.create.killLimit, pend.create.timeLimit);
+      else if (pend.join) join(pend.join); }
   } catch {}
   draw();
 }

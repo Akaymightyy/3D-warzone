@@ -300,7 +300,17 @@ export class Weapon {
     if (window.__online?.running?.()) {
       const o = new THREE.Vector3(); this.camera.getWorldPosition(o);
       const d = new THREE.Vector3(); this.camera.getWorldDirection(d);
-      window.__online.fireFrom?.(o, d, this.hud?.menus?.s?.weapon || 0);
+      // dm: distance to the first wall this client sees on the aim ray — the
+      // server caps the shot there, so bullets cannot pass through buildings
+      // the shooter's own raycast already blocked (best-effort, damage is
+      // server-decided either way)
+      let fd;
+      try {
+        this.raycaster.set(o, d);
+        const wh = this.raycaster.intersectObjects(this._solidTargets(), false);
+        if (wh.length) fd = wh[0].distance;
+      } catch (e) { /* wall cap is best-effort */ }
+      window.__online.fireFrom?.(o, d, this.cur ?? (this.hud?.menus?.s?.weapon || 0), fd);
     }
 
     // recoil

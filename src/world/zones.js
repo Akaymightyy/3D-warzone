@@ -4,6 +4,7 @@
  * The zone-select screen renders from this list; deploy reads the
  * saved choice (menus state `zone`, persisted on device + account).
  */
+import { CONFIG } from '../config.js';
 import * as ashford from './zone-ashford.js';
 import * as ironcast from './zone-ironcast.js';
 import * as granite from './zone-granite.js';
@@ -109,4 +110,55 @@ export function applyZone(CONFIG, zoneId) {
 /** runtime hooks for the deployed zone (extras builder, houses flag) */
 export function zoneRuntime(zoneId) {
   return RUNTIMES[zoneId] || null;
+}
+
+/**
+ * DEATHMATCH spawn points for the LOADED zone. Grid-samples the zone's
+ * walkable rects (roads, alleys, yards — zones override CONFIG.nav), drops
+ * points that fall inside buildings/props (obstacle rects), then greedily
+ * keeps the most spread-out subset. Sent to the server with `ready` so
+ * respawns use the real layout; the server re-validates and falls back to
+ * its own list when fewer than 6 survive.
+ */
+export function computeDmSpawns(getObstacles, { min = 8, max = 14, stride = 17 } = {}) {
+  const walk = (CONFIG.nav && CONFIG.nav.walk) || [];
+  const b = (CONFIG.nav && CONFIG.nav.bounds) || { x0: -80, z0: -90, x1: 80, z1: 40 };
+  const obs = ((typeof getObstacles === 'function' ? getObstacles() : getObstacles) || [])
+    .filter((o) => o && Array.isArray(o.rect));
+  const clear = (x, z) => x >= b.x0 + 2 && x <= b.x1 - 2 && z >= b.z0 + 2 && z <= b.z1 - 2
+    && !obs.some((o) => x > o.rect[0] - 1.6 && x < o.rect[2] + 1.6 && z > o.rect[1] - 1.6 && z < o.rect[3] + 1.6);
+  const cands = [];
+  for (const r of walk) {
+    const w = r.x1 - r.x0, h = r.z1 - r.z0;
+    if (w < 6 || h < 6) continue;
+    for (let x = r.x0 + stride / 2; x <= r.x1 - stride / 2; x += stride)
+      for (let z = r.z0 + stride / 2; z <= r.z1 - stride / 2; z += stride)
+        if (clear(x, z)) cands.push([Math.round(x), Math.round(z)]);
+  }
+  // greedy spread: repeatedly take the candidate with the largest gap to what is picked
+  const picked = [];
+  while (picked.length < max && cands.length) {
+    let best = null, bd = -1;
+    for (const c of cands) {
+      const d = picked.length ? Math.min(...picked.map((p) => Math.hypot(p[0] - c[0], p[1] - c[1]))) : Math.hypot(c[0], c[1]);
+      if (d > bd) { bd = d; best = c; }
+    }
+    if (picked.length && bd < 10) break;
+    picked.push(best);
+    cands.splice(cands.indexOf(best), 1);
+  }
+  if (picked.length >= min) return picked;
+  // fallback: ring around the map spawn, still obstacle-checked where possible
+  const s = (CONFIG.spawn && CONFIG.spawn.position) || [0, 0];
+  const ring = [];
+  for (let i = 0; i < min; i++) {
+    const a = (i / min) * Math.PI * 2;
+    const x = Math.round(s[0] + Math.cos(a) * 16), z = Math.round(s[1] + Math.sin(a) * 16);
+    if (clear(x, z)) ring.push([x, z]);
+  }
+  for (let i = 0; ring.length < min && i < min; i++) {
+    const a = (i / min) * Math.PI * 2;
+    ring.push([Math.round(s[0] + Math.cos(a) * 12), Math.round(s[1] + Math.sin(a) * 12)]);
+  }
+  return ring;
 }

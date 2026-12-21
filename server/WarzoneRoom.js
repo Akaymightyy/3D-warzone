@@ -4,7 +4,16 @@
 //  * Gameplay ("go") starts only after EVERY connected player reported ready for THAT zone.
 //  * Player state is validated + clamped here and broadcast as one snapshot at 20 Hz.
 //  * Dropped players can reconnect within 30 s and keep identity/hp/position (no duplicate).
+//  * mode 'dm' (DEATHMATCH): the SERVER owns all combat. Clients send
+//    fire {o, d, w, fd} = origin, direction, weapon id, optional wall-hit
+//    distance — NEVER a damage number. The server ray-tests the shot against
+//    each target's position history (~150 ms lag compensation), applies the
+//    weapon table damage (headshots via a head sphere), tracks kills/deaths,
+//    grants respawn 3 s after death (spawn chosen farthest from enemies,
+//    2 s spawn protection) and runs lobby -> countdown -> run -> match_end.
 import { Room } from '@colyseus/core';
+import { weaponAt } from './weapons.js';
+import { DM_SPAWNS, ringSpawns, adoptSpawns } from './zones.js';
 
 const ZONES = ['sector-7', 'ashford', 'ironcast', 'granite', 'foundry']; // overridden by ZONE_IDS env
 const TICK = 50;            // ms (20 Hz)
@@ -16,15 +25,29 @@ const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const wrapYaw = (y) => { y = num(y) % TAU; if (y > Math.PI) y -= TAU; if (y < -Math.PI) y += TAU; return y; };
 
+/* ---- deathmatch tuning ---- */
+const COUNTDOWN_MS = 3000;      // lobby -> run countdown
+const LOBBY_AFTER_MS = 6000;    // match_end stays on screen, then back to lobby
+const RESPAWN_LOCK_MS = 3000;   // respawn accepted 3 s after death
+const SPAWN_PROTECT_MS = 2000;  // shots at a respawned player do nothing for 2 s
+const LAG_COMP_MS = 150;        // shots test positions up to this old
+const BODY_R = 0.42;            // capsule radius (m)
+const BODY_LO = 1.55;           // capsule bottom above the feet
+const BODY_HI = 0.15;           // capsule top above the eye point
+const HEAD_R = 0.26;            // head sphere radius
+const HEAD_UP = 0.12;           // head sphere centre above the eye point
+const EYE_Y = 1.7;
+
 // cheap per-connection rate limits (messages/second with a small burst);
 // excess is dropped silently — a normal client never comes close
 const RL = {
-  s:    { r: 35, b: 60 },   // state: normal clients send at 20 Hz
-  fire: { r: 12, b: 30 },
-  chat: { r: 4,  b: 8 },
-  zdmg: { r: 10, b: 20 },   // several zombies can strike one player in a second
-  hit:  { r: 12, b: 30 },
-  host: { r: 20, b: 40 }    // zstate relay: 8 Hz normal
+  s:       { r: 35, b: 60 },   // state: normal clients send at 20 Hz
+  fire:    { r: 20, b: 40 },   // MP5 spams 14/s; the per-weapon gate does the real limiting
+  chat:    { r: 4,  b: 8 },
+  zdmg:    { r: 10, b: 20 },   // several zombies can strike one player in a second
+  hit:     { r: 12, b: 30 },
+  host:    { r: 20, b: 40 },   // zstate relay: 8 Hz normal
+  respawn: { r: 2,  b: 4 }     // dm: retry loop while dead
 };
 
 export class WarzoneRoom extends Room {
@@ -33,12 +56,18 @@ export class WarzoneRoom extends Room {
   onCreate(opts = {}) {
     const allowed = (process.env.ZONE_IDS ? process.env.ZONE_IDS.split(',') : ZONES);
     this.zone = allowed.includes(opts.zone) ? opts.zone : allowed[0];
-    this.mode = ['coop', 'pvp'].includes(opts.mode) ? opts.mode : 'coop';
+    // 'dm' is the deathmatch mode; the legacy 'pvp' string is treated as 'dm'
+    this.mode = ['coop', 'pvp', 'dm'].includes(opts.mode) ? (opts.mode === 'pvp' ? 'dm' : opts.mode) : 'coop';
+    this.killLimit = this.mode === 'dm' ? clamp(Math.round(num(opts.killLimit, 20)), 5, 50) : 0;
+    this.timeLimit = this.mode === 'dm' ? clamp(Math.round(num(opts.timeLimit, 600)), 120, 1800) : 0;
+    this.phase = 'lobby';      // lobby -> count -> run -> end -> lobby
     this.hostSession = null;
     this.started = false;
     this.players = new Map(); // uid -> player
     this._rl = new Map();     // sessionId -> { kind -> token bucket }
-    this.setMetadata({ zone: this.zone, mode: this.mode, host: String(opts.name || 'Host').slice(0, 16), started: false });
+    this.dmSpawns = [];       // client-computed spawn list (validated), else zones.js fallback
+    this.setMetadata({ zone: this.zone, mode: this.mode, host: String(opts.name || 'Host').slice(0, 16),
+      started: false, phase: 'lobby', killLimit: this.killLimit, timeLimit: this.timeLimit });
     if (opts.isPublic === false) this.setPrivate(true);
     this.maxClients = clamp(num(opts.maxPlayers, 4), 2, 8);
 
@@ -47,21 +76,34 @@ export class WarzoneRoom extends Room {
       // only counts if the client actually loaded THIS zone
       p.ready = m && m.zone === this.zone;
       if (!p.ready) c.send('zone_mismatch', { zone: this.zone });
-      else if (this.started) c.send('go', { zone: this.zone, t: Date.now() }); // late joiner / refresh
+      else {
+        // dm: the loading client sends the zone's real spawn list (it knows
+        // the layout); adopt it for respawns if it validates
+        if (this.mode === 'dm' && Array.isArray(m?.spawns)) {
+          const s = adoptSpawns(m.spawns, BOUND);
+          if (s) this.dmSpawns = s;
+        }
+        if (this.started) c.send('go', { zone: this.zone, mode: this.mode, t: Date.now() }); // late joiner / refresh / reconnect resume
+      }
       this._checkGo();
     });
     this.onMessage('s', (c, m) => { if (this._ok(c, 's')) this._state(c, m); });
-    this.onMessage('fire', (c, m) => { const p = this._by(c); if (!p || !p.alive || !this._ok(c, 'fire')) return;
-      this.broadcast('fire', { id: p.uid, o: m?.o, d: m?.d, w: String(m?.w || '').slice(0, 16) }, { except: c }); });
+    this.onMessage('fire', (c, m) => {
+      if (this.mode === 'dm') return this._dmFire(c, m);   // server-decided combat
+      const p = this._by(c); if (!p || !p.alive || !this._ok(c, 'fire')) return;
+      this.broadcast('fire', { id: p.uid, o: m?.o, d: m?.d, w: String(m?.w || '').slice(0, 16) }, { except: c });
+    });
     this.onMessage('hit', (c, m) => this._hit(c, m));
     // client -> host: "I shot zombie X" (host owns the zombie simulation)
     this.onMessage('zhit', (c, m) => { const p = this._by(c); const h = this.clients.find((k) => k.sessionId === this.hostSession);
       if (p && h && h !== c) h.send('zhit', { by: p.uid, id: String(m?.id || '').slice(0, 24), d: clamp(num(m?.d, 0), 0, 200), x: num(m?.x), z: num(m?.z) }); });
     this.onMessage('chat', (c, m) => { const p = this._by(c); if (!p || !this._ok(c, 'chat')) return;
       this.broadcast('chat', { id: p.uid, n: p.name, t: String(m?.t || '').slice(0, 120) }); });
-    this.onMessage('respawn', (c) => { const p = this._by(c); if (p && !p.alive) { p.hp = 100; p.alive = true; this.broadcast('respawn', { id: p.uid }); } });
-    // co-op: a client reports its OWN death — it owns its health (armour, medkits)
+    this.onMessage('respawn', (c) => this._respawn(c));
+    // co-op: a client reports its OWN death — it owns its health (armour, medkits).
+    // dm ignores this: the server decides death from the shots it validates.
     this.onMessage('down', (c) => {
+      if (this.mode !== 'coop') return;
       const p = this._by(c); if (!p || !p.alive) return;
       p.alive = false; p.hp = 0;
       this.broadcast('died', { id: p.uid });
@@ -70,6 +112,7 @@ export class WarzoneRoom extends Room {
     // sim is authoritative). The victim is told the amount and applies it
     // locally; the server hp is just the mirror everyone else sees.
     this.onMessage('zdmg', (c, m) => {
+      if (this.mode !== 'coop') return;
       if (c.sessionId !== this.hostSession || !this._ok(c, 'zdmg')) return;
       const b = this.players.get(String(m?.to));
       if (!b || !b.alive) return;
@@ -96,8 +139,9 @@ export class WarzoneRoom extends Room {
       try { p.client?.leave(4000); } catch {}
       p.client = client; p.connected = true;
     } else {
-      p = { uid, name: String(opts.name || 'Soldier').slice(0, 16), client, hp: 100, alive: true, kills: 0,
-            x: 0, y: 1.7, z: 0, yaw: 0, anim: 'idle', w: '', ready: false, connected: true, t: Date.now(), seq: 0 };
+      p = { uid, name: String(opts.name || 'Soldier').slice(0, 16), client, hp: 100, alive: true, kills: 0, deaths: 0,
+            x: 0, y: EYE_Y, z: 0, yaw: 0, anim: 'idle', w: '', ready: false, connected: true, t: Date.now(), seq: 0,
+            diedAt: 0, spawnProtectUntil: 0, lastFireAt: 0, hist: [] };
       this.players.set(uid, p);
     }
     client.userData = { uid };
@@ -105,7 +149,8 @@ export class WarzoneRoom extends Room {
     if (p.uid === this.hostUid) this.hostSession = client.sessionId;
     if (!this.hostUid) this.hostUid = uid;
     p.ready = false; // must (re)load the room's zone
-    client.send('welcome', { id: uid, zone: this.zone, mode: this.mode, host: this.hostUid, started: this.started,
+    client.send('welcome', { id: uid, zone: this.zone, mode: this.mode, phase: this.phase,
+      killLimit: this.killLimit, timeLimit: this.timeLimit, host: this.hostUid, started: this.started,
       players: [...this.players.values()].map((q) => this._pub(q)) });
     this.broadcast('joined', this._pub(p), { except: client });
   }
@@ -147,10 +192,11 @@ export class WarzoneRoom extends Room {
     b.n -= 1;
     return true;
   }
-  _pub(p) { return { id: p.uid, n: p.name, x: p.x, y: p.y, z: p.z, r: p.yaw, a: p.anim, w: p.w, hp: p.hp, k: p.kills, al: p.alive ? 1 : 0, c: p.connected ? 1 : 0 }; }
+  _pub(p) { return { id: p.uid, n: p.name, x: p.x, y: p.y, z: p.z, r: p.yaw, a: p.anim, w: p.w, hp: p.hp, k: p.kills, d: p.deaths, al: p.alive ? 1 : 0, c: p.connected ? 1 : 0 }; }
 
   _state(c, m) {
     const p = this._by(c); if (!p || !m || !this.started) return;
+    if (this.mode === 'dm' && !p.alive) return;            // dead players are frozen until respawn
     const now = Date.now(), dt = Math.max(0.02, (now - p.t) / 1000);
     let x = clamp(num(m.x, p.x), -BOUND, BOUND), z = clamp(num(m.z, p.z), -BOUND, BOUND);
     const y = clamp(num(m.y, p.y), -2, 64);
@@ -160,9 +206,15 @@ export class WarzoneRoom extends Room {
     p.x = x; p.y = y; p.z = z; p.yaw = wrapYaw(m.r ?? m.yaw);
     p.anim = String(m.a || 'idle').slice(0, 12); p.w = String(m.w || p.w).slice(0, 16);
     p.t = now; p.seq++; p.seeded = true;
+    // dm: short position history so shots can compensate ~150 ms of lag
+    if (this.mode === 'dm') {
+      p.hist.push({ t: now, x: p.x, y: p.y, z: p.z });
+      while (p.hist.length > 1 && now - p.hist[0].t > 300) p.hist.shift();
+      if (p.hist.length > 14) p.hist.shift();
+    }
   }
 
-  _hit(c, m) { // PvP damage — server decides, shooter only claims "I hit X with weapon W"
+  _hit(c, m) { // legacy pvp damage — superseded by dm's server-side shots; kept for old clients
     if (this.mode !== 'pvp' || !this._ok(c, 'hit')) return;
     const a = this._by(c), b = this.players.get(String(m?.to));
     if (!a || !b || a === b || !a.alive || !b.alive) return;
@@ -173,21 +225,196 @@ export class WarzoneRoom extends Room {
     if (b.hp <= 0) { b.alive = false; a.kills++; this.broadcast('died', { id: b.uid, by: a.uid }); }
   }
 
+  /* ------------------------------------------------------------ DEATHMATCH */
+
+  /**
+   * dm shot: validate everything, then ray-test the client's claimed ray
+   * against OTHER players' server positions. The client only ever says
+   * "I fired from o along d with weapon w" — the server computes the damage.
+   * fd (optional) is the client's own raycast distance to the first wall it
+   * hit; shots are capped there so they cannot kill through buildings the
+   * shooter's client already saw. A modified client could lie about fd, but
+   * that only changes cover, never damage — and honest clients get correct
+   * wall blocking with zero server geometry.
+   */
+  _dmFire(c, m) {
+    const p = this._by(c);
+    if (!p || !p.alive || this.phase !== 'run' || !this._ok(c, 'fire')) return;
+    const o = m?.o, d = m?.d;
+    if (!Array.isArray(o) || o.length < 3 || !o.every(Number.isFinite)
+      || !Array.isArray(d) || d.length < 3 || !d.every(Number.isFinite)) return;
+    const wIdx = m?.w | 0;
+    const w = weaponAt(wIdx);
+    if (!w || w.damage <= 0) return;                       // unknown / non-hitscan weapon
+    const now = Date.now();
+    if (now - p.lastFireAt < w.interval * 1300) return;    // faster than 1.3x the fire interval: rejected
+    // anti-cheat: the claimed origin must be near the shooter's server position
+    // (a modified client cannot snipe "from" a spot it never reached)
+    if (Math.hypot(o[0] - p.x, o[2] - p.z) > 35) return;
+    p.lastFireAt = now;
+    // cosmetic tracer for everyone else (unchanged from co-op)
+    this.broadcast('fire', { id: p.uid, o, d, w: String(wIdx) }, { except: c });
+    // normalize direction
+    let dx = +d[0], dy = +d[1], dz = +d[2];
+    const dl = Math.hypot(dx, dy, dz) || 1;
+    dx /= dl; dy /= dl; dz /= dl;
+    let maxD = w.range;
+    const fd = num(m?.fd, 0);
+    if (fd > 0 && fd < maxD) maxD = fd;                    // wall cap from the shooter's own raycast
+    // nearest valid target across lag-compensated samples
+    let best = null;
+    for (const q of this.players.values()) {
+      if (q === p || !q.alive || !q.connected) continue;
+      if (q.spawnProtectUntil > now) continue;
+      if (Math.abs(q.y - o[1]) > 40) continue;             // different storey, cheap reject
+      const samples = [{ t: now, x: q.x, y: q.y, z: q.z },
+        ...q.hist.filter((h) => now - h.t <= LAG_COMP_MS)];
+      for (const s of samples) {
+        const hit = this._rayHit(o, [dx, dy, dz], maxD, s);
+        if (hit && (!best || hit.t < best.t)) { best = { t: hit.t, q, head: hit.head }; }
+      }
+    }
+    if (!best) return;
+    const victim = best.q;
+    // shotgun: the client fires 9 spread rays but sends ONE message (the centre
+    // ray). Approximate a centre hit at close-mid range with 5 of the pellets.
+    const shots = w.pellets > 1 ? 5 : 1;
+    const dmg = Math.round(w.damage * shots * (best.head ? w.headMult : 1));
+    victim.hp = Math.max(0, victim.hp - dmg);
+    this.broadcast('dmg', { id: victim.uid, by: p.uid, d: dmg, hp: victim.hp, head: best.head ? 1 : 0 });
+    if (victim.hp <= 0) {
+      victim.alive = false; victim.deaths++; victim.diedAt = Date.now(); victim.hist = [];
+      p.kills++;
+      this.broadcast('died', { id: victim.uid, by: p.uid, w: wIdx, head: best.head ? 1 : 0 });
+      if (p.kills >= this.killLimit) this._endMatch('kills', p);
+    }
+  }
+
+  /** ray (origin o, unit dir d) vs a player sample: vertical capsule + head sphere */
+  _rayHit(o, d, maxD, s) {
+    // body: infinite cylinder (radius BODY_R) around the vertical axis, clipped to the y-range
+    const ex = o[0] - s.x, ez = o[2] - s.z;
+    const a = d[0] * d[0] + d[2] * d[2];
+    if (a > 1e-9) {
+      const b = ex * d[0] + ez * d[2];
+      const cc = ex * ex + ez * ez - BODY_R * BODY_R;
+      const disc = b * b - a * cc;
+      if (disc >= 0) {
+        const sq = Math.sqrt(disc);
+        for (const t of [(-b - sq) / a, (-b + sq) / a]) {
+          if (t < 0 || t > maxD) continue;
+          const y = o[1] + d[1] * t;
+          if (y >= s.y - BODY_LO && y <= s.y + BODY_HI) return { t, head: false };
+        }
+      }
+    }
+    // head: sphere centred slightly above the eye point
+    const cy = s.y + HEAD_UP;
+    const fx = o[0] - s.x, fy = o[1] - cy, fz = o[2] - s.z;
+    const bq = fx * d[0] + fy * d[1] + fz * d[2];
+    const cq = fx * fx + fy * fy + fz * fz - HEAD_R * HEAD_R;
+    const disc2 = bq * bq - cq;
+    if (disc2 >= 0) {
+      const t2 = -bq - Math.sqrt(disc2);
+      if (t2 >= 0 && t2 <= maxD) return { t: t2, head: true };
+    }
+    return null;
+  }
+
+  /** dm respawn: accepted 3 s after death; spawn farthest from living enemies */
+  _respawn(c) {
+    const p = this._by(c); if (!p) return;
+    if (this.mode !== 'dm') {                              // co-op: instant up (unchanged legacy path)
+      if (!p.alive) { p.hp = 100; p.alive = true; this.broadcast('respawn', { id: p.uid }); }
+      return;
+    }
+    if (p.alive || this.phase !== 'run' || !this._ok(c, 'respawn')) return;
+    const now = Date.now();
+    const since = now - (p.diedAt || 0);
+    if (since < RESPAWN_LOCK_MS) { c.send('respawn_deny', { wait: RESPAWN_LOCK_MS - since }); return; }
+    const s = this._pickSpawn(p);
+    p.hp = 100; p.alive = true; p.diedAt = 0;
+    p.spawnProtectUntil = now + SPAWN_PROTECT_MS;
+    p.x = s[0]; p.z = s[1]; p.y = EYE_Y; p.hist = []; p.seeded = false;
+    this.broadcast('respawn', { id: p.uid, x: s[0], y: EYE_Y, z: s[1], pr: SPAWN_PROTECT_MS });
+  }
+
+  /** pick the spawn point farthest from every other living player */
+  _pickSpawn(p) {
+    const list = (this.dmSpawns.length ? this.dmSpawns : (DM_SPAWNS[this.zone] || ringSpawns()));
+    const foes = [...this.players.values()].filter((q) => q !== p && q.alive && q.connected);
+    let best = list[0], bd = -1;
+    for (const s of list) {
+      const d = foes.length
+        ? Math.min(...foes.map((f) => Math.hypot(f.x - s[0], f.z - s[1])))
+        : Math.random() * 10;                              // alone: any point is fine
+      if (d > bd) { bd = d; best = s; }
+    }
+    return best;
+  }
+
+  /* ------------------------------------------------------- match flow (dm) */
+
   _checkGo(force) {
-    if (this.started || !this._wantStart) return;
+    if (this.started || this.phase !== 'lobby' || !this._wantStart) return;
     const live = [...this.players.values()].filter((p) => p.connected);
     if (!live.length) return;
     const waiting = live.filter((p) => !p.ready);
-    if (!waiting.length) {
-      this.started = true; this.setMetadata({ ...this.metadata, started: true });
-      this.broadcast('go', { zone: this.zone, t: Date.now() });
-    } else if (force) {
-      this.clients.find((c) => c.sessionId === this.hostSession)?.send('not_ready', { waiting: waiting.map((p) => p.name) });
+    if (waiting.length) {
+      if (force) {
+        this.clients.find((c) => c.sessionId === this.hostSession)?.send('not_ready', { waiting: waiting.map((p) => p.name) });
+      }
+      return;
     }
+    if (this.mode === 'dm') return this._beginCountdown();
+    this.started = true; this.setMetadata({ ...this.metadata, started: true });
+    this.broadcast('go', { zone: this.zone, t: Date.now() });
+  }
+
+  _beginCountdown() {
+    if (this.phase !== 'lobby') return;
+    this.phase = 'count';
+    this.setMetadata({ ...this.metadata, phase: 'count' });
+    this.broadcast('count', { t: 3, mode: 'dm', killLimit: this.killLimit, timeLimit: this.timeLimit });
+    setTimeout(() => this._beginRun(), COUNTDOWN_MS);
+  }
+
+  _beginRun() {
+    if (this.phase !== 'count') return;
+    this.phase = 'run'; this.started = true;
+    const now = Date.now();
+    for (const p of this.players.values()) {
+      p.kills = 0; p.deaths = 0; p.hp = 100; p.alive = true;
+      p.diedAt = 0; p.spawnProtectUntil = 0; p.hist = []; p.lastFireAt = 0;
+    }
+    this.matchEndsAt = now + this.timeLimit * 1000;
+    this.setMetadata({ ...this.metadata, phase: 'run', started: true });
+    this.broadcast('go', { zone: this.zone, mode: 'dm', t: now, killLimit: this.killLimit, endsAt: this.matchEndsAt });
+  }
+
+  _endMatch(reason, winnerP) {
+    if (this.phase !== 'run') return;
+    this.phase = 'end'; this.started = false;
+    const board = [...this.players.values()]
+      .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
+      .map((p) => ({ id: p.uid, n: p.name, k: p.kills, d: p.deaths }));
+    const winner = winnerP ? winnerP.uid : ((board[0] && board[0].k > 0) ? board[0].id : null);
+    this.setMetadata({ ...this.metadata, phase: 'end', started: false });
+    this.broadcast('match_end', { board, winner, reason, killLimit: this.killLimit });
+    setTimeout(() => this._backToLobby(), LOBBY_AFTER_MS);
+  }
+
+  _backToLobby() {
+    if (this.phase !== 'end') return;
+    this.phase = 'lobby';
+    for (const p of this.players.values()) { p.ready = false; p.alive = true; p.hp = 100; }
+    this.setMetadata({ ...this.metadata, phase: 'lobby', started: false });
+    this.broadcast('lobby', {});
   }
 
   _tick() {
     if (!this.started) return;
+    if (this.mode === 'dm' && this.phase === 'run' && Date.now() >= this.matchEndsAt) this._endMatch('time');
     const p = {};
     for (const q of this.players.values()) p[q.uid] = this._pub(q);
     this.broadcast('snap', { t: Date.now(), p });

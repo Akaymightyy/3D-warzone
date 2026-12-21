@@ -1,0 +1,59 @@
+// DEATHMATCH spawn points per zone (server-side fallback list).
+//
+// The REAL lists come from the clients: whoever loads a zone computes spawn
+// points from that zone's actual layout (nav rects + building obstacles) and
+// sends them with the `ready` message; the room validates and adopts them.
+// This file is the fallback for zones nobody has loaded yet, so an early
+// respawn can always find a sane point. Points are [x, z] on roads/yards of
+// the base map, spread apart, not inside buildings.
+export const DM_SPAWNS = {
+  'sector-7': [
+    [0, 26], [20, 18.7], [-20, 18.7], [-39.3, 5], [39.3, -8],
+    [0, -21.6], [30, -70], [-20.4, -15], [20.4, -15], [-40, -50], [-56, 12], [0, -82]
+  ],
+  // zone layouts (ashford/ironcast/granite/foundry) override the base nav —
+  // the client-computed list replaces these as soon as any client loads them
+  'ashford':    [[-56, 12], [0, 26], [56, 2], [-39.3, 5], [39.3, -8], [0, -40], [-40, -50], [30, -70]],
+  'ironcast':   [[-56, 12], [0, 26], [56, 2], [-39.3, 5], [39.3, -8], [0, -40], [-40, -50], [30, -70]],
+  'granite':    [[-56, 12], [0, 26], [56, 2], [-39.3, 5], [39.3, -8], [0, -40], [-40, -50], [30, -70]],
+  'foundry':    [[-56, 12], [0, 26], [56, 2], [-39.3, 5], [39.3, -8], [0, -40], [-40, -50], [30, -70]]
+};
+
+/** generic ring fallback if the zone is unknown */
+export function ringSpawns(cx = 0, cz = 0, r = 18, n = 8) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    out.push([Math.round(cx + Math.cos(a) * r), Math.round(cz + Math.sin(a) * r)]);
+  }
+  return out;
+}
+
+/**
+ * Validate + tidy a client-sent spawn list. Returns null when unusable.
+ * Rules: pairs of finite numbers, clamped to the map bound, deduped on a 1 m
+ * grid, at least 4 m apart, at most 24 points, and at least 6 must survive —
+ * otherwise the server keeps its own list (a broken list must never shrink
+ * the spawn pool to one corner).
+ */
+export function adoptSpawns(list, bound = 256) {
+  if (!Array.isArray(list)) return null;
+  const seen = new Set();
+  const out = [];
+  for (const p of list) {
+    if (!Array.isArray(p) || p.length < 2) continue;
+    const x = Math.max(-bound + 2, Math.min(bound - 2, +p[0]));
+    const z = Math.max(-bound + 2, Math.min(bound - 2, +p[1]));
+    if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+    const key = Math.round(x) + ':' + Math.round(z);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push([Math.round(x * 10) / 10, Math.round(z * 10) / 10]);
+  }
+  const spaced = [];
+  for (const p of out) {
+    if (spaced.every((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) >= 4)) spaced.push(p);
+    if (spaced.length >= 24) break;
+  }
+  return spaced.length >= 6 ? spaced : null;
+}

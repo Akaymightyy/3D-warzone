@@ -21,6 +21,15 @@ export class Radar {
     hud.el.hud.appendChild(this.c);
     this.t = 0;
     this._d = new THREE.Vector3();
+    this.pings = [];        // dm: brief enemy fire pings (red, fade ~1.2 s)
+  }
+
+  /** DEATHMATCH: an enemy fired — brief blip at their position (they only
+   *  show on the radar while shooting, never passively) */
+  ping(x, z) {
+    const now = performance.now();
+    this.pings.push({ x, z, t: now });
+    if (this.pings.length > 10) this.pings.shift();
   }
 
   update(dt) {
@@ -74,6 +83,23 @@ export class Radar {
       g.globalAlpha = (edge ? 0.45 : 1) * pulse;
       g.fillStyle = chase ? '#ff3b2a' : '#c98a3a';
       g.beginPath(); g.arc(px, py, (near ? 3.2 : 2.5) * k, 0, Math.PI * 2); g.fill();
+    }
+    g.globalAlpha = 1;
+
+    // dm: enemy fire pings
+    const pnow = performance.now();
+    this.pings = this.pings.filter((p) => pnow - p.t < 1200);
+    for (const p of this.pings) {
+      const dx = p.x - pp.x, dz = p.z - pp.z;
+      let u = dx * rx + dz * rz;
+      let v = dx * nfx + dz * nfz;
+      const d = Math.hypot(u, v);
+      if (d > RANGE) { u *= RANGE / d; v *= RANGE / d; }
+      const px = R + (u / RANGE) * (R - 5 * k);
+      const py = R - (v / RANGE) * (R - 5 * k);
+      g.globalAlpha = Math.max(0.15, 1 - (pnow - p.t) / 1200);
+      g.fillStyle = '#ff5d3a';
+      g.beginPath(); g.arc(px, py, 3 * k, 0, Math.PI * 2); g.fill();
     }
     g.globalAlpha = 1;
 

@@ -203,13 +203,17 @@ const game = {
     }
     this.health = Math.max(0, this.health - (dmg - soak));
     hud.setHealth(this.health);
-    let ang = null;
-    if (src) {                                       // screen angle of the attacker: 0 = ahead, +90 = right
-      const f = new THREE.Vector3(); camera.getWorldDirection(f);
-      const dx = src.x - camera.position.x, dz = src.z - camera.position.z;
-      ang = Math.atan2(dx * -f.z + dz * f.x, dx * f.x + dz * f.z);
-    }
-    hud.hurt(ang);
+    hud.hurt(hurtAngle(src));
+    audio.hurtGrunt();
+    if (this.health <= 0) killPlayer();
+  },
+  /** DEATHMATCH: the server owns hp — its verdict is applied verbatim (no
+   *  local armour, no local simulation), keeping the standard hurt visuals. */
+  dmDamage(serverHp, src) {
+    if (this.dead) return;
+    this.health = Math.max(0, Math.round(serverHp));
+    hud.setHealth(this.health);
+    hud.hurt(hurtAngle(src));
     audio.hurtGrunt();
     if (this.health <= 0) killPlayer();
   },
@@ -226,6 +230,14 @@ const game = {
 game.gunOwned = (i) => hud.menus.gunOwned(i);
 // online co-op: the host's zombie sim routes remote-player strikes through the server
 game.zdmgTo = (to, d) => window.__online?.zdmg?.(to, d);
+
+/** screen angle of an attacker for the hurt arrow: 0 = ahead, +90 = right */
+function hurtAngle(src) {
+  if (!src || !camera) return null;
+  const f = new THREE.Vector3(); camera.getWorldDirection(f);
+  const dx = src.x - camera.position.x, dz = src.z - camera.position.z;
+  return Math.atan2(dx * -f.z + dz * f.x, dx * f.x + dz * f.z);
+}
 
 function controls_pos() {
   return new THREE.Vector3(
@@ -247,12 +259,16 @@ function killPlayer() {
   game.hideViewmodel(true);
   setTimeout(() => {
     game.missions?.abort();
-    hud.die(game.kills, game.survived, zombieMgr.wave);
+    // dm: the dm death screen (killer + redeploy countdown) replaces this —
+    // inDm covers the match-end edge where running already flipped false
+    if (!window.__online?.inDm?.()) hud.die(game.kills, game.survived, zombieMgr.wave);
   }, 900);
   // co-op rule: a teammate still standing -> redeploy after 8 s; all dead -> the
-  // normal death screen stays (each client owns its match end)
+  // normal death screen stays (each client owns its match end).
+  // dm never auto-redeploys: the server decides respawn timing.
   setTimeout(() => {
     if (!game.dead || !window.__online?.running?.()) return;
+    if (window.__online?.inDm?.()) return;
     if (window.__online?.othersAlive?.()) {
       respawnPlayer();
       hud.el.death?.classList.add('hidden');
@@ -290,8 +306,11 @@ function respawnPlayer() {
   game.hideViewmodel(false);
   hud.showDrivePrompt(false);
   hud.setDriveMode(false);
-  window.__online?.up?.();            // co-op: the room hears that I am back up
+  window.__online?.up?.();            // co-op: the room hears that I am back up (dm: server-driven, no-op)
 }
+// dm: the respawn event handler in net2/online.js reuses the full local redeploy
+window.__dmRespawn = respawnPlayer;   // also mirrored on game below (same function)
+game.dmRespawn = respawnPlayer;
 
 /** push the equipped operator's field perk into the live game (speed, HP cap,
  *  starting armour). Called at boot, on every deploy and on respawn. */
@@ -403,8 +422,10 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     hud.deploy?.();
   };
   import('./net2/online.js').then((m) => m.mountOnline({ menus: hud.menus, hud, audio, game, get zombieMgr() { return zombieMgr; }, getAvatars: () => avatars,
+    getRadar: () => radar,
+    getControls: () => controls,
     getPose: () => { const c = coopState(), ms = controls.moveState;
-      return { x: c.x, y: camera.position.y, z: c.z, yaw: c.ry, weapon: hud.menus.s.weapon,
+      return { x: c.x, y: camera.position.y, z: c.z, yaw: c.ry, weapon: (weapon && Number.isInteger(weapon.cur) ? weapon.cur : 0),
         anim: game.dead ? 'down' : ms.moving ? (ms.sprinting ? 'sprint' : 'run') : 'idle' }; } })).catch((e) => console.warn('online tab', e));
   window.__mp = MP;                  // E2E/integration test hook
   window.__game = game;              // E2E/integration test hook
@@ -1028,7 +1049,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   if (import.meta.env.DEV) window.__dbg = { game, controls, houses, hud }; window.__r = renderer;   // dev probe
 
   // debug hook
-  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, THREE, lockon, nav: { isWalkable, isRoad, districtAt }, heights: { heightStats, groundAt, nearestStair, snapY }, get avatars() { return avatars; } };
+  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, hud, THREE, lockon, nav: { isWalkable, isRoad, districtAt }, heights: { heightStats, groundAt, nearestStair, snapY }, get avatars() { return avatars; } };
 
   /* ----------------------------------------------------------- loop */
   const clock = new THREE.Clock();
@@ -1086,10 +1107,12 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
       }
 
       zombieMgr.update(dt, game.playerPos, !game.dead);
+      // hostile killbots are single-player content: frozen during a dm match
+      // (their damage is local-only and would desync the server-owned hp)
+      if (!window.__online?.dmActive?.()) game.robots?.update(dt);
       game.supplies.update(dt);
       game.grenades?.update(dt);
       game.soldiers?.update(dt);
-      game.robots?.update(dt);
       game.apache?.update(dt, camera);
       game.mlrs?.update(dt);
       radar.update(dt);

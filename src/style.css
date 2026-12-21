@@ -125,6 +125,7 @@ canvas { touch-action: none; }
 .hitmarker span:nth-child(3) { transform: translate(-13px, 7px) rotate(-45deg); }
 .hitmarker span:nth-child(4) { transform: translate(3px, 7px) rotate(45deg); }
 .hitmarker.show { opacity: 1; transition: none; }
+.hitmarker.head span { background: #ff2d1a; width: 13px; }
 
 /* ---------------- touch controls ---------------- */
 .touchlayer { position: fixed; inset: 0; z-index: 40; pointer-events: none; }

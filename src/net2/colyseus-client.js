@@ -47,10 +47,10 @@ export class WZNet {
     return false;
   }
 
-  async create({ zone, name, uid, mode = 'coop', maxPlayers = 4, isPublic = true }) {
+  async create({ zone, name, uid, mode = 'coop', maxPlayers = 4, isPublic = true, killLimit = 20, timeLimit = 600 }) {
     this._joinOpts = { name, uid };
     try { sessionStorage.setItem('wz.jo', JSON.stringify(this._joinOpts)); } catch {}
-    return this._bind(await (await this._client()).create('warzone', { zone, name, uid, mode, maxPlayers, isPublic }));
+    return this._bind(await (await this._client()).create('warzone', { zone, name, uid, mode, maxPlayers, isPublic, killLimit, timeLimit }));
   }
   async join(roomId, { name, uid }) {
     this._joinOpts = { name, uid };
@@ -62,8 +62,14 @@ export class WZNet {
   _bind(room) {
     this.room = room; this.id = room.sessionId;
     try { sessionStorage.setItem('wz.rt', room.reconnectionToken); sessionStorage.setItem('wz.room', room.roomId); } catch {}
-    room.onMessage('welcome', (m) => { this.zone = m.zone; this.uid = m.id; this.hostUid = m.host; this.onWelcome?.(m); });
-    room.onMessage('go', (m) => { this.started = true; this.onGo?.(m); });
+    room.onMessage('welcome', (m) => { this.zone = m.zone; this.uid = m.id; this.hostUid = m.host;
+      this.mode = m.mode || 'coop'; this.phase = m.phase || (m.started ? 'run' : 'lobby');
+      this.killLimit = m.killLimit || 0; this.timeLimit = m.timeLimit || 0; this.onWelcome?.(m); });
+    room.onMessage('go', (m) => { this.started = true; this.phase = m.mode === 'dm' ? 'run' : this.phase; this.onGo?.(m); });
+    room.onMessage('count', (m) => { this.phase = 'count'; this.onCount?.(m); });
+    room.onMessage('match_end', (m) => { this.phase = 'end'; this.onMatchEnd?.(m); });
+    room.onMessage('lobby', () => { this.phase = 'lobby'; this.onLobby?.(); });
+    room.onMessage('respawn_deny', (m) => this.onRespawnDeny?.(m));
     room.onMessage('not_ready', (m) => this.onNotReady?.(m));
     room.onMessage('zone_mismatch', (m) => this.onZoneMismatch?.(m));
     room.onMessage('snap', (m) => {
@@ -72,7 +78,8 @@ export class WZNet {
         if (id === this.uid) continue;               // never draw yourself
         const p = m.p[id];
         // interpolation target goes straight to RemoteAvatars (lerp 8*dt); yaw already wrapped to [-PI,PI]
-        list.push({ uid: id, name: p.n, x: p.x, y: p.y - 1.7, z: p.z, ry: p.r, hp: p.hp, kills: p.k, weapon: p.w, alive: !!p.al, mode: p.a || 'idle', connected: !!p.c });
+        list.push({ uid: id, name: p.n, x: p.x, y: p.y - 1.7, z: p.z, ry: p.r, hp: p.hp, kills: p.k, deaths: p.d || 0,
+          weapon: p.w, alive: !!p.al, mode: p.a || 'idle', connected: !!p.c });
       }
       this.onSnapshot?.(list, m.t);
     });
@@ -129,14 +136,14 @@ export class WZNet {
     } finally { this._recRunning = false; }
   }
 
-  ready(zone = this.zone) { this.room?.send('ready', { zone }); }
+  ready(zone = this.zone, extra = null) { this.room?.send('ready', { zone, ...(extra || {}) }); }
   start() { this.room?.send('start'); }
   sendState(s, now = performance.now()) {
     if (!this.room || !this.started || now - this._last < 50) return;
     this._last = now;
     this.room.send('s', { x: s.x, y: s.y, z: s.z, r: s.yaw, a: s.anim, w: s.weapon });
   }
-  fire(o, d, w) { this.room?.send('fire', { o, d, w }); }
+  fire(o, d, w, fd) { this.room?.send('fire', { o, d, w, ...(Number.isFinite(fd) && fd > 0 ? { fd: Math.round(fd) } : {}) }); }
   hit(to, d) { this.room?.send('hit', { to, d }); }
   respawn() { this.room?.send('respawn'); }
   leave() {

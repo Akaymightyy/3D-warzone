@@ -216,6 +216,16 @@ export class RemoteAvatars {
     }).catch(() => { /* no gun is fine */ });
   }
 
+  /** DEATHMATCH respawn: snap a remote avatar straight to its new spawn
+   *  (no lerp — the server teleported them, sliding would look wrong) */
+  snapAt(uid, x, y = 0, z = 0) {
+    const a = this.map.get(uid);
+    if (!a) return;
+    a.target.set(x, y, z);
+    a.root.position.copy(a.target);
+    if (a.data) { a.data.x = x; a.data.y = y; a.data.z = z; }
+  }
+
   /** cosmetic remote gunfire: a quick tracer streak from that avatar's gun
    *  (o/d arrive as [x,y,z] arrays from the room's fire relay) */
   fxFire(uid, o, d) {

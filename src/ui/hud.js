@@ -572,13 +572,15 @@ export class HUD {
     this.el.hud.classList.toggle('scoped', a > 0.5);
   }
 
-  hitMarker(kill = false) {
+  hitMarker(kill = false, head = false) {
     try { navigator.vibrate && navigator.vibrate(kill ? 28 : 12); } catch (e) {}
     this.hitmarkerEl.classList.add('show');
     this.hitmarkerEl.classList.toggle('kill', kill);
+    this.hitmarkerEl.classList.toggle('head', head);
     setTimeout(() => {
       this.hitmarkerEl.classList.remove('show');
       this.hitmarkerEl.classList.remove('kill');
+      this.hitmarkerEl.classList.remove('head');
     }, kill ? 260 : 140);
   }
 
