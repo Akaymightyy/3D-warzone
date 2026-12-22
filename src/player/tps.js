@@ -2,6 +2,10 @@
 import * as THREE from 'three';
 import { isWalkable, circleRectOverlap } from '../world/nav.js';
 import { loadOpState, buildSoldier } from '../ui/opview.js';
+import { RemoteAvatars } from '../backend/avatars.js';
+
+// the same baked-clip driver the other players use (it only reads the avatar-like object it is given)
+const DRIVE = RemoteAvatars.prototype._driveBaked, ATTACH = RemoteAvatars.prototype._attachAnim;
 
 export class ThirdPerson {
   constructor(scene, game) {
@@ -28,6 +32,10 @@ export class ThirdPerson {
       const body = await buildSoldier(loadOpState().equipped, weapon.def);
       if (this.body) this.root.remove(this.body);
       this.body = body; this.root.add(body);
+      // full-body clip state machine for your own body too (jump / crouch / slide / sprint / reload / knife / hit)
+      this.av = { body, anim: null, _baked: false, _down: false, _vel: 0, tag: null };
+      ATTACH.call(null, this.av, body);
+      this._ls = this.game._lastShotAt;
     } catch { /* keep the old body */ }
     this.loading = false;
   }
@@ -59,7 +67,20 @@ export class ThirdPerson {
       }
     }
     this._px = bx; this._pz = bz;
-    this.body?.userData.rig?.update(dt, vr, vf, ms.sprinting, ms.crouched);
+    const av = this.av;
+    if (av && av.body === this.body && av._baked) {
+      const w = weapon;
+      const mode = controls.jumping ? 'jump' : ms.sliding ? 'slide' : w.meleeT >= 0 ? 'melee'
+        : w.state?.reloading ? 'reload' : ms.crouched ? 'crouch' : ms.sprinting ? 'sprint' : ms.moving ? 'run' : 'idle';
+      av._vel = Math.hypot(vr, vf);
+      if (g._lastShotAt !== this._ls) {                     // a shot: recoil kick + upper-body shot layered over the legs
+        this._ls = g._lastShotAt;
+        const gs = this.body.userData.gunState; if (gs) gs.kick = 1;
+        if (!av.anim.busy && mode !== 'reload' && mode !== 'melee') av.anim.shootMove?.(this.body.userData.weaponProfile?.shootTs || 1.2);
+      }
+      DRIVE.call(null, av, { mode }, dt, vr, vf);
+      this.body.userData.aimArms?.();
+    } else this.body?.userData.rig?.update(dt, vr, vf, ms.sprinting, ms.crouched);
     this.root.position.set(bx, controls.groundY || 0, bz);   // follows stairs, floors and roofs
     this.root.rotation.y = controls.yaw;
 
