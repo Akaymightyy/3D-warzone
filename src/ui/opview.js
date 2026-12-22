@@ -9,7 +9,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { buildGun } from '../player/procguns.js';
 import { Locomotion, skinnedBounds } from '../player/locomotion.js';
 import { autoRig } from '../player/autorig.js';
-import { weaponProfile } from '../player/weaponProfiles.js';
+import { weaponProfile, weaponClass } from '../player/weaponProfiles.js';
 
 /**
  * perk — gameplay effect applied while equipped (see applyOperatorPerks in
@@ -363,6 +363,7 @@ export async function buildSoldier(opId, gunDef) {
   wrap.userData.gunInfo = posed ? { gun: posed.gun, hand: posed.hand, chest: posed.chest } : null;
   wrap.userData.opId = o.id;
   wrap.userData.animRig = BAKED_RIG[o.id] || null;
+  wrap.userData.weaponClass = weaponClass(gunDef);
   wrap.userData.weaponProfile = prof;   // weapon-class profile (tests / fxFire tuning)
   return wrap;
 }

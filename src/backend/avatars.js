@@ -174,12 +174,17 @@ export class RemoteAvatars {
   }
 
   /** baked full-body clips for this soldier body (falls back to the old procedural rig until ready) */
-  _attachAnim(a, body) {
+  _attachAnim(a, body, draw = false) {
     a._baked = false; a.anim = null;
     if (!body.userData.animRig) return;
     const an = new ActorAnim(body, body.userData.animRig, 's');
+    an.setClass(body.userData.weaponClass);
     a.anim = an;
-    an.ready.then((r) => { if (r && r.ok && !a._disposed && a.body === body) { a._baked = true; a._air = false; a._rl = false; } });
+    an.ready.then((r) => { if (r && r.ok && !a._disposed && a.body === body) {
+      a._baked = true; a._air = false; a._rl = false;
+      // switching TO a weapon that has its own draw clip (pistol): play it, only while standing (it would block the legs)
+      if (draw && an.has('draw') && (a._vel || 0) < 0.4 && !a._down) an.play('draw', { once: true, timeScale: 2.2, fade: 0.1 });
+    } });
   }
 
   /** weapon-switch state machine: lower -> (swap model) -> raise */
@@ -195,7 +200,7 @@ export class RemoteAvatars {
         if (nb.userData.gunState) nb.userData.gunState.drop = 1;
         a.root.add(nb); if (old) a.root.remove(old);
         a.body = nb; a.rig = nb.userData.rig;
-        this._attachAnim(a, nb);
+        this._attachAnim(a, nb, true);
         if (a._down && a.rig) { a.rig.setDown(true); a.rig.down = 1; }
         sw.phase = 'up'; sw.t = 0; sw.body = null;
       }

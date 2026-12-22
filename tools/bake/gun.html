@@ -18,7 +18,7 @@ for (let i = 0; i < states.length; i++) {
   body.position.x = (i - (states.length - 1) / 2) * 1.45;
   body.rotation.y = Math.PI / 2 * (q.get('view') === 'front' ? 0 : 1) + Math.PI;      // side view: facing screen-right
   sc.add(body);
-  const rig = body.userData.animRig; const a = new ActorAnim(body, rig, 's'); await a.ready;
+  const rig = body.userData.animRig; const a = new ActorAnim(body, rig, 's'); await a.ready; if (q.get('cls')) a.setClass(body.userData.weaponClass);
   a.play(states[i], { force: true, once: false, fade: 0 });
   a.update(t); body.updateMatrixWorld(true); body.userData.aimArms?.();
   const gi2 = body.userData.gunInfo; const dd = gi2 ? gi2.gun.getWorldPosition(new THREE.Vector3()).distanceTo(gi2.hand.getWorldPosition(new THREE.Vector3())).toFixed(2) : 'na';

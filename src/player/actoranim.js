@@ -28,6 +28,8 @@ function upperClip(clip) {
   return new THREE.AnimationClip(clip.name + '|up', clip.duration, tracks);
 }
 
+const CLASS_ALIAS = { shotgun: { idle: 'aim' } };
+
 export class ActorAnim {
   /**
    * @param root   the model the tracks target (bone names resolved inside)
@@ -66,7 +68,20 @@ export class ActorAnim {
   get ok() { return !!this.mixer; }
   get busy() { return this._finT > 0; }        // a one-shot is still playing
   has(state) { return !!(this.clips && this.clips[this._name(state)]); }
-  _name(state) { return `${this.k}_${state}`; }
+  /** clip name for a state. With a weapon class set, a class-specific clip `s_<class>_<state>` wins when it was
+   *  baked (MotionSmith pistol / shotgun clips); otherwise the shared rifle clip plays. CLASS_ALIAS maps a state
+   *  to another class clip (the shotgun carries in its shouldered 'aim' pose while standing). */
+  _name(state) {
+    const c = this.cls;
+    if (c && this.clips) {
+      const st = (CLASS_ALIAS[c] && CLASS_ALIAS[c][state]) || state;
+      const cn = `${this.k}_${c}_${st}`;
+      if (this.clips[cn]) return cn;
+    }
+    return `${this.k}_${state}`;
+  }
+  /** weapon class: 'pistol' | 'shotgun' | ... ('rifle'/'' = shared clips). Takes effect on the next play(). */
+  setClass(c) { this.cls = c && c !== 'rifle' ? c : ''; this._loco = ''; }
   _meta(state) { return this.meta[this._name(state)] || {}; }
 
   /** hard reset (recycle/respawn): drop the one-shot and stand idle */

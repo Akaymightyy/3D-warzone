@@ -17,6 +17,7 @@ const both = (o) => { const r = {}; for (const k in o) { r[k] = o[k]; } return r
 /* name tables: key -> cleaned bone name (target rigs after stripping the exporter's _NN suffix) */
 function sym(l, r) { return { L: l, R: r }; }
 function table(type) {
+  if (type === 'quatn') type = 'quat';      // same bone names, bound from the file's own node pose
   const t = {};
   const add = (k, v) => { t[k] = v; };
   if (type === 'quat') {            // Quaternius universal (exact names, digits are real)
@@ -81,7 +82,7 @@ export function mapBones(root, type) {
   for (const k in tb) inv[tb[k]] = k;
   root.traverse((o) => {
     if (!o.isBone) return;
-    const c = type === 'quat'
+    const c = (type === 'quat' || type === 'quatn')
       ? o.name.toLowerCase().replace(/[^a-z0-9]/g, '')
       : clean(o.name);
     const k = inv[c];
@@ -110,7 +111,7 @@ function bindOf(root, THREE) {
 export function makeRetargeter(THREE, srcScene, srcType, dstScene, dstType) {
   const SB = mapBones(srcScene, srcType), DB = mapBones(dstScene, dstType);
   let sBind = bindOf(srcScene, THREE);
-  if (srcType === 'human') {          // this pack's skin matrices live in raw FBX space: the model's node pose IS its bind pose
+  if (srcType === 'human' || srcType === 'quatn') {          // this pack's skin matrices live in raw FBX space: the model's node pose IS its bind pose
     srcScene.updateMatrixWorld(true);
     sBind = new Map();
     const pp = new THREE.Vector3(), qq = new THREE.Quaternion(), ss = new THREE.Vector3();

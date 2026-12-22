@@ -54,9 +54,9 @@ export const PROFILES = {
   smg: { support: 'fore', upperShot: true, shootTs: 1.3, reloadClip: true,
     missing: ['MP5 low-ready carry clip (rifle carry reused — hands sit slightly wide on the short body)'] },
   pistol: { support: 'cup', upperShot: true, shootTs: 1.4, reloadClip: true,
-    missing: ['pistol idle / walk / run carry clips (rifle clips reused)', 'pistol one-handed shoot clip (rifle two-hand shot reused)'] },
+    missing: ['pistol walk / run / sprint carry clips (rifle clips reused)', 'pistol one-handed shoot clip (rifle two-hand shot reused)'] },   // have (MotionSmith): idle, aim, reload, draw
   shotgun: { support: 'fore', upperShot: true, shootTs: 0.85, reloadClip: true,
-    missing: ['pump-action rack clip (rifle shot reused)', 'shell-by-shell shotgun reload clip (rifle mag reload reused)'] },
+    missing: ['pump-action rack clip (rifle shot reused)', 'shell-by-shell shotgun reload clip (rifle mag reload reused)', 'shotgun walk / run carry clips'] },   // have (MotionSmith): shouldered aim (used as the standing carry)
   rpg: { support: 'none', upperShot: false, shootTs: 1, reloadClip: false,
     missing: ['RPG shouldered aim + fire clip (low-ready carry reused)', 'RPG reload clip (reload state plays no body clip)'] },
   knife: { support: 'none', gunCarry: false, upperShot: false, shootTs: 1, reloadClip: false,
