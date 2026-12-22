@@ -37,6 +37,9 @@ const BODY_HI = 0.15;           // capsule top above the eye point
 const HEAD_R = 0.26;            // head sphere radius
 const HEAD_UP = 0.12;           // head sphere centre above the eye point
 const EYE_Y = 1.7;
+// the client sends a foot-stable y (foot + eye height) and the posture in `anim`; shots are tested against the
+// real, lowered head/body so a slide or crouch ducks rounds aimed at standing height (matches controls.js)
+const stanceDrop = (anim) => (anim === 'slide' ? 0.95 : anim === 'crouch' || anim === 'cwalk' ? 0.62 : 0);
 
 // cheap per-connection rate limits (messages/second with a small burst);
 // excess is dropped silently — a normal client never comes close
@@ -208,7 +211,7 @@ export class WarzoneRoom extends Room {
     p.t = now; p.seq++; p.seeded = true;
     // dm: short position history so shots can compensate ~150 ms of lag
     if (this.mode === 'dm') {
-      p.hist.push({ t: now, x: p.x, y: p.y, z: p.z });
+      p.hist.push({ t: now, x: p.x, y: p.y - stanceDrop(p.anim), z: p.z });
       while (p.hist.length > 1 && now - p.hist[0].t > 300) p.hist.shift();
       if (p.hist.length > 14) p.hist.shift();
     }
@@ -267,7 +270,7 @@ export class WarzoneRoom extends Room {
       if (q === p || !q.alive || !q.connected) continue;
       if (q.spawnProtectUntil > now) continue;
       if (Math.abs(q.y - o[1]) > 40) continue;             // different storey, cheap reject
-      const samples = [{ t: now, x: q.x, y: q.y, z: q.z },
+      const samples = [{ t: now, x: q.x, y: q.y - stanceDrop(q.anim), z: q.z },
         ...q.hist.filter((h) => now - h.t <= LAG_COMP_MS)];
       for (const s of samples) {
         const hit = this._rayHit(o, [dx, dy, dz], maxD, s);
