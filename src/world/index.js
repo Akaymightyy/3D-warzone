@@ -18,6 +18,7 @@ import { buildVehicles } from './vehicles.js';
 import { buildProps } from './props.js';
 import { buildPowerLines } from './powerlines.js';
 import { buildSmoke } from './smoke.js';
+import { buildNature } from './nature.js';
 function loadGLB(loader, file, onProgress) {
   return new Promise((resolve, reject) => {
     loader.load(`/models/${file}`, (gltf) => resolve(gltf.scene), onProgress, reject);
@@ -331,6 +332,9 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     { x: CONFIG.jeeps[2].position[0], z: CONFIG.jeeps[2].position[2], length: 4.7 },
     { x: CONFIG.van.position[0], z: CONFIG.van.position[2], length: 4.8 }
   ]));
+
+  // rocks and plants last, so they avoid everything already placed
+  await buildNature(ctx, loader, shootables, obstacles);
 
   return { shootables, obstacles, sky, smoke, lights, wreckfx };
 }
