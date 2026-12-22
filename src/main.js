@@ -429,7 +429,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
       // sending camera.y raw would make every slide/crouch camera dip sink
       // the remote avatar into the floor — posture travels via `anim` instead
       return { x: c.x, y: controls.groundY + CONFIG.world.eyeHeight, z: c.z, yaw: c.ry, weapon: (weapon && Number.isInteger(weapon.cur) ? weapon.cur : 0),
-        anim: game.dead ? 'down' : controls.jumping ? 'jump' : controls.sliding ? 'slide' : (weapon?.state?.reloading ? 'reload' : controls.crouched ? (ms.moving ? 'cwalk' : 'crouch') : ms.moving ? (ms.sprinting ? 'sprint' : 'run') : 'idle') }; } })).catch((e) => console.warn('online tab', e));
+        anim: game.dead ? 'down' : controls.jumping ? 'jump' : controls.sliding ? 'slide' : (weapon?.meleeT >= 0 ? 'melee' : weapon?.state?.reloading ? 'reload' : controls.crouched ? (ms.moving ? 'cwalk' : 'crouch') : ms.moving ? (ms.sprinting ? 'sprint' : 'run') : 'idle') }; } })).catch((e) => console.warn('online tab', e));
   window.__mp = MP;                  // E2E/integration test hook
   window.__game = game;              // E2E/integration test hook
 

@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { OPERATORS, buildSoldier } from '../ui/opview.js';
+import { OPERATORS, BAKED_RIG, buildSoldier } from '../ui/opview.js';
 import { ActorAnim } from '../player/actoranim.js';
 import { CONFIG } from '../config.js';
 
@@ -123,7 +123,8 @@ export class RemoteAvatars {
 
     // soldier body: one of the operators (picked from the id), with real walk/run/strafe legs
     // (the Trooper file is only a torso and pants, so remote players use the two full soldiers)
-    const SOLDIERS = OPERATORS.filter((o) => o.id !== 'trooper');
+    // only operators with baked clips: a remote player on an un-baked skin (recruit) would have no jump/crouch/slash/reload clips
+    const SOLDIERS = OPERATORS.filter((o) => o.id !== 'trooper' && BAKED_RIG[o.id]);
     a.opId = SOLDIERS[hashHue(p.uid) % SOLDIERS.length].id;
     buildSoldier(a.opId, CONFIG.weapons[p.weapon || 0]).then((body) => {
       if (!this.map.get(p.uid) || a._disposed) return;
@@ -232,6 +233,15 @@ export class RemoteAvatars {
     if (a._air) { a._air = false; an.land(); }
     // reload on the clip (once per request)
     if (mode === 'reload') { if (!a._rl) { a._rl = true; an.reload(); } } else a._rl = false;
+    // knife swipe (F): the baked slash clip plays once, rifle slung low while it does
+    const mgs = a.body?.userData?.gunState;
+    if (mode === 'melee') {
+      if (!a._ml) { a._ml = true; if (an.has('knife_slash')) an.play('knife_slash', { once: true, timeScale: 3.2, fade: 0.08 }); }
+      if (mgs) mgs.drop = Math.min(1, (mgs.drop || 0) + 0.2);
+      return;
+    }
+    if (a._ml) a._ml = false;
+    if (mgs && !a._sw && mgs.drop > 0) mgs.drop = Math.max(0, mgs.drop - 0.12);   // rifle comes back up after the slash
     // slide: crouched skid, leaning back
     const sliding = mode === 'slide';
     // crouch: a held stance (s_cidle / s_cwalk baked clips lower the hips; the
