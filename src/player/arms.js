@@ -236,3 +236,31 @@ export async function loadArms(loader) {
     left: new Arm(splitGeometry(geo, 1), mat, -1)
   };
 }
+
+/**
+ * First-person arm skin per operator: the glove-and-sleeve model stays, its material is re-dressed to the
+ * equipped operator (uniform tint; metal + glow for WARDEN-X / STRIKER-9). Colours come from the operators'
+ * own textures (their average uniform colour).
+ */
+export const ARM_SKINS = {
+  recruit:  null,
+  trooper:  { color: 0xa6a58c },
+  frank:    { color: 0xb8b09a },
+  military: { color: 0xa9a89c },
+  business: { color: 0x6a625a },
+  scifi:    { color: 0x8793a2, metalness: 0.5, roughness: 0.4, emissive: 0x0a2a3a, emissiveIntensity: 0.25 },
+  robot:    { color: 0x7d8a7a, metalness: 0.6, roughness: 0.42, emissive: 0x331500, emissiveIntensity: 0.12 }
+};
+
+export function applyArmSkin(arms, opId) {
+  const mat = arms?.right?.mesh?.material;
+  if (!mat) return;
+  mat.userData.base = mat.userData.base || { color: mat.color.getHex(), metalness: mat.metalness, roughness: mat.roughness, emissive: mat.emissive.getHex(), emissiveIntensity: mat.emissiveIntensity };
+  const b = mat.userData.base, k = ARM_SKINS[opId] || {};
+  mat.color.setHex(k.color ?? b.color);
+  mat.metalness = k.metalness ?? b.metalness;
+  mat.roughness = k.roughness ?? b.roughness;
+  mat.emissive.setHex(k.emissive ?? b.emissive);
+  mat.emissiveIntensity = k.emissiveIntensity ?? b.emissiveIntensity;
+  mat.needsUpdate = true;
+}

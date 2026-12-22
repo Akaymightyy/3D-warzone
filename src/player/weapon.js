@@ -9,7 +9,8 @@
  */
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { loadArms } from './arms.js';
+import { loadArms, applyArmSkin } from './arms.js';
+import { loadOpState, OP_EVENT } from '../ui/opview.js';
 import { buildPoses } from './animations.js';
 import { buildGun } from './procguns.js';
 import { flashTexture, dustTexture, bulletHoleTexture } from '../world/textures.js';
@@ -136,6 +137,9 @@ export class Weapon {
     this.arms.right.apply(poses.right.grip, poses.right.grip, 0);
     this.arms.left.apply(poses.left.fore, poses.left.fore, 0);
     this.gun.add(this.arms.right.group, this.arms.left.group);
+    // first-person hands wear the equipped operator's skin (live when the operator changes)
+    const dress = () => { try { applyArmSkin(this.arms, loadOpState().equipped); } catch { /* keep default hands */ } };
+    dress(); addEventListener(OP_EVENT, dress);
 
     this.gun.scale.setScalar(0.8);
     this.gun.traverse((o) => { o.frustumCulled = false; });
