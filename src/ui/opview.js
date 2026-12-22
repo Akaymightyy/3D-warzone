@@ -9,6 +9,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { buildGun } from '../player/procguns.js';
 import { Locomotion, skinnedBounds } from '../player/locomotion.js';
 import { autoRig } from '../player/autorig.js';
+import { weaponProfile } from '../player/weaponProfiles.js';
 
 /**
  * perk — gameplay effect applied while equipped (see applyOperatorPerks in
@@ -162,10 +163,14 @@ function solveArm(up, fo, ha, target, pole) {
 /**
  * Pose a skinned soldier in a low-ready stance holding `gun` (an Object3D, muzzle toward -Z).
  * Works from the skeleton itself, so it fits any rigged biped (Mixamo, Biped, …).
- * Returns { yaw, refresh }: the yaw that turns the soldier to face +Z (the camera), and a function
+ * `prof` is the weapon-class profile (src/player/weaponProfiles.js): it picks the
+ * support-hand seat — 'fore' handguard (rifles), 'cup' under the grip (pistols),
+ * 'none' right-hand only (RPG / knife classes). Returns { yaw, refresh }: the yaw that
+ * turns the soldier to face +Z (the camera), and a function
  * that re-aims both arms at the rifle (call it after the legs/hips move).
  */
-function poseWithGun(holder, gunObj, gunLen, ready = false) {
+function poseWithGun(holder, gunObj, gunLen, ready = false, prof = null) {
+  const sup = prof?.support || 'fore';
   holder.updateMatrixWorld(true);
   const B = {};
   holder.traverse((o) => {
@@ -209,11 +214,15 @@ function poseWithGun(holder, gunObj, gunLen, ready = false) {
   const tmpD = new V();
 
   const rHand = stock.clone().addScaledVector(g, 0.28 * len).addScaledVector(gy, -0.09 * A);   // pistol grip
-  const lHand = stock.clone().addScaledVector(g, 0.52 * len).addScaledVector(gy, -0.04 * A);   // handguard
+  // support hand per weapon class: foregrip (rifle/SMG/shotgun), cupped under
+  // the grip (pistol), or no support hand at all (RPG — tube carried in one arm)
+  const lHand = sup === 'cup'
+    ? rHand.clone().addScaledVector(g, -0.035 * len).addScaledVector(gy, -0.07 * A)
+    : stock.clone().addScaledVector(g, 0.52 * len).addScaledVector(gy, -0.04 * A);
   const rPole = side.clone().multiplyScalar(-0.5).addScaledVector(up, -1).addScaledVector(fwd, -0.4);
   const lPole = side.clone().multiplyScalar(0.6).addScaledVector(up, -1).addScaledVector(fwd, -0.2);
   solveArm(B.rUp, B.rFo, B.rHa, rHand, rPole);
-  solveArm(B.lUp, B.lFo, B.lHa, lHand, lPole);
+  if (sup !== 'none') solveArm(B.lUp, B.lFo, B.lHa, lHand, lPole);
   // targets stay fixed in the soldier's own space (the rifle is parented to it)
   // gun.drop 0..1: weapon-switch lowering (rifle swings down and back to the hip, hands with it);
   // gun.kick 0..1: recoil impulse (muzzle flips up, rifle shoves back). Both ease in the caller.
@@ -235,7 +244,7 @@ function poseWithGun(holder, gunObj, gunLen, ready = false) {
     holder.updateWorldMatrix(true, true);
     const rot = (T) => (pose ? T.clone().sub(gunG0).applyQuaternion(qA).add(gunG0) : T.clone()).add(tmpD).applyMatrix4(holder.matrixWorld);
     solveArm(B.rUp, B.rFo, B.rHa, rot(rHand), rPole.clone().applyQuaternion(hq));
-    solveArm(B.lUp, B.lFo, B.lHa, rot(lHand), lPole.clone().applyQuaternion(hq));
+    if (sup !== 'none') solveArm(B.lUp, B.lFo, B.lHa, rot(lHand), lPole.clone().applyQuaternion(hq));
   };
   return { yaw: -Math.atan2(fwd.x, fwd.z), refresh, gun: gunObj, hand: B.rHa, chest, state: gun };
 }
@@ -330,11 +339,12 @@ export function createOpView(canvas, msgEl, opts = {}) {
  *  Returned group faces -Z (the same way the player camera looks at yaw 0). */
 export async function buildSoldier(opId, gunDef) {
   const o = OPERATORS.find((x) => x.id === opId) || OPERATORS[0];
+  const prof = weaponProfile(gunDef);
   const m = await loadModel(o);
-  const gun = gunDef ? await loadGun(gunDef).catch(() => null) : null;
+  const gun = gunDef && prof.gunCarry !== false ? await loadGun(gunDef).catch(() => null) : null;
   const cur = cloneSkinned(m.holder);
   cur.updateMatrixWorld(true);
-  const posed = gun ? poseWithGun(cur, cloneSkinned(gun), (gunDef.fitLength ?? 1) * 1.0, true) : null;
+  const posed = gun ? poseWithGun(cur, cloneSkinned(gun), (gunDef.fitLength ?? 1) * 1.0, true, prof) : null;
   cur.rotation.y = (posed?.yaw ?? o.face ?? 0) + Math.PI;
   const wrap = new THREE.Group(); wrap.add(cur);
   wrap.traverse((x) => { x.frustumCulled = false; });
@@ -353,5 +363,6 @@ export async function buildSoldier(opId, gunDef) {
   wrap.userData.gunInfo = posed ? { gun: posed.gun, hand: posed.hand, chest: posed.chest } : null;
   wrap.userData.opId = o.id;
   wrap.userData.animRig = BAKED_RIG[o.id] || null;
+  wrap.userData.weaponProfile = prof;   // weapon-class profile (tests / fxFire tuning)
   return wrap;
 }

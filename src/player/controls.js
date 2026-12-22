@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { isWalkable, resolveRect } from '../world/nav.js';
-import { groundAt, gateCheck } from '../world/heights.js';
+import { groundAt, gateCheck, ceilingAbove } from '../world/heights.js';
 
 const LOOK_SENS_MOUSE = 0.0021;
 const LOOK_SENS_TOUCH = 0.0052;
@@ -35,8 +35,14 @@ export class FPControls {
     this.vy = 0;                   // fall speed
     this.sprintMult = 1;           // operator perk multiplier (RAIDER +8%)
     this.idleT = Math.random() * 10;   // idle breathing phase (de-synced)
-    this.moveState = { moving: false, sprinting: false, bobPhase: 0, sliding: false };
+    this.moveState = { moving: false, sprinting: false, bobPhase: 0, sliding: false, crouched: false };
     this.slideT = 0; this.slideCd = 0; this.slideLow = 0; this.slideDir = { x: 0, z: 0 }; this._in = { ix: 0, iz: 0 };
+    // crouch: independent of slide (slide stays a momentum burst that ends on
+    // its own; crouch is a held stance). crouchLow eases the eye height so
+    // standing up after a slide doesn't pop.
+    this.crouched = false;
+    this.crouchLow = 0;
+    this.onCrouchChange = null;   // (crouched:boolean) -> HUD button highlight
 
     // touch state
     this.joy = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 };
@@ -54,7 +60,13 @@ export class FPControls {
       if (e.code === 'KeyR' && this.onReload) this.onReload();
       if (e.code === 'Space') { this.jump(); e.preventDefault(); }
       if (e.code === 'KeyF' && this.onMelee) this.onMelee();
-      if (e.code === 'KeyC' || e.code === 'ControlLeft') this.slide();
+      if (e.code === 'KeyC') this.slide();
+      // Ctrl: CoD-style — sprinting+moving first presses trigger the slide,
+      // otherwise it toggles crouch. Slide keeps its dedicated C key.
+      if (e.code === 'ControlLeft') {
+        const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.hud?.sprintToggle) && Math.hypot(this._in.ix, this._in.iz) > 0.15;
+        if (!(sprinting && this.slide())) this.toggleCrouch();
+      }
       if (e.code === 'KeyE' && this.onInteract) this.onInteract();
       if (e.code === 'KeyQ' && this.onLock) this.onLock();
       if (/^Digit[1-9]$/.test(e.code) && this.onWeaponKey) {
@@ -164,9 +176,41 @@ export class FPControls {
     document.exitPointerLock?.();
   }
 
+  get crouching() { return this.crouched; }
+
+  /** toggle the crouch stance. Standing back up is refused while something
+   *  is directly overhead (floor slab / low deck) that clears the crouch but
+   *  not the standing head. */
+  toggleCrouch(on) {
+    if (!this.enabled) return false;
+    const want = on === undefined ? !this.crouched : !!on;
+    if (want === this.crouched) return this.crouched;
+    if (!want && !this.canStand()) return false;   // no headroom: stay crouched
+    this.crouched = want;
+    this.onCrouchChange && this.onCrouchChange(this.crouched);
+    return this.crouched;
+  }
+
+  /** headroom check for standing up: any walkable slab between the crouched
+   *  head (1.15 m) and the standing head (~1.9 m) blocks it, and so does an
+   *  obstacle rect whose y-band covers the standing head but not the crouched
+   *  one (ducking under a window sill / railing works, standing doesn't). */
+  canStand() {
+    const fy = this.groundY, fx = this.position.x, fz = this.position.z;
+    if (ceilingAbove(fx, fz, fy + 1.15, fy + 1.95)) return false;
+    for (const o of this.obstacles) {
+      if (!o.rect || o.truckOnly || o.y0 === undefined) continue;
+      if (o.y1 <= fy + 1.2 || o.y0 >= fy + 1.95) continue;
+      if (resolveRect(fx, fz, 0.35, o.rect)) return false;
+    }
+    return true;
+  }
+
   /** back from the dead: reset to spawn */
   respawn() {
     this.jumping = false; this.slideT = 0; this.slideCd = 0; this.slideLow = 0;
+    if (this.crouched) { this.crouched = false; this.onCrouchChange && this.onCrouchChange(false); }
+    this.crouchLow = 0;
     this.position.set(
       CONFIG.spawn.position[0], CONFIG.world.eyeHeight, CONFIG.spawn.position[1]
     );
@@ -196,9 +240,12 @@ export class FPControls {
     return true;
   }
 
-  /** hop (~0.85 m). Ground only. */
+  /** hop (~0.85 m). Ground only. Standing up out of the crouch happens with
+   *  the hop — but not when there is no headroom (then the jump is refused). */
   jump() {
     if (!this.enabled || this.jumping || this.vy !== 0) return;
+    if (this.crouched && !this.canStand()) return;
+    if (this.crouched) this.toggleCrouch(false);
     this.slideT = 0;                           // jump cancels a slide (slide-hop)
     this.jumping = true;
     this.vy = 6.4;
@@ -221,8 +268,9 @@ export class FPControls {
     this._in.ix = ix; this._in.iz = iz;
     this.slideCd = Math.max(0, this.slideCd - dt);
 
-    const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.hud.sprintToggle) && il > 0.15;
-    const speed = (sprinting ? W.sprintSpeed : W.walkSpeed) * (this.sprintMult || 1);
+    const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.hud.sprintToggle) && il > 0.15 && !this.crouched;
+    const speed = (sprinting ? W.sprintSpeed : W.walkSpeed) * (this.sprintMult || 1)
+      * (this.crouched ? W.crouchSpeedMult : 1);
 
     // ---- move in yaw space
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
@@ -284,16 +332,20 @@ export class FPControls {
       this.groundY += this.vy * dt;
       if (this.groundY <= gy) { this.groundY = gy; this.vy = 0; }
     }
-    // eye drops while sliding (this IS the hitbox: enemy rounds are tested against position)
+    // eye drops while sliding (fast) or crouched (slower, natural). This IS
+    // the hitbox: enemy rounds are tested against position, so both stances
+    // duck under rounds aimed at standing height.
     const lowTarget = this.slideT > 0 ? 1 : 0;
     this.slideLow += (lowTarget - this.slideLow) * (1 - Math.exp(-(lowTarget ? 16 : 8) * dt));
-    const drop = 0.95 * this.slideLow;
+    const crTarget = this.crouched && this.slideT <= 0 ? 1 : 0;
+    this.crouchLow += (crTarget - this.crouchLow) * (1 - Math.exp(-(crTarget ? 10 : 7) * dt));
+    const drop = 0.95 * this.slideLow + W.crouchDrop * this.crouchLow * (1 - this.slideLow);
     this.position.y = this.groundY + W.eyeHeight - drop;
 
-    // ---- head bob
+    // ---- head bob (crouched steps are shorter and slower)
     const moving = il > 0.08;
-    if (moving) this.bobPhase += dt * (sprinting ? 11 : 7.6);
-    const bob = moving ? Math.abs(Math.sin(this.bobPhase)) * (sprinting ? 0.055 : 0.032) : 0;
+    if (moving) this.bobPhase += dt * (sprinting ? 11 : this.crouched ? 5.6 : 7.6);
+    const bob = moving ? Math.abs(Math.sin(this.bobPhase)) * (sprinting ? 0.055 : this.crouched ? 0.02 : 0.032) : 0;
 
     // ---- subtle idle life: slow breathing dip + micro sway, plus a hint
     // of lateral weight-shift while walking. Cosmetic only.
@@ -314,6 +366,7 @@ export class FPControls {
     this.moveState.moving = moving;
     this.moveState.sprinting = sprinting && this.slideT <= 0;
     this.moveState.sliding = this.slideT > 0;
+    this.moveState.crouched = this.crouched;
     this.moveState.bobPhase = this.bobPhase;
   }
 }

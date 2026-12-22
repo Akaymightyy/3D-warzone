@@ -150,6 +150,8 @@ canvas { touch-action: none; }
 .btn.aim { width: 64px; height: 64px; right: 132px; bottom: 60px; }
 .btn.reload { width: 52px; height: 52px; right: 40px; bottom: 200px; }
 .btn.sprint { width: 52px; height: 52px; left: 30px; bottom: 190px; }
+.btn.crouch { width: 52px; height: 52px; left: 30px; bottom: 252px; }
+.btn.crouch.active { background: rgba(120,160,90,0.5); border-color: #93b06f; }
 .btn.active { background: rgba(120,160,90,0.5); border-color: #93b06f; }
 
 /* ---------------- survival HUD additions ---------------- */
@@ -287,6 +289,7 @@ canvas { touch-action: none; }
   .btn.weapon   { width: 54px; height: 54px; left: auto; right: calc(44px + env(safe-area-inset-right)); bottom: 154px; }
   .btn.interact { width: 54px; height: 54px; left: auto; right: calc(208px + env(safe-area-inset-right)); bottom: 62px; }
   .btn.sprint   { width: 56px; height: 56px; left: calc(30px + env(safe-area-inset-left)); bottom: 162px; }
+  .btn.crouch   { width: 56px; height: 56px; left: calc(30px + env(safe-area-inset-left)); bottom: 228px; }
   .health { left: 50%; transform: translateX(-50%); bottom: 12px; }
   .hbar { width: 140px; }
   .abar { width: 140px; }
@@ -434,6 +437,7 @@ html, body { position: fixed; inset: 0; overscroll-behavior: none; }
   .btn.gren     { width: 46px; height: 46px; right: calc(20px + var(--sa)); top: 96px; left: auto; bottom: auto; }
   .btn.medkit   { width: 46px; height: 46px; right: calc(74px + var(--sa)); top: 96px; left: auto; bottom: auto; }
   .btn.sprint   { width: 52px; height: 52px; left: calc(172px + var(--sl)); bottom: 34px; right: auto; top: auto; }
+  .btn.crouch   { width: 46px; height: 46px; left: calc(232px + var(--sl)); bottom: 38px; right: auto; top: auto; }
 }
 
 /* ===== CALL OF DUTY: MOBILE style HUD skin (visual only, same controls) ===== */

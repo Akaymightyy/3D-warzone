@@ -37,7 +37,9 @@ export const CONFIG = {
   world: {
     eyeHeight: 1.7,
     walkSpeed: 4.6,
-    sprintSpeed: 7.2
+    sprintSpeed: 7.2,
+    crouchSpeedMult: 0.45,   // crouch move speed = walkSpeed * this
+    crouchDrop: 0.62         // eye-height drop while crouched (slide drops 0.95)
   },
 
   // ----------------------------------------------------------- navigation

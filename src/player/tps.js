@@ -59,7 +59,7 @@ export class ThirdPerson {
       }
     }
     this._px = bx; this._pz = bz;
-    this.body?.userData.rig?.update(dt, vr, vf, ms.sprinting);
+    this.body?.userData.rig?.update(dt, vr, vf, ms.sprinting, ms.crouched);
     this.root.position.set(bx, controls.groundY || 0, bz);   // follows stairs, floors and roofs
     this.root.rotation.y = controls.yaw;
 

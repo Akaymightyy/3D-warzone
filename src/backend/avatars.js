@@ -206,7 +206,7 @@ export class RemoteAvatars {
     }
   }
 
-  /** drive the baked clips from the synced state: stance, jump/land, reload, strafe, death */
+  /** drive the baked clips from the synced state: stance, jump/land, reload, strafe, crouch, death */
   _driveBaked(a, p, dt, vr, vf) {
     const an = a.anim, mode = p.mode;
     an.update(dt);
@@ -229,12 +229,21 @@ export class RemoteAvatars {
     if (mode === 'reload') { if (!a._rl) { a._rl = true; an.reload(); } } else a._rl = false;
     // slide: crouched skid, leaning back
     const sliding = mode === 'slide';
+    // crouch: a held stance (s_cidle / s_cwalk baked clips lower the hips; the
+    // chest-follow keeps the rifle and hands at the lower chest height)
+    const crouched = mode === 'crouch' || mode === 'cwalk';
+    // name tag follows the stance so it doesn't hover above the crouched head
+    if (a.tag) {
+      a._tagY = a._tagY ?? a.tag.position.y;
+      a._tagY += ((crouched ? 1.72 : 2.25) - a._tagY) * Math.min(1, dt * 8);
+      a.tag.position.y = a._tagY;
+    }
     a._lean = (a._lean || 0) + ((sliding ? -0.5 : 0) - (a._lean || 0)) * Math.min(1, dt * 12);
     a.body.rotation.x = a._lean; a.body.position.y = sliding ? -0.12 : 0;
     if (!an.busy) {
       an.locomotion(sliding ? Math.max(speed * 0.35, 0.5) : speed, {
-        crouch: sliding, walkTop: 2.4, runTop: 5.6,
-        vf: sliding || mode === 'sprint' ? undefined : vf, vr: vr
+        crouch: sliding || crouched, walkTop: 2.4, runTop: 5.6,
+        vf: sliding || crouched || mode === 'sprint' ? undefined : vf, vr: vr
       });
     }
   }
@@ -292,11 +301,24 @@ export class RemoteAvatars {
   }
 
   /** cosmetic remote gunfire: a quick tracer streak from that avatar's gun
-   *  (o/d arrive as [x,y,z] arrays from the room's fire relay) */
+   *  (o/d arrive as [x,y,z] arrays from the room's fire relay).
+   *  The shot plays as an upper-body layer, so it blends over walk / run /
+   *  strafe / crouch instead of replacing them (shooting while moving). */
   fxFire(uid, o, d) {
     const a = this.map.get(uid);
     if (a?.body?.userData?.gunState) a.body.userData.gunState.kick = 1;
-    if (a?._baked && a.anim && !a.anim.busy && !a._air && a.data?.mode !== 'sprint' && a.data?.mode !== 'slide' && (a._vel || 0) < 0.4) a.anim.shoot();
+    const prof = a?.body?.userData?.weaponProfile;
+    if (a?._baked && a.anim && !a.anim.busy && !a._down && !a._sw
+      && a.data?.mode !== 'reload' && a.data?.mode !== 'down') {
+      if (prof?.upperShot !== false) {
+        // weapon-class timed upper-body shot over the current locomotion
+        a.anim.shootMove(prof?.shootTs || 1.2);
+      } else if ((a._vel || 0) < 0.4 && a.data?.mode !== 'sprint' && a.data?.mode !== 'slide') {
+        // classes without a usable fire clip (RPG): full-body shot only when
+        // standing — a launcher pose while running would look fake
+        a.anim.shoot();
+      }
+    }
     if (!a || !Array.isArray(d) || d.length < 3) return;
     const from = (Array.isArray(o) && o.length >= 3)
       ? new THREE.Vector3(o[0], o[1], o[2])
@@ -356,6 +378,7 @@ export class RemoteAvatars {
       }
       // soldier: legs follow the real ground speed, so the feet match the motion
       if (a.rig) {
+        const crouched = p.mode === 'crouch' || p.mode === 'cwalk';
         let vr = 0, vf = 0;
         if (dt > 0) {
           const vx = (a.root.position.x - bx) / dt, vz = (a.root.position.z - bz) / dt;
@@ -371,7 +394,7 @@ export class RemoteAvatars {
           a.body.userData.aimArms?.();                      // clips animate the whole body; re-seat both hands on the rifle
           continue;
         }
-        a.rig.update(dt, vr, vf, p.mode === 'sprint');
+        a.rig.update(dt, vr, vf, p.mode === 'sprint', crouched);
         // fall onto the back / get up, eased
         a._fall = (a._fall || 0) + ((a._down ? 1 : 0) - (a._fall || 0)) * Math.min(1, dt * 5);
         a.body.rotation.x = a._fall * (Math.PI / 2);

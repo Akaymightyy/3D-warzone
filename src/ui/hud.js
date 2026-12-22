@@ -131,6 +131,7 @@ export class HUD {
           <div class="btn lock" id="btnLock">LOCK</div>
           <div class="btn reload" id="btnReload">R</div>
           <div class="btn sprint" id="btnSprint">RUN</div>
+          <div class="btn crouch" id="btnCrouch"><svg viewBox="0 0 48 48" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="20" cy="10" r="4"/><path d="M20 14v7"/><path d="M20 21l-7 5-1 9"/><path d="M20 21l9 3 8-2"/><path d="M12 35h14"/><path d="M20 14l-8 4"/></svg></div>
           <div class="btn weapon" id="btnWeapon">SWAP</div>
           <div class="btn jump" id="btnJump"><svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="23" cy="11" r="3.8"/><path d="M18.4 10Q23 3.800 27.600 10"/><path d="M23 15l1 12"/><path d="M23.500 18L16.500 10.500M23.500 18l7-7.500"/><path d="M24 27l6.500 4-3 7M24 27l-6 5 3 7"/><path d="M14 44h20M19 41.500h10" stroke-width="1.800" opacity=".7"/></svg></div>
           <div class="btn melee" id="btnMelee"><svg viewBox="0 0 48 48" width="42" height="42" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="15" r="3.600"/><path d="M8.800 14Q13 8 17.200 14"/><path d="M14.500 19L23 30"/><path d="M23 30L40 33.500L44 31.500"/><path d="M23 30L30 25L31 35"/><path d="M17 22L27 24L36 19"/><path d="M26 22L41 15" stroke-width="2"/><path d="M5 40H45" stroke-width="1.800" stroke-dasharray="4 3" opacity=".8"/><path d="M3 24H9M2 30H7M4 35H8" stroke-width="1.800" opacity=".8"/></svg></div>
@@ -228,6 +229,7 @@ export class HUD {
     const aim = document.getElementById('btnAim');
     const reload = document.getElementById('btnReload');
     const sprint = document.getElementById('btnSprint');
+    const crouchB = document.getElementById('btnCrouch');
     const weapon = document.getElementById('btnWeapon');
     const jumpB = document.getElementById('btnJump');
     const meleeB = document.getElementById('btnMelee');
@@ -252,6 +254,7 @@ export class HUD {
     press(weapon, () => this.onSwitch && this.onSwitch());
     press(jumpB, () => this.onJump && this.onJump());
     press(meleeB, () => this.onSlide && this.onSlide());
+    press(crouchB, () => this.onCrouch && this.onCrouch());
     press(interact, () => this.onInteract && this.onInteract());
     press(lock, () => this.onLock && this.onLock());
     // truck pedals: hold to keep the throttle on
@@ -259,6 +262,12 @@ export class HUD {
                  () => { this.driveFwd = false; drive.classList.remove('active'); });
     press(rev,   () => { this.driveBack = true; rev.classList.add('active'); },
                  () => { this.driveBack = false; rev.classList.remove('active'); });
+  }
+
+  /** crouch button highlight (driven from controls.onCrouchChange) */
+  setCrouchActive(on) {
+    const n = document.getElementById('btnCrouch');
+    if (n) n.classList.toggle('active', !!on);
   }
 
   /** swap the touch layout between on-foot and driving the truck */
@@ -279,7 +288,7 @@ export class HUD {
       if (n) n.classList.toggle('hidden', !vis);
     };
     set('btnDrive', on); set('btnRev', on);
-    ['btnAim', 'btnReload', 'btnLock', 'btnWeapon', 'btnSprint', 'btnJump', 'btnMelee'].forEach((id) => set(id, !on));
+    ['btnAim', 'btnReload', 'btnLock', 'btnWeapon', 'btnSprint', 'btnJump', 'btnMelee', 'btnCrouch'].forEach((id) => set(id, !on));
     this.driveFwd = false; this.driveBack = false;
     document.getElementById('btnDrive').classList.remove('active');
     document.getElementById('btnRev').classList.remove('active');

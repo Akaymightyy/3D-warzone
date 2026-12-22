@@ -139,3 +139,19 @@ export function gateCheck(o, footY, bodyH = 1.7) {
   if (o.y0 === undefined) return true;
   return footY < o.y1 && footY + bodyH > o.y0;
 }
+
+/**
+ * Is any walkable slab overhead at (x,z) with its top between yLo and yHi?
+ * Stand-up blocker for the crouch system: a floor-2 slab, catwalk or roof
+ * deck that clears a crouched head but not a standing one means "crouch is
+ * fine, standing up is not". Surfaces at/below yLo are floors you walk on,
+ * surfaces above yHi are too high to matter.
+ */
+export function ceilingAbove(x, z, yLo, yHi) {
+  for (let i = 0; i < surfaces.length; i++) {
+    const s = surfaces[i];
+    if (s.y <= yLo || s.y > yHi) continue;
+    if (inRect(s.r, x, z)) return true;
+  }
+  return false;
+}

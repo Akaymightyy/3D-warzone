@@ -425,8 +425,11 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     getRadar: () => radar,
     getControls: () => controls,
     getPose: () => { const c = coopState(), ms = controls.moveState;
-      return { x: c.x, y: camera.position.y, z: c.z, yaw: c.ry, weapon: (weapon && Number.isInteger(weapon.cur) ? weapon.cur : 0),
-        anim: game.dead ? 'down' : controls.jumping ? 'jump' : controls.sliding ? 'slide' : (weapon?.state?.reloading ? 'reload' : ms.moving ? (ms.sprinting ? 'sprint' : 'run') : 'idle') }; } })).catch((e) => console.warn('online tab', e));
+      // y is the eye height the REMOTE renderer expects (foot + eyeHeight):
+      // sending camera.y raw would make every slide/crouch camera dip sink
+      // the remote avatar into the floor — posture travels via `anim` instead
+      return { x: c.x, y: controls.groundY + CONFIG.world.eyeHeight, z: c.z, yaw: c.ry, weapon: (weapon && Number.isInteger(weapon.cur) ? weapon.cur : 0),
+        anim: game.dead ? 'down' : controls.jumping ? 'jump' : controls.sliding ? 'slide' : (weapon?.state?.reloading ? 'reload' : controls.crouched ? (ms.moving ? 'cwalk' : 'crouch') : ms.moving ? (ms.sprinting ? 'sprint' : 'run') : 'idle') }; } })).catch((e) => console.warn('online tab', e));
   window.__mp = MP;                  // E2E/integration test hook
   window.__game = game;              // E2E/integration test hook
 
@@ -434,6 +437,8 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
      before the Firestore probe — so rooms work even when cloud saves flake;
      the save/rank parts degrade separately below. ---- */
   let avatars = new RemoteAvatars(scene);
+  // live test hook: initBackend() replaces the instance later, so expose a getter
+  Object.defineProperty(window, '__avatars', { get: () => avatars, configurable: true });   // E2E/integration test hook
   onRemoteUpdate((list) => { if (!MP.inRoom() && !window.__online?.active()) avatars.sync(list); });
   MP.onPeerState((list) => {
     if (MP.inRoom() && avatars) {
@@ -695,6 +700,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
 
   hud.setProgress(0.88, 'arming operator...');
   controls = new FPControls(camera, renderer.domElement, game.obstacles, hud);
+  window.__controls = controls;      // E2E/integration test hook (crouch/slide/jump)
   game.playerPos = controls.position;
   game.controls = controls;
   const weaponInst = new Weapon(camera, controls, audio, quality, world.shootables, hud, game);
@@ -866,6 +872,8 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   hud.onSwitch = () => weapon.cycleWeapon(1);
   hud.onSlide = () => { if (game.paused || game.dead || game.mode !== 'walk') return; controls.slide(); };
   controls.onSlide = () => audio.slide();
+  hud.onCrouch = () => { if (game.paused || game.dead || game.mode !== 'walk') return; controls.toggleCrouch(); };
+  controls.onCrouchChange = (on) => hud.setCrouchActive(on);
   hud.onJump = () => { if (!game.paused && game.mode === 'walk') controls.jump(); };
   hud.onInteract = () => tryInteract();
   hud.onRedeploy = () => { game.paused = false; audio.ctx?.resume?.(); respawnPlayer(); controls.lock(); };

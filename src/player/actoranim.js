@@ -17,6 +17,17 @@
 import * as THREE from 'three';
 import { loadRigClips } from './animlib.js';
 
+/** bones owned by the upper-body shooting layer (the locomotion layer keeps
+ *  hips + legs; during a shot this layer overrides spine + arms + head so
+ *  soldiers can run and shoot at the same time without their legs freezing) */
+const UPPER_RX = /clavicle|upperarm|forearm|hand|spine|neck|head/i;
+
+/** upper-body variant of a baked clip: only the spine/arm/head tracks */
+function upperClip(clip) {
+  const tracks = clip.tracks.filter((t) => UPPER_RX.test(t.name));
+  return new THREE.AnimationClip(clip.name + '|up', clip.duration, tracks);
+}
+
 export class ActorAnim {
   /**
    * @param root   the model the tracks target (bone names resolved inside)
@@ -36,6 +47,13 @@ export class ActorAnim {
     this._finCb = null;
     this._loco = '';
     this._locoTs = 1;
+    // upper-body shooting layer (lazy: a second mixer whose actions only
+    // bind spine/arm/head bones — it overrides those bones while the main
+    // mixer keeps driving the legs, so shooting blends over any locomotion)
+    this.uMixer = null;
+    this.uAction = null;
+    this._uClips = null;
+    this._uT = 0;
     this.ready = loadRigClips(rig).then((lib) => {
       if (!lib || !Object.keys(lib.clips).length) return null;
       this.mixer = new THREE.AnimationMixer(root);
@@ -59,7 +77,14 @@ export class ActorAnim {
     this._loco = '';
     this._finT = 0;
     this._finCb = null;
+    this.stopUpper();
     this.play('idle', { fade: 0 });
+  }
+
+  /** end the upper-body shot (release spine/arms back to the main mixer) */
+  stopUpper() {
+    if (this.uAction) { this.uAction.stop(); this.uAction = null; }
+    this._uT = 0;
   }
 
   /**
@@ -102,7 +127,7 @@ export class ActorAnim {
     let st, ts = 1;
     if (opts.crouch) {
       st = speed > 0.35 && this.has('cwalk') ? 'cwalk' : 'cidle';
-      if (st === 'cwalk') ts = speed / (this._meta('cwalk').speed || 1.1);
+      if (st === 'cwalk') ts = THREE.MathUtils.clamp(speed / (this._meta('cwalk').speed || 1.1), 0.45, 1.7);
     } else {
       const walkTop = opts.walkTop ?? 2.4;
       const runTop = opts.runTop ?? 5.2;
@@ -161,6 +186,32 @@ export class ActorAnim {
     return this.play('shoot', { once: true, fade: 0.06, timeScale: 1.2 });
   }
 
+  /**
+   * soldier fires while moving: the s_shoot clip plays on the UPPER body
+   * only (spine + arms + head) while the locomotion layer keeps driving the
+   * legs — run, sprint, strafe and crouch all keep their stride under the
+   * shot. Safe to call every trigger pull; the layer self-releases at the
+   * end of the clip. aimArms re-seats the hands on the rifle afterwards.
+   */
+  shootMove(timeScale = 1.2) {
+    if (!this.mixer || !this.has('shoot')) return false;
+    if (!this.uMixer) {
+      this.uMixer = new THREE.AnimationMixer(this.root);
+      this._uClips = new Map();
+    }
+    let c = this._uClips.get('shoot');
+    if (!c) { c = upperClip(this.clips[this._name('shoot')]); this._uClips.set('shoot', c); }
+    if (this.uAction) this.uAction.stop();
+    this.uAction = this.uMixer.clipAction(c);
+    this.uAction.reset();
+    this.uAction.setLoop(THREE.LoopOnce, 0);
+    this.uAction.clampWhenFinished = true;
+    this.uAction.timeScale = timeScale;
+    this.uAction.play();
+    this._uT = c.duration / timeScale + 0.06;
+    return true;
+  }
+
   /** jump: take-off one-shot, then the airborne loop until land() */
   jump() {
     if (!this.has('jump')) return false;
@@ -214,6 +265,7 @@ export class ActorAnim {
    *  Soldiers get a random pick from die / die2 / die3. */
   die() {
     if (!this.mixer) return false;
+    this.stopUpper();               // the death clip owns the whole body
     this._loco = '';
     if (this.k === 's') {
       const pool = ['die', 'die2', 'die3'].filter((s) => this.has(s));
@@ -224,17 +276,28 @@ export class ActorAnim {
     return this.play('die', { once: true, fade: 0.14, timeScale: 1.05 });
   }
 
-  /** advance the mixer; fires one-shot onDone callbacks */
+  /** advance the mixer; fires one-shot onDone callbacks.
+   *  Order matters: the main (locomotion) mixer runs first, the upper-body
+   *  layer second — during a shot the spine/arms end up in the shooting pose
+   *  while the legs never stop their stride. */
   update(dt) {
-    if (!this.mixer) return;
-    if (this._finT > 0) {
-      this._finT -= dt;
-      if (this._finT <= 0) {
-        const cb = this._finCb;
-        this._finCb = null;
-        if (cb) cb(this.curName);
+    if (this.mixer) {
+      if (this._finT > 0) {
+        this._finT -= dt;
+        if (this._finT <= 0) {
+          const cb = this._finCb;
+          this._finCb = null;
+          if (cb) cb(this.curName);
+        }
       }
+      this.mixer.update(dt);
     }
-    this.mixer.update(dt);
+    if (this.uMixer) {
+      if (this._uT > 0) {
+        this._uT -= dt;
+        if (this._uT <= 0) this.stopUpper();
+      }
+      this.uMixer.update(dt);
+    }
   }
 }

@@ -66,6 +66,7 @@ export class Locomotion {
     this.dir = new V(0, 0, -1); // swing direction (model space), smoothed
     this.down = 0;              // 0..1 fallen
     this.downTarget = 0;
+    this.cr = 0;                // 0..1 crouched (knee bend lowers the hips via the foot plant)
 
     root.updateMatrixWorld(true);
     const B = {};
@@ -107,13 +108,15 @@ export class Locomotion {
 
   setDown(on) { this.downTarget = on ? 1 : 0; }
 
-  /** vr / vf = velocity to the soldier's right / forward in m/s; sprint just tunes the style */
-  update(dt, vr, vf, sprint = false) {
+  /** vr / vf = velocity to the soldier's right / forward in m/s; sprint just tunes the style;
+   *  crouch bends the knees and lets the foot-plant drop the hips (no sliding feet) */
+  update(dt, vr, vf, sprint = false, crouch = false) {
     dt = Math.min(dt, 0.1);
     const speed = Math.hypot(vr, vf);
     const moving = speed > 0.25 && this.downTarget === 0;
     this.w += ((moving ? 1 : 0) - this.w) * Math.min(1, dt * 9);
     this.down += (this.downTarget - this.down) * Math.min(1, dt * 5);
+    this.cr += ((crouch && !this.downTarget ? 1 : 0) - this.cr) * Math.min(1, dt * 8);
 
     if (this.rigid) return this._rigid(dt, speed);
 
@@ -123,16 +126,16 @@ export class Locomotion {
       const d = fwd.clone().multiplyScalar(vf).addScaledVector(side, -vr).normalize();
       this.dir.lerp(d, Math.min(1, dt * 10)).normalize();
     }
-    const A = clamp(0.28 + 0.055 * speed, 0.3, 0.72);                 // thigh swing (rad)
-    if (moving) this.phase += (speed / (this.legLen * A)) * dt;      // ground speed = foot speed: no sliding
+    const A = clamp(0.28 + 0.055 * speed, 0.3, 0.72) * (1 - 0.3 * this.cr);   // crouch shortens the stride
+    if (moving) this.phase += (speed / (this.legLen * A)) * dt * (1 - 0.3 * this.cr);      // ground speed = foot speed: no sliding
     const run = clamp((speed - 3) / 4, 0, 1);
     const knee = 0.6 + 0.55 * run;
     const w = this.w, ph = this.phase;
     const axis = new V().crossVectors(this.dir, UP).normalize();      // forward swing = +angle about this
     const Dq = (a) => new Q().setFromAxisAngle(axis, a);
 
-    // trunk: lean into the run, slight dip; the rifle arms follow through refreshArms
-    const lean = new Q().setFromAxisAngle(new V().crossVectors(fwd, UP).normalize(), -clamp(0.03 + 0.03 * speed, 0, 0.2) * w);
+    // trunk: lean into the run, slight dip; crouch adds a forward hunch; the rifle arms follow through refreshArms
+    const lean = new Q().setFromAxisAngle(new V().crossVectors(fwd, UP).normalize(), -clamp(0.03 + 0.03 * speed, 0, 0.2) * w - 0.22 * this.cr);
     const hipsMq = lean.clone().multiply(rest.hips.mq);
     const hipsParent = B.hips.parent ? modelQ(this.root, B.hips.parent) : new Q();
     B.hips.quaternion.copy(hipsParent.clone().invert().multiply(hipsMq));
@@ -143,10 +146,16 @@ export class Locomotion {
       const th = A * Math.sin(ph + off) * w;
       const kn = (knee * Math.max(0, Math.cos(ph + off)) + 0.06) * w;
       let thAbs = th, kneeAbs = kn;
+      // crouch: both thighs swing forward, knees bend hard — the foot-plant
+      // below then drops the hips so the lowest ankle stays on the floor
+      if (this.cr > 0.001) {
+        thAbs += 0.55 * this.cr;
+        kneeAbs += 1.05 * this.cr;
+      }
       if (this.down > 0.001) {                 // fallen: one leg drawn up, one out
         const d = this.down, up = s === 'l';
-        thAbs = th * (1 - d) + (up ? 1.0 : 0.35) * d;
-        kneeAbs = kn * (1 - d) + (up ? 1.7 : 0.7) * d;
+        thAbs = thAbs * (1 - d) + (up ? 1.0 : 0.35) * d;
+        kneeAbs = kneeAbs * (1 - d) + (up ? 1.7 : 0.7) * d;
       }
       const Wt = Dq(thAbs).multiply(rest[s + 'Thigh'].mq);
       const Wc = Dq(thAbs - kneeAbs).multiply(rest[s + 'Calf'].mq);
@@ -196,8 +205,8 @@ export class Locomotion {
     const sp = clamp(speed, 0, 9);
     if (sp > 0.25) this.phase += dt * (5 + sp * 0.9);
     const w = this.w;
-    this.body.position.y = this.restY + Math.abs(Math.sin(this.phase)) * 0.045 * w;
-    this.body.rotation.x = -clamp(0.03 + 0.03 * sp, 0, 0.2) * w;
+    this.body.position.y = this.restY + Math.abs(Math.sin(this.phase)) * 0.045 * w - 0.35 * this.cr;
+    this.body.rotation.x = -clamp(0.03 + 0.03 * sp, 0, 0.2) * w - 0.28 * this.cr;
     this.body.rotation.z = Math.sin(this.phase) * 0.045 * w;
   }
 }
