@@ -215,16 +215,29 @@ function poseWithGun(holder, gunObj, gunLen, ready = false) {
   solveArm(B.rUp, B.rFo, B.rHa, rHand, rPole);
   solveArm(B.lUp, B.lFo, B.lHa, lHand, lPole);
   // targets stay fixed in the soldier's own space (the rifle is parented to it)
+  // gun.drop 0..1: weapon-switch lowering (rifle swings down and back to the hip, hands with it);
+  // gun.kick 0..1: recoil impulse (muzzle flips up, rifle shoves back). Both ease in the caller.
+  const gun = { drop: 0, kick: 0 };
+  const gunQ0 = gunObj.quaternion.clone(), qA = new Q(), AX = new V(1, 0, 0);
+  const gunG0 = gunP0.clone();
   const refresh = () => {
     holder.updateWorldMatrix(true, false);
     const hq = holder.getWorldQuaternion(new Q());
     if (chest) { chest.updateWorldMatrix(true, false); tmpD.copy(holder.worldToLocal(wp(chest))).sub(chestL0); } else tmpD.set(0, 0, 0);
+    const pose = gun.drop > 0.001 || gun.kick > 0.001;
+    if (pose) {
+      const k = gun.kick;
+      tmpD.x += 0.06 * gun.drop; tmpD.y += -0.46 * gun.drop + 0.012 * k; tmpD.z += 0.14 * gun.drop + 0.05 * k;
+      qA.setFromAxisAngle(AX, -1.25 * gun.drop + 0.07 * k);       // muzzle down while holstering, up on recoil
+      gunObj.quaternion.copy(qA).multiply(gunQ0);
+    } else gunObj.quaternion.copy(gunQ0);
     gunObj.position.copy(gunP0).add(tmpD);
     holder.updateWorldMatrix(true, true);
-    solveArm(B.rUp, B.rFo, B.rHa, rHand.clone().add(tmpD).applyMatrix4(holder.matrixWorld), rPole.clone().applyQuaternion(hq));
-    solveArm(B.lUp, B.lFo, B.lHa, lHand.clone().add(tmpD).applyMatrix4(holder.matrixWorld), lPole.clone().applyQuaternion(hq));
+    const rot = (T) => (pose ? T.clone().sub(gunG0).applyQuaternion(qA).add(gunG0) : T.clone()).add(tmpD).applyMatrix4(holder.matrixWorld);
+    solveArm(B.rUp, B.rFo, B.rHa, rot(rHand), rPole.clone().applyQuaternion(hq));
+    solveArm(B.lUp, B.lFo, B.lHa, rot(lHand), lPole.clone().applyQuaternion(hq));
   };
-  return { yaw: -Math.atan2(fwd.x, fwd.z), refresh, gun: gunObj, hand: B.rHa, chest };
+  return { yaw: -Math.atan2(fwd.x, fwd.z), refresh, gun: gunObj, hand: B.rHa, chest, state: gun };
 }
 
 const gunCache = new Map();
@@ -336,6 +349,7 @@ export async function buildSoldier(opId, gunDef) {
   // the hands snap back onto the rifle (the clips animate the whole body,
   // the gun stays parented to the holder)
   wrap.userData.aimArms = posed?.refresh || null;
+  wrap.userData.gunState = posed?.state || null;
   wrap.userData.gunInfo = posed ? { gun: posed.gun, hand: posed.hand, chest: posed.chest } : null;
   wrap.userData.opId = o.id;
   wrap.userData.animRig = BAKED_RIG[o.id] || null;

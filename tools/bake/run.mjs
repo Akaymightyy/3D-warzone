@@ -17,7 +17,10 @@ const SET = {
   s_hit:   [H('Combat/HumanM@Damage01.fbx'),'human',0,0], s_hit2:[H('Combat/HumanM@Damage02.fbx'),'human',0,0],
   s_die:   [H('Combat/HumanM@Death01.fbx'),'human',0,0], s_die2:[H('Combat/HumanM@Death02.fbx'),'human',0,0], s_die3:[H('Combat/HumanM@Death03.fbx'),'human',0,0],
   s_throw: [H('Combat/Grenade/HumanM@ThrowGrenade01_L.fbx'),'human',0,0],
-  s_climb: [KQ+'Move_climb_up_1_m.fbx','quat',0,0], s_roll: [KQ+'Dodge_roll.fbx','quat',0,0]
+  s_climb: [KQ+'Move_climb_up_1_m.fbx','quat',0,0], s_roll: [KQ+'Dodge_roll.fbx','quat',0,0],
+  s_jump:  [KQ+'Jump_take_off.fbx','quat',0,0], s_air: [KQ+'Jump_in_the_air.fbx','quat',1,0], s_land: [KQ+'Jump_landing.fbx','quat',0,0],
+  s_runl:  [H('Movement/Run/HumanM@Run01_Left.fbx'),'human',1,4.0], s_runr: [H('Movement/Run/HumanM@Run01_Right.fbx'),'human',1,4.0], s_runb: [H('Movement/Run/HumanM@Run01_Backward.fbx'),'human',1,4.0],
+  s_walkl: [H('Movement/Walk/HumanM@Walk01_Left.fbx'),'human',1,1.5], s_walkr: [H('Movement/Walk/HumanM@Walk01_Right.fbx'),'human',1,1.5], s_walkb: [H('Movement/Walk/HumanM@Walk01_Backward.fbx'),'human',1,1.5]
 };
 const RIGS = {
   zombie_a: ['/models/zombie_a.glb', 'z'], zombie_b: ['/models/zombie_b.glb', 'z'], zombie_c: ['/models/zombie_c.glb', 'z'],

@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OPERATORS, buildSoldier } from '../ui/opview.js';
+import { ActorAnim } from '../player/actoranim.js';
 import { CONFIG } from '../config.js';
 
 const TINTS = [0xd97b29, 0x4f9d8b, 0xa9553b, 0x7f6fb0, 0x8fae3d, 0xc9b458];
@@ -81,6 +82,7 @@ export class RemoteAvatars {
         this.map.set(p.uid, a);
         this.group.add(a.root);
       }
+      if (a.data && p.hp != null && a.data.hp != null && p.hp < a.data.hp - 0.5 && a._baked && p.alive !== false) a.anim.hurt(false);
       a.data = p;
       a.root.userData.missing = 0;
       // weapon swap (equipped weapon changed mid-match) — exact model per slot
@@ -126,6 +128,7 @@ export class RemoteAvatars {
     buildSoldier(a.opId, CONFIG.weapons[p.weapon || 0]).then((body) => {
       if (!this.map.get(p.uid) || a._disposed) return;
       a.body = body; a.rig = body.userData.rig; a._bodyY = 0; a._gunIdx = p.weapon || 0;
+      this._attachAnim(a, body);
       root.add(body);
       root.remove(a.fallback);
     }).catch(() => this._buildHuman(a, p, root));
@@ -170,20 +173,82 @@ export class RemoteAvatars {
     return a;
   }
 
+  /** baked full-body clips for this soldier body (falls back to the old procedural rig until ready) */
+  _attachAnim(a, body) {
+    a._baked = false; a.anim = null;
+    if (!body.userData.animRig) return;
+    const an = new ActorAnim(body, body.userData.animRig, 's');
+    a.anim = an;
+    an.ready.then((r) => { if (r && r.ok && !a._disposed && a.body === body) { a._baked = true; a._air = false; a._rl = false; } });
+  }
+
+  /** weapon-switch state machine: lower -> (swap model) -> raise */
+  _tickSwitch(a, dt) {
+    const sw = a._sw; if (!sw) return;
+    sw.t += dt;
+    const gs = a.body?.userData?.gunState;
+    if (sw.phase === 'down') {
+      const k = Math.min(1, sw.t / 0.16);
+      if (gs) gs.drop = k * k * (3 - 2 * k);
+      if (sw.t >= 0.16 && sw.body) {                       // rifle is at the hip: swap bodies unseen
+        const old = a.body, nb = sw.body;
+        if (nb.userData.gunState) nb.userData.gunState.drop = 1;
+        a.root.add(nb); if (old) a.root.remove(old);
+        a.body = nb; a.rig = nb.userData.rig;
+        this._attachAnim(a, nb);
+        if (a._down && a.rig) { a.rig.setDown(true); a.rig.down = 1; }
+        sw.phase = 'up'; sw.t = 0; sw.body = null;
+      }
+    } else {
+      const k = Math.min(1, sw.t / 0.2);
+      if (gs) gs.drop = 1 - k * k * (3 - 2 * k);
+      if (k >= 1) { const q = sw.queue; a._sw = null; if (gs) gs.drop = 0; if (q >= 0 && q !== a._gunIdx) this._swapGun(a, q); }
+    }
+  }
+
+  /** drive the baked clips from the synced state: stance, jump/land, reload, strafe, death */
+  _driveBaked(a, p, dt, vr, vf) {
+    const an = a.anim, mode = p.mode;
+    an.update(dt);
+    const gs = a.body.userData.gunState;
+    if (gs) gs.kick = Math.max(0, gs.kick - dt * 9);
+    if (a._down) {                                          // killed: fall clip, clamped
+      if (!a._dead) { a._dead = true; a._air = false; an.die(); }
+      a.body.rotation.x = 0; a.body.position.y = 0;
+      return;
+    }
+    if (a._dead) { a._dead = false; an.reset(); }
+    const speed = Math.hypot(vr, vf);
+    // airborne: take-off clip -> air loop; touching down plays the landing absorb
+    if (mode === 'jump') {
+      if (!a._air) { a._air = true; an.jump(); }
+      return;
+    }
+    if (a._air) { a._air = false; an.land(); }
+    // reload on the clip (once per request)
+    if (mode === 'reload') { if (!a._rl) { a._rl = true; an.reload(); } } else a._rl = false;
+    // slide: crouched skid, leaning back
+    const sliding = mode === 'slide';
+    a._lean = (a._lean || 0) + ((sliding ? -0.5 : 0) - (a._lean || 0)) * Math.min(1, dt * 12);
+    a.body.rotation.x = a._lean; a.body.position.y = sliding ? -0.12 : 0;
+    if (!an.busy) {
+      an.locomotion(sliding ? Math.max(speed * 0.35, 0.5) : speed, {
+        crouch: sliding, walkTop: 2.4, runTop: 5.6,
+        vf: sliding || mode === 'sprint' ? undefined : vf, vr: vr
+      });
+    }
+  }
+
   _swapGun(a, i) {
     if (a.rig || (a.opId && !a._human)) {
-      // soldier bodies carry their rifle in the hands: rebuild with the new weapon
-      if (!a.rig || a._gunIdx === i || a._rebuilding) return;      // still loading: the first build uses the current weapon
-      a._gunIdx = i; a._rebuilding = true;
-      buildSoldier(a.opId, CONFIG.weapons[i] || CONFIG.weapons[0]).then((body) => {
-        a._rebuilding = false;
-        if (a._disposed) return;
-        const old = a.body;
-        a.root.add(body);
-        if (old) a.root.remove(old);
-        a.body = body; a.rig = body.userData.rig;
-        if (a._down) { a.rig.setDown(true); a.rig.down = 1; }
-      }).catch(() => { a._rebuilding = false; });
+      // soldier bodies carry their rifle in the hands. Weapon change = holster / draw: the rifle
+      // swings down to the hip (hands with it), the new model is swapped in while it is out of
+      // sight, then it comes back up fast. The build runs in the background meanwhile.
+      if (!a.rig || a._gunIdx === i) return;      // still loading: the first build uses the current weapon
+      if (a._sw) { a._sw.queue = i; return; }
+      a._gunIdx = i;
+      const sw = (a._sw = { phase: 'down', t: 0, body: null, queue: -1 });
+      buildSoldier(a.opId, CONFIG.weapons[i] || CONFIG.weapons[0]).then((body) => { sw.body = body; }).catch(() => { a._sw = null; });
       return;
     }
     a._gunIdx = i;
@@ -230,6 +295,8 @@ export class RemoteAvatars {
    *  (o/d arrive as [x,y,z] arrays from the room's fire relay) */
   fxFire(uid, o, d) {
     const a = this.map.get(uid);
+    if (a?.body?.userData?.gunState) a.body.userData.gunState.kick = 1;
+    if (a?._baked && a.anim && !a.anim.busy && !a._air && a.data?.mode !== 'sprint' && a.data?.mode !== 'slide' && (a._vel || 0) < 0.4) a.anim.shoot();
     if (!a || !Array.isArray(d) || d.length < 3) return;
     const from = (Array.isArray(o) && o.length >= 3)
       ? new THREE.Vector3(o[0], o[1], o[2])
@@ -296,6 +363,13 @@ export class RemoteAvatars {
             const s = Math.sin(a.root.rotation.y), c = Math.cos(a.root.rotation.y);
             vf = -(vx * s + vz * c); vr = vx * c - vz * s;
           }
+        }
+        a._vel = Math.hypot(vr, vf);
+        if (a._sw) this._tickSwitch(a, dt);
+        if (a._baked && a.anim?.ok) {
+          this._driveBaked(a, p, dt, vr, vf);
+          a.body.userData.aimArms?.();                      // clips animate the whole body; re-seat both hands on the rifle
+          continue;
         }
         a.rig.update(dt, vr, vf, p.mode === 'sprint');
         // fall onto the back / get up, eased

@@ -426,7 +426,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     getControls: () => controls,
     getPose: () => { const c = coopState(), ms = controls.moveState;
       return { x: c.x, y: camera.position.y, z: c.z, yaw: c.ry, weapon: (weapon && Number.isInteger(weapon.cur) ? weapon.cur : 0),
-        anim: game.dead ? 'down' : ms.moving ? (ms.sprinting ? 'sprint' : 'run') : 'idle' }; } })).catch((e) => console.warn('online tab', e));
+        anim: game.dead ? 'down' : controls.jumping ? 'jump' : controls.sliding ? 'slide' : (weapon?.state?.reloading ? 'reload' : ms.moving ? (ms.sprinting ? 'sprint' : 'run') : 'idle') }; } })).catch((e) => console.warn('online tab', e));
   window.__mp = MP;                  // E2E/integration test hook
   window.__game = game;              // E2E/integration test hook
 
