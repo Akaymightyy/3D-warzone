@@ -422,8 +422,41 @@ export class Soldiers {
     return best;
   }
 
+  /**
+   * World position of the barrel tip of the gun this soldier is actually holding (null until his rig is ready).
+   * The rifle's body is its longest mesh; its long axis (in the mesh's own space) has the stock at one end and the
+   * muzzle at the other, and the muzzle is the end that sits farther from the soldier's body.
+   */
+  _gunMuzzle(s, out) {
+    const gun = s.body?.userData?.gunInfo?.gun;
+    if (!gun) return null;
+    gun.updateWorldMatrix(true, true);
+    let body = gun.userData._body;
+    if (body === undefined) {
+      let best = null, bl = 0;
+      gun.traverse((o) => {
+        if (!o.isMesh || !o.geometry) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        const sz = o.geometry.boundingBox.getSize(new V());
+        const L = Math.max(sz.x, sz.y, sz.z);
+        if (L > bl) { bl = L; best = { mesh: o, axis: sz.x >= sz.y && sz.x >= sz.z ? 0 : sz.y >= sz.z ? 1 : 2 }; }
+      });
+      body = gun.userData._body = best;
+    }
+    if (!body) return null;
+    const bb = body.mesh.geometry.boundingBox;
+    const a = (this._ma ||= new V()).copy(bb.min), b = (this._mb ||= new V()).copy(bb.max);
+    const ca = bb.getCenter(this._mc ||= new V());
+    const A = body.axis === 0 ? 'x' : body.axis === 1 ? 'y' : 'z';
+    a.copy(ca); a[A] = bb.min[A]; b.copy(ca); b[A] = bb.max[A];
+    a.applyMatrix4(body.mesh.matrixWorld); b.applyMatrix4(body.mesh.matrixWorld);
+    const da = Math.hypot(a.x - s.pos.x, a.z - s.pos.z), db = Math.hypot(b.x - s.pos.x, b.z - s.pos.z);
+    return out.copy(da > db ? a : b);
+  }
+
   _shoot(s, z, dt) {
-    const muzzle = this._v.set(s.pos.x - Math.sin(s.yaw) * -0.35, 1.42, s.pos.z - Math.cos(s.yaw) * -0.35);
+    const muzzle = this._gunMuzzle(s, this._v)
+      || this._v.set(s.pos.x + Math.sin(s.yaw) * 0.35, 1.42, s.pos.z + Math.cos(s.yaw) * 0.35);
     const aim = this._v2.set(z.pos.x, 1.0, z.pos.z);
     const dir = aim.clone().sub(muzzle);
     const dist = dir.length();
@@ -536,10 +569,15 @@ export class Soldiers {
       // ---- shooting while a target is live (any state except DEAD)
       s.shotCd -= dt;
       if (s.target && s.shotCd <= 0 && distP < 70 && s.reloadT <= 0) {
-        s.shotCd = 0.55 + Math.random() * 0.25;
         const ty = Math.atan2(s.target.pos.x - s.pos.x, s.target.pos.z - s.pos.z);
         let dy = ty - s.yaw;
         dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        const facing = Math.abs(dy) <= 0.3;
+        if (!facing) {                       // not facing the target yet: turn first, then fire
+          s.yaw += dy * 0.6;
+          s.shotCd = 0.07;
+        } else {
+        s.shotCd = 0.55 + Math.random() * 0.25;
         s.yaw += dy * 0.55;
         if (s._useBaked && s.anim) {
           s.mag -= 1;
@@ -547,6 +585,7 @@ export class Soldiers {
           else if (s.gSpeed < 0.35) s.anim.shoot();   // fire from the aimed stance
         }
         this._shoot(s, s.target, dt);
+        }
       }
 
       // ---- movement by state (a reloading soldier plants his feet)

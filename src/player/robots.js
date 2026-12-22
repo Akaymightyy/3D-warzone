@@ -221,6 +221,7 @@ export class Robots {
     b.m.position.copy(from);
     b.m.visible = true;
     b.life = 2.2;
+    (b.lastCheck || (b.lastCheck = new V())).copy(from); b.wallT = 0.08;
     b.dmg = r.boss ? 18 : 12;
     b.src = { x: r.pos.x, z: r.pos.z };
     this.audio.robotZap();
@@ -232,6 +233,15 @@ export class Robots {
       b.life -= dt;
       b.m.position.addScaledVector(b.vel, dt);
       const p = b.m.position;
+      // bolts stop at walls: checked ~12x per second over the stretch just flown
+      b.wallT = (b.wallT || 0) - dt;
+      if (b.wallT <= 0) {
+        const from = b.lastCheck || (b.lastCheck = new V());
+        if (this.game.canReach && !this.game.canReach(from.x, from.y, from.z, p)) {
+          b.life = 0; b.m.visible = false; this._sparks(p); continue;
+        }
+        from.copy(p); b.wallT = 0.08;
+      }
       let hit = false;
       // player (walk mode) or drivable vehicle
       const drv = this.game.mode === 'drive' ? (this.game.driveVeh || this.game.truck) : null;
@@ -361,13 +371,18 @@ export class Robots {
           if (g.mode === 'drive' && g.truck) { /* trucks shrug off slams */ }
           else g.damagePlayer(r.boss ? 24 : 15, { x: r.pos.x, z: r.pos.z });
         } else if (distP < (r.boss ? 30 : 22) && r.shotCd <= 0) {
-          if (r.boss && r.burst > 0) {
-            r.burst--; r.shotCd = 0.16;
+          // no clear line to the player (building, wall, truck in between): hold fire and keep closing in
+          if (g.canReach && !g.canReach(r.pos.x, 1.6, r.pos.z)) {
+            r.shotCd = 0.4;
           } else {
-            r.shotCd = r.boss ? 2.4 : 1.8;
-            if (r.boss) r.burst = 2;
+            if (r.boss && r.burst > 0) {
+              r.burst--; r.shotCd = 0.16;
+            } else {
+              r.shotCd = r.boss ? 2.4 : 1.8;
+              if (r.boss) r.burst = 2;
+            }
+            this._fireBolt(r);
           }
-          this._fireBolt(r);
         }
         // lose interest when the player is far away
         if (distP > r.detect * 2.2) r.state = r.loop ? STATE.PATROL : STATE.CHASE;
