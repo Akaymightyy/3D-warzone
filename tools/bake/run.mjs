@@ -25,6 +25,7 @@ const SET = {
   s_pistol_idle:   [MS+'pistol_idle_low_take5_Looped.fbx','quatn',1,0], s_pistol_aim: [MS+'pistol_aim_lower_take2.glb','quat',1,0],
   s_pistol_reload: [MS+'pistol_reload_take2.glb','quat',0,0], s_pistol_draw: [MS+'pistol_draw_take1.glb','quat',0,0],
   s_shotgun_aim:   [MS+'shotgun_aim_take1.fbx','quatn',1,0],
+  s_knife_slash: [MS+'knife_slash_take1.glb','quat',0,0],
   s_runl:  [H('Movement/Run/HumanM@Run01_Left.fbx'),'human',1,4.0], s_runr: [H('Movement/Run/HumanM@Run01_Right.fbx'),'human',1,4.0], s_runb: [H('Movement/Run/HumanM@Run01_Backward.fbx'),'human',1,4.0],
   s_walkl: [H('Movement/Walk/HumanM@Walk01_Left.fbx'),'human',1,1.5], s_walkr: [H('Movement/Walk/HumanM@Walk01_Right.fbx'),'human',1,1.5], s_walkb: [H('Movement/Walk/HumanM@Walk01_Backward.fbx'),'human',1,1.5]
 };

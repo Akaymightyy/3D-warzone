@@ -33,6 +33,6 @@ Zombie voices, creature growls/roars, gunshots and gun handling sounds come from
 - `public/models/skins/army_uniform.glb` — "Army Uniform"
 
 ## Animation clips: MotionSmith (supplied by the owner - confirm the licence before redistributing)
-`assets-src/animation-packs/MotionSmith/` - pistol idle / aim / reload / draw, shotgun aim, crouch walk (UE5 Manny skeleton).
+`assets-src/animation-packs/MotionSmith/` - pistol idle / aim / reload / draw, shotgun aim, knife slash, crouch walk (UE5 Manny skeleton).
 Baked into `public/anims/<rig>.json` as `s_pistol_*` and `s_shotgun_aim` by `tools/bake/run.mjs`.
 The crouch-walk clip was NOT shipped: retargeting it gave a seated-looking pose.
