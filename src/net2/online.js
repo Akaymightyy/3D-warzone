@@ -2,6 +2,7 @@
 import { WZNet } from './colyseus-client.js';
 import { ZONES, computeDmSpawns } from '../world/zones.js';
 import { createDmHud } from '../ui/dm.js';
+import { loadOpState } from '../ui/opview.js';
 
 const PEND = 'wz.online.pend';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -494,7 +495,7 @@ export function mountOnline(ctx) {
   };
 
   /* ---- per-frame hooks (called from main.js) ---- */
-  let zT = 0, sT = 0;
+  let zT = 0, sT = 0, opT = 0, myOp = '';
   window.__online = {
     active: () => !!net.room,
     net,
@@ -513,6 +514,8 @@ export function mountOnline(ctx) {
     tick(dt) {
       if (!net.room || !running) return;
       const p = getPose();
+      opT -= dt; if (opT <= 0 || !myOp) { try { myOp = loadOpState().equipped; } catch { myOp = ''; } opT = 3; }
+      p.op = myOp;
       net.sendState(p);
       if (net.mode === 'dm') {
         // top bar + scoreboard at 1 Hz; no zombie host relay in dm

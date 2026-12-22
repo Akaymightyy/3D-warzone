@@ -85,8 +85,10 @@ export class RemoteAvatars {
       if (a.data && p.hp != null && a.data.hp != null && p.hp < a.data.hp - 0.5 && a._baked && p.alive !== false) a.anim.hurt(false);
       a.data = p;
       a.root.userData.missing = 0;
-      // weapon swap (equipped weapon changed mid-match) — exact model per slot
+      // the player's equipped operator skin (only skins with baked clips are drawn; recruit falls back to a baked soldier)
       const gi = p.weapon || 0;
+      if (p.op && BAKED_RIG[p.op] && a.opId !== p.op && !a._sw && a.rig) { a.opId = p.op; a._gunIdx = -2; this._swapGun(a, gi); }
+      // weapon swap (equipped weapon changed mid-match) — exact model per slot
       if (a._gunIdx !== gi) this._swapGun(a, gi);
       // downed pose
       if (p.alive === false && !a._down) {
@@ -125,7 +127,7 @@ export class RemoteAvatars {
     // (the Trooper file is only a torso and pants, so remote players use the two full soldiers)
     // only operators with baked clips: a remote player on an un-baked skin (recruit) would have no jump/crouch/slash/reload clips
     const SOLDIERS = OPERATORS.filter((o) => o.id !== 'trooper' && BAKED_RIG[o.id]);
-    a.opId = SOLDIERS[hashHue(p.uid) % SOLDIERS.length].id;
+    a.opId = BAKED_RIG[p.op] ? p.op : SOLDIERS[hashHue(p.uid) % SOLDIERS.length].id;
     buildSoldier(a.opId, CONFIG.weapons[p.weapon || 0]).then((body) => {
       if (!this.map.get(p.uid) || a._disposed) return;
       a.body = body; a.rig = body.userData.rig; a._bodyY = 0; a._gunIdx = p.weapon || 0;

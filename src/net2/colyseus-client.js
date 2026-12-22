@@ -79,7 +79,7 @@ export class WZNet {
         const p = m.p[id];
         // interpolation target goes straight to RemoteAvatars (lerp 8*dt); yaw already wrapped to [-PI,PI]
         list.push({ uid: id, name: p.n, x: p.x, y: p.y - 1.7, z: p.z, ry: p.r, hp: p.hp, kills: p.k, deaths: p.d || 0,
-          weapon: p.w, alive: !!p.al, mode: p.a || 'idle', connected: !!p.c });
+          weapon: p.w, op: p.o || '', alive: !!p.al, mode: p.a || 'idle', connected: !!p.c });
       }
       this.onSnapshot?.(list, m.t);
     });
@@ -141,7 +141,7 @@ export class WZNet {
   sendState(s, now = performance.now()) {
     if (!this.room || !this.started || now - this._last < 50) return;
     this._last = now;
-    this.room.send('s', { x: s.x, y: s.y, z: s.z, r: s.yaw, a: s.anim, w: s.weapon });
+    this.room.send('s', { x: s.x, y: s.y, z: s.z, r: s.yaw, a: s.anim, w: s.weapon, o: s.op });
   }
   fire(o, d, w, fd) { this.room?.send('fire', { o, d, w, ...(Number.isFinite(fd) && fd > 0 ? { fd: Math.round(fd) } : {}) }); }
   hit(to, d) { this.room?.send('hit', { to, d }); }

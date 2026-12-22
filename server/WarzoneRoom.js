@@ -195,7 +195,7 @@ export class WarzoneRoom extends Room {
     b.n -= 1;
     return true;
   }
-  _pub(p) { return { id: p.uid, n: p.name, x: p.x, y: p.y, z: p.z, r: p.yaw, a: p.anim, w: p.w, hp: p.hp, k: p.kills, d: p.deaths, al: p.alive ? 1 : 0, c: p.connected ? 1 : 0 }; }
+  _pub(p) { return { id: p.uid, n: p.name, x: p.x, y: p.y, z: p.z, r: p.yaw, a: p.anim, w: p.w, o: p.op || '', hp: p.hp, k: p.kills, d: p.deaths, al: p.alive ? 1 : 0, c: p.connected ? 1 : 0 }; }
 
   _state(c, m) {
     const p = this._by(c); if (!p || !m || !this.started) return;
@@ -207,7 +207,7 @@ export class WarzoneRoom extends Room {
     const d = Math.hypot(x - p.x, z - p.z), cap = MAX_SPEED * dt * 3 + 1;
     if (d > cap && p.seeded) { const k = cap / d; x = p.x + (x - p.x) * k; z = p.z + (z - p.z) * k; }
     p.x = x; p.y = y; p.z = z; p.yaw = wrapYaw(m.r ?? m.yaw);
-    p.anim = String(m.a || 'idle').slice(0, 12); p.w = String(m.w || p.w).slice(0, 16);
+    p.anim = String(m.a || 'idle').slice(0, 12); if (m.o) p.op = String(m.o).replace(/[^\w-]/g, '').slice(0, 16); p.w = String(m.w || p.w).slice(0, 16);
     p.t = now; p.seq++; p.seeded = true;
     // dm: short position history so shots can compensate ~150 ms of lag
     if (this.mode === 'dm') {
