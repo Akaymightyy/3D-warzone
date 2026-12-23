@@ -67,6 +67,8 @@ export class Locomotion {
     this.down = 0;              // 0..1 fallen
     this.downTarget = 0;
     this.cr = 0;                // 0..1 crouched (knee bend lowers the hips via the foot plant)
+    this.air = 0;               // 0..1 airborne (jump): legs tucked, no foot plant
+    this.sl = 0;                // 0..1 sliding: leaning back, legs out in front, hips near the floor
 
     root.updateMatrixWorld(true);
     const B = {};
@@ -97,6 +99,7 @@ export class Locomotion {
     // the real sole of the skinned mesh (the model's bounding box ignores the skeleton), so the
     // planted ankle height = ankle above the sole
     this.ankleY = rp(B.lFoot).y - (skinnedBounds(root)?.min ?? 0);
+    this.restAnkle = rp(B.lFoot).y;                  // standing pose ankle height: the body's normal height in the air
     this.rest = {};
     for (const k in B) {
       this.rest[k] = { q: B[k].quaternion.clone(), mq: modelQ(root, B[k]) };
@@ -110,13 +113,16 @@ export class Locomotion {
 
   /** vr / vf = velocity to the soldier's right / forward in m/s; sprint just tunes the style;
    *  crouch bends the knees and lets the foot-plant drop the hips (no sliding feet) */
-  update(dt, vr, vf, sprint = false, crouch = false) {
+  update(dt, vr, vf, sprint = false, crouch = false, airborne = false, sliding = false) {
     dt = Math.min(dt, 0.1);
     const speed = Math.hypot(vr, vf);
     const moving = speed > 0.25 && this.downTarget === 0;
     this.w += ((moving ? 1 : 0) - this.w) * Math.min(1, dt * 9);
     this.down += (this.downTarget - this.down) * Math.min(1, dt * 5);
     this.cr += ((crouch && !this.downTarget ? 1 : 0) - this.cr) * Math.min(1, dt * 8);
+    this.air += ((airborne && !this.downTarget ? 1 : 0) - this.air) * Math.min(1, dt * 14);
+    this.sl += ((sliding && !this.downTarget ? 1 : 0) - this.sl) * Math.min(1, dt * 12);
+    const stance = Math.max(this.air, this.sl);          // jump and slide replace the walking cycle
 
     if (this.rigid) return this._rigid(dt, speed);
 
@@ -130,12 +136,12 @@ export class Locomotion {
     if (moving) this.phase += (speed / (this.legLen * A)) * dt * (1 - 0.3 * this.cr);      // ground speed = foot speed: no sliding
     const run = clamp((speed - 3) / 4, 0, 1);
     const knee = 0.6 + 0.55 * run;
-    const w = this.w, ph = this.phase;
+    const w = this.w * (1 - stance), ph = this.phase;
     const axis = new V().crossVectors(this.dir, UP).normalize();      // forward swing = +angle about this
     const Dq = (a) => new Q().setFromAxisAngle(axis, a);
 
     // trunk: lean into the run, slight dip; crouch adds a forward hunch; the rifle arms follow through refreshArms
-    const lean = new Q().setFromAxisAngle(new V().crossVectors(fwd, UP).normalize(), -clamp(0.03 + 0.03 * speed, 0, 0.2) * w - 0.22 * this.cr);
+    const lean = new Q().setFromAxisAngle(new V().crossVectors(fwd, UP).normalize(), -clamp(0.03 + 0.03 * speed, 0, 0.2) * w - 0.34 * this.cr + 0.95 * this.sl - 0.12 * this.air);
     const hipsMq = lean.clone().multiply(rest.hips.mq);
     const hipsParent = B.hips.parent ? modelQ(this.root, B.hips.parent) : new Q();
     B.hips.quaternion.copy(hipsParent.clone().invert().multiply(hipsMq));
@@ -149,9 +155,12 @@ export class Locomotion {
       // crouch: both thighs swing forward, knees bend hard — the foot-plant
       // below then drops the hips so the lowest ankle stays on the floor
       if (this.cr > 0.001) {
-        thAbs += 0.55 * this.cr;
-        kneeAbs += 1.05 * this.cr;
+        thAbs += 0.95 * this.cr;            // a real crouch: thighs ~55 deg, knees ~100 deg (hips drop ~0.3 m)
+        kneeAbs += 1.75 * this.cr;
       }
+      // jump: knees drawn up, one leg leading; slide: legs out in front, trailing knee bent
+      if (this.air > 0.001) { const a = this.air, lead = s === 'l'; thAbs = thAbs * (1 - a) + (lead ? 0.95 : 0.05) * a; kneeAbs = kneeAbs * (1 - a) + (lead ? 0.9 : 1.35) * a; }
+      if (this.sl > 0.001) { const a = this.sl, lead = s === 'l'; thAbs = thAbs * (1 - a) + (lead ? 1.4 : 1.15) * a; kneeAbs = kneeAbs * (1 - a) + (lead ? 0.1 : 1.05) * a; }
       if (this.down > 0.001) {                 // fallen: one leg drawn up, one out
         const d = this.down, up = s === 'l';
         thAbs = thAbs * (1 - d) + (up ? 1.0 : 0.35) * d;
@@ -173,7 +182,8 @@ export class Locomotion {
       this.root.worldToLocal(B.rFoot.getWorldPosition(new V())).y
     );
     // lift the hips straight up in model space (the bone's own axes may point anywhere)
-    const lift = new V(0, this.ankleY - lowest, 0);
+    // on the ground: plant the feet. In the air keep the body at its standing height (nothing to plant on)
+    const lift = new V(0, (this.ankleY - lowest) * (1 - this.air) + (this.ankleY - this.restAnkle) * this.air, 0);
     if (B.hips.parent) lift.applyQuaternion(modelQ(this.root, B.hips.parent).invert());
     B.hips.position.add(lift.divideScalar(this.scale));
     B.hips.updateMatrixWorld(true);
