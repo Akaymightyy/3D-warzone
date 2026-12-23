@@ -1,0 +1,15 @@
+<!doctype html><body style="margin:0;background:#556"><script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+const q=new URLSearchParams(location.search);
+const r=new THREE.WebGLRenderer({antialias:true});r.setSize(500,400);document.body.appendChild(r.domElement);
+const s=new THREE.Scene();s.background=new THREE.Color(0x667788);s.add(new THREE.HemisphereLight(0xffffff,0x555555,2.2));const dl=new THREE.DirectionalLight(0xffffff,2);dl.position.set(3,5,4);s.add(dl);
+const l=new GLTFLoader();l.setMeshoptDecoder(MeshoptDecoder);
+const g=await l.loadAsync(q.get('f'));const m=g.scene;s.add(m);
+m.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(m,true);
+const sz=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3());
+const R=Math.max(sz.x,sz.y,sz.z);const cam=new THREE.PerspectiveCamera(35,1.25,R/100,R*20);
+const a=+(q.get('a')||0.6);cam.position.set(c.x+Math.sin(a)*R*1.8,c.y+R*0.15,c.z+Math.cos(a)*R*1.8);cam.lookAt(c);
+r.render(s,cam);window.done=1;
+</script></body>
