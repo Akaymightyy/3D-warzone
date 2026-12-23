@@ -15,7 +15,7 @@ import { Room } from '@colyseus/core';
 import { weaponAt } from './weapons.js';
 import { DM_SPAWNS, ringSpawns, adoptSpawns } from './zones.js';
 
-const ZONES = ['sector-7', 'ashford', 'ironcast', 'granite', 'foundry']; // overridden by ZONE_IDS env
+const ZONES = ['sector-7', 'ashford', 'ironcast', 'granite', 'foundry', 'salvage']; // overridden by ZONE_IDS env
 const TICK = 50;            // ms (20 Hz)
 const RECONNECT_S = 30;
 const MAX_SPEED = 14;       // m/s, anti-teleport (vehicles included)

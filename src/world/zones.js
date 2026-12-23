@@ -9,6 +9,7 @@ import * as ashford from './zone-ashford.js';
 import * as ironcast from './zone-ironcast.js';
 import * as granite from './zone-granite.js';
 import * as foundry from './zone-foundry.js';
+import * as salvage from './zone-salvage.js';
 
 export const ZONES = [
   {
@@ -55,6 +56,15 @@ export const ZONES = [
     desc: 'Sickly sodium-lit factories, warehouses and elevated catwalks. The walkways connect every building — the horde uses them too.',
     img: './img/zone-foundry.jpg',
     ready: true
+  },
+  {
+    id: 'salvage',
+    name: 'SALVAGE YARD — CONTAINER COMPOUND',
+    short: 'SALVAGE YARD',
+    tag: 'Amber dusk · houses · container maze',
+    desc: 'Close-quarters fighting between enterable houses and two shipping-container compounds. Lanes, stacked bridges and dead ends — the horde funnels straight into them.',
+    img: './img/zone-salvage.jpg',
+    ready: true
   }
 ];
 
@@ -64,6 +74,11 @@ export const zoneById = (id) => ZONES.find((z) => z.id === id) || ZONES[0];
 const RUNTIMES = {
   ashford: {
     keys: ashford.KEYS, layout: ashford.LAYOUT,
+    extras: (scene, shootables, obstacles) => ashford.buildAshfordExtras(scene, shootables, obstacles),
+    houses: true
+  },
+  salvage: {
+    keys: salvage.KEYS, layout: salvage.LAYOUT,
     extras: (scene, shootables, obstacles) => ashford.buildAshfordExtras(scene, shootables, obstacles),
     houses: true
   },

@@ -13,6 +13,7 @@ export const DM_SPAWNS = {
   ],
   // zone layouts (ashford/ironcast/granite/foundry) override the base nav —
   // the client-computed list replaces these as soon as any client loads them
+  'salvage':    [[-56, 12], [0, 26], [56, 2], [-39.3, 5], [39.3, -8], [0, -40], [-40, -50], [30, -70]],
   'ashford':    [[-56, 12], [0, 26], [56, 2], [-39.3, 5], [39.3, -8], [0, -40], [-40, -50], [30, -70]],
   'ironcast':   [[-56, 12], [0, 26], [56, 2], [-39.3, 5], [39.3, -8], [0, -40], [-40, -50], [30, -70]],
   'granite':    [[-56, 12], [0, 26], [56, 2], [-39.3, 5], [39.3, -8], [0, -40], [-40, -50], [30, -70]],
