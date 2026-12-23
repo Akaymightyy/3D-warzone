@@ -82,7 +82,7 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     'ammo_box.glb', 'barrel_rusty.glb', 'barrel_cap.glb',
     'brick_wall.glb', 'lantern.glb', 'marble_bust.glb',
     'quiver_tree.glb', 'maple.glb', 'rat.glb',
-    'jeep.glb', 'danfo.glb', 'ferrari.glb', 'sandbag_wall.glb', 'gloves.glb', 'shipping_containers.glb'
+    'jeep.glb', 'danfo.glb', 'ferrari.glb', 'sandbag_wall.glb', 'gloves.glb', 'shipping_containers.glb', 'container_pack.glb'
   ];
   let done = 0;
   // fetched together: much faster to start on a mobile connection
@@ -95,7 +95,9 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
   // Every top registers as a walkable surface (heights registry) so stairs,
   // stacks and bridges are real climbable high ground for player AND horde.
   {
-    const variants = containerVariants(loaded['shipping_containers.glb']);
+    // 4 painted boxes first (zones pick them by index), then 4 rusty 20 ft containers from the pack (CC-BY, drcrazzie)
+    const base = containerVariants(loaded['shipping_containers.glb']);
+    const variants = base ? [...base, ...(containerVariants(loaded['container_pack.glb']) || [])] : base;
     CONFIG.containers.forEach((c, i) => {
       const y = c.y ?? (c.stacked ? 2.59 : 0);
       if (!c.power && variants) {

@@ -48,3 +48,8 @@ Textures shrunk to 1024 px WebP and meshopt-compressed (13 MB -> 2 MB); only the
 
 ## Combat knife (melee viewmodel) — `public/models/knife.glb`
 "Combat Knife" by hamzagost32 (Sketchfab), Sketchfab Standard licence. Check the licence before redistributing the raw file in a public repo.
+
+## Container pack (`public/models/container_pack.glb`)
+"Container Pack" by drcrazzie (https://sketchfab.com/drcrazzie), CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/).
+Changes: converted from USDZ to glTF, four generic rusty 20 ft paint sets kept (branded set removed), reduced to ~1,000
+triangles each, textures reduced to 512 px WebP.
