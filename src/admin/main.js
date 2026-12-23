@@ -13,7 +13,8 @@
 import './admin.css';
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword,
-         createUserWithEmailAndPassword, onAuthStateChanged, signOut } from 'firebase/auth';
+         createUserWithEmailAndPassword, onAuthStateChanged, signOut,
+         EmailAuthProvider, linkWithCredential } from 'firebase/auth';
 import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs,
          query, orderBy, limit, addDoc, serverTimestamp, getCountFromServer,
          updateDoc } from 'firebase/firestore';
@@ -36,7 +37,7 @@ const TITLES = { overview: 'OVERVIEW', players: 'PLAYERS', announcements: 'ANNOU
 
 function render() {
   if (!state.uid) { $root.innerHTML = loginHtml(); wireLogin(); return; }
-  if (!state.admin) { $root.innerHTML = deniedHtml(); return; }
+  if (!state.admin) { $root.innerHTML = deniedHtml(); wireDenied(); return; }
   $root.innerHTML = `
     <header class="ad-top">
       <div><b>WARZONE ADMIN</b><span>${state.name || state.uid.slice(0, 8)}</span></div>
@@ -67,6 +68,7 @@ const loginHtml = () => `
     <h1>WARZONE ADMIN</h1>
     <p>Dashboard for <b>3D WARZONE: OUTBREAK</b>. Sign in with an account that has an
     <code>admins/{uid}</code> document (see BACKEND_SETUP.md 4a).</p>
+    ${state.guest ? '<p class="ad-fine">You are on a <b>guest</b> session from the game. Guests cannot be admins: sign in below with your admin account.</p>' : ''}
     <button class="ad-btn" id="ad-google">CONTINUE WITH GOOGLE</button>
     <div class="ad-sep">or email</div>
     <input class="ad-in" id="ad-em" type="email" placeholder="email">
@@ -79,15 +81,42 @@ const loginHtml = () => `
     <p class="ad-fine">Accounts here are the same Firebase accounts as the game.</p>
   </div>`;
 
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const deniedHtml = () => `
   <div class="ad-gate">
     <h1>ACCESS DENIED</h1>
-    <p>Signed in as <b>${state.name || state.uid.slice(0, 10)}</b> — this account has no
-    <code>admins/{uid}</code> document.</p>
-    <p>Console → Firestore → create collection <code>admins</code>, doc id = your UID,
-    field <code>admin: true</code>. Then reload.</p>
-    <button class="ad-btn ghost" id="ad-out">SIGN OUT</button>
+    <p>Signed in as <b>${esc(state.name || 'this account')}</b>. It is not an admin yet.</p>
+    <p>Its account ID (UID) — the admin list uses this, <b>not</b> the email:</p>
+    <div class="ad-in wide" id="ad-uid" style="word-break:break-all;user-select:all">${esc(state.uid)}</div>
+    <div class="ad-row">
+      <button class="ad-btn" id="ad-copy">COPY ID</button>
+      <button class="ad-btn ghost" id="ad-out">SIGN OUT</button>
+    </div>
+    <p>Console → Firestore → collection <code>admins</code> → document ID = the UID above → field
+    <code>admin</code> = <code>true</code> (boolean). Also Realtime Database → <code>admins/&lt;UID&gt;</code> = <code>true</code>. Then reload.</p>
+    ${state.canAddPassword ? `
+    <p class="ad-fine">Sign in with email + password too? Add a password to <b>${esc(state.email)}</b> (same account, same UID):</p>
+    <input class="ad-in" id="ad-newpw" type="password" placeholder="new password (6+ characters)">
+    <button class="ad-btn" id="ad-setpw">ADD PASSWORD</button>` : ''}
+    <div class="ad-err" id="ad-derr"></div>
   </div>`;
+
+function wireDenied() {
+  const msg = (m, ok) => { const e = document.getElementById('ad-derr'); if (e) { e.textContent = m; e.style.color = ok ? '#4be37a' : ''; } };
+  document.getElementById('ad-out')?.addEventListener('click', () => signOut(auth));
+  document.getElementById('ad-copy')?.addEventListener('click', () => {
+    navigator.clipboard?.writeText(state.uid).then(() => msg('UID copied', true), () => msg('Press and hold the ID to copy it'));
+  });
+  document.getElementById('ad-setpw')?.addEventListener('click', async () => {
+    const pw = document.getElementById('ad-newpw').value;
+    if (pw.length < 6) return msg('Password needs 6+ characters');
+    try {
+      await linkWithCredential(auth.currentUser, EmailAuthProvider.credential(state.email, pw));
+      state.canAddPassword = false; render();
+      status('Password added: you can now sign in with email + password');
+    } catch (e) { msg(e.code === 'auth/requires-recent-login' ? 'Sign out, sign in with Google again, then try once more' : e.code || e.message); }
+  });
+}
 
 function wireLogin() {
   const err = (m) => { const e = document.getElementById('ad-gerr'); if (e) e.textContent = m; };
@@ -95,15 +124,25 @@ function wireLogin() {
     signInWithPopup(auth, new GoogleAuthProvider()).catch((e) => err(e.code || e.message)));
   document.getElementById('ad-in')?.addEventListener('click', () =>
     signInWithEmailAndPassword(auth, document.getElementById('ad-em').value.trim(), document.getElementById('ad-pw').value)
-      .catch((e) => err(e.code === 'auth/user-not-found' ? 'No account — use CREATE ACCOUNT' : e.code || e.message)));
+      .catch((e) => err(e.code === 'auth/user-not-found' ? 'No account — use CREATE ACCOUNT'
+        : e.code === 'auth/invalid-credential' || e.code === 'auth/wrong-password'
+          ? 'Wrong email or password. If this email normally signs in with Google: CONTINUE WITH GOOGLE, then ADD PASSWORD on the next screen.'
+          : e.code || e.message)));
   document.getElementById('ad-up')?.addEventListener('click', () =>
     createUserWithEmailAndPassword(auth, document.getElementById('ad-em').value.trim(), document.getElementById('ad-pw').value)
-      .catch((e) => err(e.code || e.message)));
+      .catch((e) => err(e.code === 'auth/email-already-in-use'
+        ? 'This email already has an account (probably Google). CONTINUE WITH GOOGLE, then ADD PASSWORD on the next screen.'
+        : e.code || e.message)));
 }
 
 onAuthStateChanged(auth, async (user) => {
+  // the game signs players in as anonymous guests: that is not an admin login, so show the login form
+  state.guest = !!user?.isAnonymous;
+  if (state.guest) user = null;
   state.uid = user?.uid || null;
   state.name = user?.email || user?.displayName || '';
+  state.email = user?.email || '';
+  state.canAddPassword = !!(user?.email && !user.providerData.some((p) => p.providerId === 'password'));
   state.admin = null;
   if (user) {
     try {
