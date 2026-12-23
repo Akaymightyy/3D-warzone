@@ -262,9 +262,14 @@ export class Weapon {
     this.boomSprite.visible = false;
     this.camera.parent.add(this.boomSprite);
     this.boomT = 0;
-    this.boomLight = new THREE.PointLight(0xffa050, 0, 18, 2);
-    this.boomLight.visible = false;
-    this.camera.parent.add(this.boomLight);
+    // Explosion glow light. NEVER toggle `visible` on a light at runtime: the light count changes, so three
+    // recompiles every lit material in the scene (the old bazooka hang — 27 shader programs in one frame).
+    // It exists only on high quality, stays visible for good and just ramps intensity.
+    this.boomLight = null;
+    if (CONFIG.quality.muzzleLight[this.quality.current] && this.quality.current >= 2) {
+      this.boomLight = new THREE.PointLight(0xffa050, 0, 18, 2);
+      this.camera.parent.add(this.boomLight);
+    }
   }
 
   /* ------------------------------------------------------------ actions */
@@ -492,11 +497,7 @@ export class Weapon {
     this.boomSprite.material.opacity = 1;
     this.boomSprite.visible = true;
     this.boomT = 0.4;
-    if (CONFIG.quality.muzzleLight[this.quality.current]) {
-      this.boomLight.position.copy(point);
-      this.boomLight.intensity = 40;
-      this.boomLight.visible = true;
-    }
+    if (this.boomLight) { this.boomLight.position.copy(point); this.boomLight.intensity = 40; }
     this.audio.explosion();
     this.controls.kick(0.035, 0);
 
@@ -831,11 +832,8 @@ export class Weapon {
       this.boomT -= dt;
       this.boomSprite.material.opacity = Math.max(0, this.boomT / 0.4);
       this.boomSprite.scale.setScalar(5 + (1 - this.boomT / 0.4) * 4);
-      this.boomLight.intensity = Math.max(0, (this.boomT / 0.4) * 40);
-      if (this.boomT <= 0) {
-        this.boomSprite.visible = false;
-        this.boomLight.visible = false;
-      }
+      if (this.boomLight) this.boomLight.intensity = Math.max(0, (this.boomT / 0.4) * 40);
+      if (this.boomT <= 0) this.boomSprite.visible = false;
     }
 
     // tracers

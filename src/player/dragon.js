@@ -101,10 +101,13 @@ export class Dragon {
     this.strip = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xff2a00, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     this.strip.rotation.x = -Math.PI / 2; this.strip.visible = false; this.strip.renderOrder = 5;
     this.scene.add(this.strip);
-    this.light = new THREE.PointLight(0xff7a20, 0, 40, 2); this.light.castShadow = false;
-    this.scene.add(this.light);
+    this.light = { position: new V(), intensity: 0 };   // (no real light: a light that appears/disappears recompiles every material)
     this.ringGeo = new THREE.RingGeometry(0.2, 1, 24);
     this.ringMat = new THREE.MeshBasicMaterial({ color: 0xff4a10, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    // shader warm-up: both materials get compiled on the first rendered frame (zero-size, off-screen) so the first fireball /
+    // breath doesn't hitch while three compiles them
+    this.strip.visible = true; this.strip.frustumCulled = false; this.strip.scale.set(0.001, 0.001, 1); this.strip.position.y = -999;
+    const warm = new THREE.Mesh(this.ringGeo, this.ringMat); warm.position.y = -999; warm.scale.setScalar(0.001); warm.frustumCulled = false; this.scene.add(warm);
   }
 
   _emit(x, y, z, vx, vy, vz, life, s0, s1, heat) {
@@ -112,12 +115,16 @@ export class Dragon {
     P.pos[i * 3] = x; P.pos[i * 3 + 1] = y; P.pos[i * 3 + 2] = z;
     P.vel[i * 3] = vx; P.vel[i * 3 + 1] = vy; P.vel[i * 3 + 2] = vz;
     P.life[i] = P.max[i] = life; P.s0[i] = s0; P.s1[i] = s1; P.heat[i] = heat;
+    this._fxLive = true;
   }
 
   _tickFx(dt) {
+    if (!this._fxLive) return;   // nothing burning: skip the loop and the buffer uploads
     const P = this.P;
+    let live = false;
     for (let i = 0; i < P.n; i++) {
       if (P.life[i] <= 0) { P.alpha[i] = 0; P.size[i] = 0; continue; }
+      live = true;
       P.life[i] -= dt;
       const u = 1 - Math.max(0, P.life[i]) / P.max[i];     // 0 -> 1 over the particle's life
       P.pos[i * 3] += P.vel[i * 3] * dt; P.pos[i * 3 + 1] += P.vel[i * 3 + 1] * dt; P.pos[i * 3 + 2] += P.vel[i * 3 + 2] * dt;
@@ -126,6 +133,7 @@ export class Dragon {
       P.alpha[i] = (1 - u) * (u < 0.1 ? u * 10 : 1);
       P.heat[i] = Math.max(0.05, P.heat[i] - dt * 0.9);
     }
+    this._fxLive = live;
     const g = this.points.geometry;
     g.attributes.position.needsUpdate = g.attributes.aSize.needsUpdate = g.attributes.aAlpha.needsUpdate = g.attributes.aHeat.needsUpdate = true;
   }
