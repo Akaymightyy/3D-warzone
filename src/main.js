@@ -35,6 +35,7 @@ import { Weapon } from './player/weapon.js';
 import { ThirdPerson } from './player/tps.js';
 import { FpBody } from './player/fpbody.js';
 import { Dragon } from './player/dragon.js';
+const DRAGON_TEST = /[?&]dragon\b/.test(location.search);
 import { ZombieManager } from './player/zombies.js';
 import { Soldiers } from './player/soldiers.js';
 import { Robots } from './player/robots.js';
@@ -292,7 +293,7 @@ function respawnPlayer() {
   game.dead = false;
   game.health = game.maxHealth;
   game.kills = 0;
-  game.survived = 0;
+  game.survived = 0; game._dragonTested = false;
   game.missions?.abort();
   audio.engineStop();
   // online co-op: the host must NOT reset the shared zombie sim on redeploy
@@ -1134,6 +1135,8 @@ let fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
 
       zombieMgr.update(dt, game.playerPos, !game.dead);
       game.dragon?.update(dt, game.playerPos, !game.dead);
+      // test hook for phones: open the game with ?dragon in the address to meet the boss 4 s after deploying
+      if (DRAGON_TEST && !game._dragonTested && game.survived > 4 && game.dragon?.loaded && !game.dead) { game._dragonTested = true; game.dragon.spawn(10); }
       // hostile killbots are single-player content: frozen during a dm match
       // (their damage is local-only and would desync the server-owned hp)
       if (!window.__online?.dmActive?.()) game.robots?.update(dt);
