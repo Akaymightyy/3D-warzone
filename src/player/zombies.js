@@ -609,6 +609,7 @@ export class ZombieManager {
   }
 
   _startWave() {
+    if (this.wave % 10 >= 7) this.game.dragon?.ensureLoaded?.();   // fetch the boss a couple of waves early
     this.wave++;
     this.game.onHostWave?.(this.wave);   // co-op: host pushes the wave to the room
     const w = this.wave;
@@ -637,7 +638,7 @@ export class ZombieManager {
   /** every 10th wave ends with the BLACK DRAGON (solo / co-op host only; needs its model loaded) */
   _dragonDue() {
     const d = this.game.dragon;
-    return !!(d?.loaded && !d.alive && this.wave % 10 === 0 && !window.__online?.active?.() && !this.remote && !this._dragonDone[this.wave]);
+    return !!(d && !d.failed && !d.alive && this.wave % 10 === 0 && !window.__online?.active?.() && !this.remote && !this._dragonDone[this.wave]);
   }
 
   _endWave() {
@@ -978,7 +979,12 @@ export class ZombieManager {
       if (playerAlive) { this.restT -= dt; if (this.restT <= 0) this._startWave(); }
     } else if (this.wState === 'dragon') {
       // wave boss fight: the wave only ends once the BLACK DRAGON is down
-      if (!this.game.dragon?.alive) this._endWave();
+      const d = this.game.dragon;
+      if (!d || d.failed) this._endWave();
+      else if (!this._dragonDone[this.wave]) {            // model still downloading: hold the wave open until it is in
+        d.ensureLoaded?.();
+        if (d.loaded) { this._dragonDone[this.wave] = true; d.spawn(this.wave); }
+      } else if (!d.alive) this._endWave();
     } else {
       this.spawnTimer -= dt;
       if (this.toSpawn > 0 && this.spawnTimer <= 0 && active < Math.min(this.cap, this.liveCap || this.cap)) {
@@ -990,7 +996,7 @@ export class ZombieManager {
         this.spawnTimer = ok ? gap * (0.7 + Math.random() * 0.6) : 1;
       }
       if (this.toSpawn === 0 && active === 0) {
-        if (this._dragonDue()) { this.wState = 'dragon'; this._dragonDone[this.wave] = true; this.game.dragon.spawn(this.wave); }
+        if (this._dragonDue()) { this.wState = 'dragon'; this.game.dragon.ensureLoaded?.(); }
         else this._endWave();
       }
     }

@@ -691,7 +691,8 @@ let fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   zombieMgr.loadSuper();   // 10 MB brute model: fetch in the background
   // BLACK DRAGON wave boss (2 MB, loads in the background; solo / co-op host only)
   game.dragon = new Dragon({ scene, game, audio });
-  game.dragon.load(loader).catch((e) => console.warn('dragon', e));
+  // the model is only fetched when it is about to be needed (wave 9+ of each ten, or ?dragon): saves memory on phones
+  game.dragon.ensureLoaded = () => (game.dragon._lp ||= game.dragon.load(loader).catch((e) => { console.warn('dragon', e); game.dragon.failed = true; }));
   window.__dragon = game.dragon;
 
   hud.setProgress(0.9, 'briefing the squad...');
@@ -1136,6 +1137,7 @@ let fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
       zombieMgr.update(dt, game.playerPos, !game.dead);
       game.dragon?.update(dt, game.playerPos, !game.dead);
       // test hook for phones: open the game with ?dragon in the address to meet the boss 4 s after deploying
+      if (DRAGON_TEST && !game._dragonTested && game.survived > 1) game.dragon?.ensureLoaded?.();
       if (DRAGON_TEST && !game._dragonTested && game.survived > 4 && game.dragon?.loaded && !game.dead) { game._dragonTested = true; game.dragon.spawn(10); }
       // hostile killbots are single-player content: frozen during a dm match
       // (their damage is local-only and would desync the server-owned hp)
