@@ -40,7 +40,7 @@ function makeSandbagStack({ rows, length }) {
   return geos;
 }
 
-export function buildProps(scene, shootables) {
+export function buildProps(scene, shootables, { boxContainers = true } = {}) {
   const rand = mulberry(808);
 
   // ------------------------------------------------------ sandbag walls
@@ -213,7 +213,7 @@ export function buildProps(scene, shootables) {
   }
 
   // ------------------------------------ industrial shipping containers
-  for (const c of CONFIG.containers) {
+  for (const c of boxContainers ? CONFIG.containers : []) {
     const mat = new THREE.MeshStandardMaterial({
       map: rustTexture('#9a8f84', 35), roughness: 0.85, metalness: 0.25,
       color: c.color

@@ -19,6 +19,7 @@ import { buildProps } from './props.js';
 import { buildPowerLines } from './powerlines.js';
 import { buildSmoke } from './smoke.js';
 import { buildNature } from './nature.js';
+import { containerVariants } from './containers.js';
 function loadGLB(loader, file, onProgress) {
   return new Promise((resolve, reject) => {
     loader.load(`/models/${file}`, (gltf) => resolve(gltf.scene), onProgress, reject);
@@ -67,7 +68,7 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
   buildBuildings(scene, shootables, obstacles);
   buildVegetation(scene, quality);
   buildVehicles(scene, shootables);
-  buildProps(scene, shootables);
+  buildProps(scene, shootables, { boxContainers: false });   // containers come from the GLB below (box fallback if it fails)
   buildPowerLines(scene, shootables);
   const smoke = tag(() => buildSmoke(scene, quality));
 
@@ -80,7 +81,7 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     'ammo_box.glb', 'barrel_rusty.glb', 'barrel_cap.glb',
     'brick_wall.glb', 'lantern.glb', 'marble_bust.glb',
     'quiver_tree.glb', 'maple.glb', 'rat.glb',
-    'jeep.glb', 'danfo.glb', 'ferrari.glb', 'sandbag_wall.glb', 'gloves.glb'
+    'jeep.glb', 'danfo.glb', 'ferrari.glb', 'sandbag_wall.glb', 'gloves.glb', 'shipping_containers.glb'
   ];
   let done = 0;
   // fetched together: much faster to start on a mobile connection
@@ -88,6 +89,22 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     loaded[f] = await loadGLB(loader, f);
     onProgress(++done / files.length);
   }));
+
+  // shipping containers: the real painted models (4 variants), same footprint as the old boxes
+  {
+    const variants = containerVariants(loaded['shipping_containers.glb']);
+    if (variants) {
+      CONFIG.containers.forEach((c, i) => {
+        const o = variants[(c.variant ?? i) % variants.length].clone(true);
+        o.position.set(c.position[0], c.stacked ? 2.59 : 0, c.position[2]);
+        o.rotation.y = c.rotY || 0;
+        o.traverse((n) => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
+        o.userData.shootable = true;
+        scene.add(o);
+        shootables.push(o);
+      });
+    }
+  }
 
   const make = (file, { size, pos, rotY = 0, tip = false, castShadow = true } = {}) => {
     const o = loaded[file].clone(true);

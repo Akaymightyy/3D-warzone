@@ -36,3 +36,8 @@ Zombie voices, creature growls/roars, gunshots and gun handling sounds come from
 `assets-src/animation-packs/MotionSmith/` - pistol idle / aim / reload / draw, shotgun aim, knife slash, crouch walk (UE5 Manny skeleton).
 Baked into `public/anims/<rig>.json` as `s_pistol_*` and `s_shotgun_aim` by `tools/bake/run.mjs`.
 The crouch-walk clip was NOT shipped: retargeting it gave a seated-looking pose.
+
+## Shipping containers (`public/models/shipping_containers.glb`)
+"Shipping containers" by Mateusz Woliński (https://sketchfab.com/jeandiz), CC-BY-4.0.
+https://sketchfab.com/3d-models/shipping-containers-cc3f7136710f4905905eae1d10ac50b7
+Changes: textures resized to 1024 px WebP; re-oriented and scaled in code (`src/world/containers.js`).
