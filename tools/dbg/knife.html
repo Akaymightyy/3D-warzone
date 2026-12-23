@@ -1,0 +1,15 @@
+<!doctype html><body style="margin:0;background:#445"><script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+const r=new THREE.WebGLRenderer({antialias:true});r.setSize(600,300);document.body.appendChild(r.domElement);
+const s=new THREE.Scene();s.add(new THREE.HemisphereLight(0xffffff,0x444444,3));
+const l=new GLTFLoader();l.setMeshoptDecoder(MeshoptDecoder);
+const g=await l.loadAsync('/public/models/knife.glb');
+const m=g.scene;m.updateMatrixWorld(true);
+const b=new THREE.Box3().setFromObject(m);const sz=b.getSize(new THREE.Vector3());const c=b.getCenter(new THREE.Vector3());
+window.info={sz:sz.toArray(),c:c.toArray()};
+m.position.sub(c);s.add(m);
+const cam=new THREE.PerspectiveCamera(30,2,0.01,100);cam.position.set(0,0,Math.max(sz.x,sz.y,sz.z)*3);
+r.render(s,cam);window.done=1;
+</script></body>

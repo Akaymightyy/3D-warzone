@@ -41,3 +41,10 @@ The crouch-walk clip was NOT shipped: retargeting it gave a seated-looking pose.
 "Shipping containers" by Mateusz Woliński (https://sketchfab.com/jeandiz), CC-BY-4.0.
 https://sketchfab.com/3d-models/shipping-containers-cc3f7136710f4905905eae1d10ac50b7
 Changes: textures resized to 1024 px WebP; re-oriented and scaled in code (`src/world/containers.js`).
+
+## Black Dragon (wave boss) — `public/models/dragon.glb`
+"Black Dragon with Idle Animation" by 3DHaupt (Sketchfab), licence **CC-BY-NC-4.0** — NON-COMMERCIAL use only.
+Textures shrunk to 1024 px WebP and meshopt-compressed (13 MB -> 2 MB); only the original idle clip is used, the rest of the movement is code.
+
+## Combat knife (melee viewmodel) — `public/models/knife.glb`
+"Combat Knife" by hamzagost32 (Sketchfab), Sketchfab Standard licence. Check the licence before redistributing the raw file in a public repo.

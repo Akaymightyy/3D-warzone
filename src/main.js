@@ -34,6 +34,7 @@ import { FPControls } from './player/controls.js';
 import { Weapon } from './player/weapon.js';
 import { ThirdPerson } from './player/tps.js';
 import { FpBody } from './player/fpbody.js';
+import { Dragon } from './player/dragon.js';
 import { ZombieManager } from './player/zombies.js';
 import { Soldiers } from './player/soldiers.js';
 import { Robots } from './player/robots.js';
@@ -154,6 +155,14 @@ const game = {
   onSuper() { hud.notify('SOMETHING BIG IS HUNTING YOU'); },
   onBoss() { hud.notify('BRUTE ALPHA HAS ENTERED THE ZONE'); },
   onBossDown() { hud.notify('BRUTE ALPHA DOWN — +250 CREDITS'); hud.menus.addXp?.(150); },
+  onDragon(e) {
+    if (e.type === 'spawn') hud.notify('THE BLACK DRAGON HAS COME — DODGE THE FIRE, SHOOT THE HEAD');
+    if (e.type === 'enrage') hud.notify('THE DRAGON IS ENRAGED');
+    if (e.type === 'dead') { hud.notify('BLACK DRAGON DOWN — +600 CREDITS'); this.supplies?.earn(600); hud.menus.addXp?.(400); this.kills += 10; }
+  },
+  onDragonHp(d) { hud.setBoss(d ? { name: 'BLACK DRAGON', pct: d.hp / d.maxHp } : null); },
+  dragonTargets() { return this.dragon?.targets() || null; },
+  dragonHit(amount, head) { return this.dragon ? this.dragon.damage(amount, head) : false; },
   onBossHp(z) { hud.setBoss(z ? { name: 'BRUTE ALPHA', pct: z.hp / z.maxHp } : null); },
   onZombieKilled() {
     this.kills++;
@@ -291,6 +300,7 @@ function respawnPlayer() {
   game.supplies.reset();
   game.soldiers?.healAll();   // the squad redeploys with the operator
   game.robots?.reset();       // hostile units power back up
+  game.dragon?.reset();
   game.grenades?.reset();
   waveUI.reset();
   weapon.reset();
@@ -678,6 +688,10 @@ let fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   await zombieMgr.load();
   game.zombieMgr = zombieMgr;
   zombieMgr.loadSuper();   // 10 MB brute model: fetch in the background
+  // BLACK DRAGON wave boss (2 MB, loads in the background; solo / co-op host only)
+  game.dragon = new Dragon({ scene, game, audio });
+  game.dragon.load(loader).catch((e) => console.warn('dragon', e));
+  window.__dragon = game.dragon;
 
   hud.setProgress(0.9, 'briefing the squad...');
   game.soldiers = new Soldiers({ scene, game, audio });
@@ -1119,6 +1133,7 @@ let fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
       }
 
       zombieMgr.update(dt, game.playerPos, !game.dead);
+      game.dragon?.update(dt, game.playerPos, !game.dead);
       // hostile killbots are single-player content: frozen during a dm match
       // (their damage is local-only and would desync the server-owned hp)
       if (!window.__online?.dmActive?.()) game.robots?.update(dt);

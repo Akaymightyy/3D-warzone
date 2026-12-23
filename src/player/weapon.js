@@ -137,6 +137,26 @@ export class Weapon {
     this.arms.right.apply(poses.right.grip, poses.right.grip, 0);
     this.arms.left.apply(poses.left.fore, poses.left.fore, 0);
     this.gun.add(this.arms.right.group, this.arms.left.group);
+    // combat knife (CC-licensed see CREDITS.md): swapped in for the rifle while the melee swipe plays
+    try {
+      const kg = await loader.loadAsync('/models/knife.glb');
+      const inner = kg.scene;                    // model space: long axis X, blade tip toward -X, handle +X
+      inner.position.set(-1.4, 0, 0);             // grip centre at the pivot
+      const knife = new THREE.Group();
+      knife.add(inner);
+      knife.scale.setScalar(0.4 / 4.36);          // 40 cm overall (reads well at arm length)
+      knife.rotation.set(0.9, -Math.PI / 2 + 0.1, 0.1, "YXZ");   // blade forward-left, tip up, edge turned to the camera
+      const grip = poses.right.grip.wrist;
+      knife.position.set(grip.x, grip.y + 0.02, grip.z - 0.02);
+      knife.visible = false;
+      knife.traverse((o) => {
+        o.frustumCulled = false;
+        // the viewmodel pass has no environment map: full-metal materials would render black
+        for (const m of [].concat(o.material || [])) { m.metalness = Math.min(m.metalness ?? 0, 0.15); if (m.color) m.color.multiplyScalar(1.6); m.roughness = Math.max(m.roughness ?? 0.5, 0.45); m.envMapIntensity = 0; if (m.emissive) m.emissive.setHex(0x3a3d42); m.needsUpdate = true; }
+      });
+      this.knifeObj = knife;
+      this.gun.add(knife);
+    } catch { this.knifeObj = null; }
     // first-person hands wear the equipped operator's skin (live when the operator changes)
     const dress = () => { try { applyArmSkin(this.arms, loadOpState().equipped); } catch { /* keep default hands */ } };
     dress(); addEventListener(OP_EVENT, dress);
@@ -401,7 +421,21 @@ export class Weapon {
       if (th > 0.3 && th < rDist) { rDist = th; rHit = r; rHead = true; }
     }
 
-    if (pHit && pDist < rDist && pDist < zDist && pDist < hitDist) {
+    // BLACK DRAGON (wave boss): head x2, body spheres from its real bones
+    let dDist = Infinity, dHead = false;
+    for (const t of this.game.dragonTargets?.() || []) {
+      const d = sphere(t.c, t.c.y, t.r);
+      if (d > 0.3 && d < dDist) { dDist = d; dHead = t.head; }
+    }
+
+    if (dDist < Infinity && dDist < hitDist && dDist < zDist && dDist < rDist && dDist < pDist) {
+      const p = origin.clone().addScaledVector(dir, dDist);
+      const killed = this.game.dragonHit(def.damage * (dHead ? 2 : 1), dHead);
+      this._spawnTracer(origin, dir, dDist, p);
+      this.hud.hitMarker(killed || dHead);
+      this.audio.hitFlesh();
+      if (dHead) this.audio.headshot();
+    } else if (pHit && pDist < rDist && pDist < zDist && pDist < hitDist) {
       const p = origin.clone().addScaledVector(dir, pDist);
       this.game.playerHit(pHit.uid, def.damage * (pHead ? 2 : 1), pHead);
       this._spawnTracer(origin, dir, pDist, p);
@@ -682,6 +716,25 @@ export class Weapon {
     this.gun.rotation.z += Math.sin(this.elapsed * 1.3) * 0.004 * (1 - this.adsLerp);
     this.gun.position.y += Math.sin(this.elapsed * 1.7) * 0.0018 * (1 - this.adsLerp);
 
+    // knife out for the swipe: rifle, flash and support hand go away, the knife takes the right hand
+    {
+      const kn = !!this.knifeObj && this.meleeT >= 0;
+      if (kn !== !!this._knifeOn) {
+        this._knifeOn = kn;
+        this.knifeObj.visible = kn;
+        this.modelObj.visible = !kn;
+        this.flash.visible = !kn;
+      }
+      if (kn) {
+        this.arms.left.group.visible = false;
+        // the blade rides in the right hand wherever the swipe takes it
+        this.knifeObj.position.set(-0.1, 0.06, 0);          // middle of the fist, in the hand bone's space
+        this.arms.right.hand.localToWorld(this.knifeObj.position);
+        this.gun.worldToLocal(this.knifeObj.position);
+      }
+      else if (this._knifeWas) this.arms.left.group.visible = !this.def.oneHand;
+      this._knifeWas = kn;
+    }
     // knife swipe: the whole viewmodel sweeps across the screen
     if (this.meleeT >= 0) {
       this.meleeT += dt / 0.34;

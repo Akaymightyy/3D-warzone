@@ -60,7 +60,7 @@ export class FpBody {
     _e.set(0.35, -1, 0.5); _f.set(-0.35, -1, 0.5);   // elbows hang down and out
     arms.right.hand.getWorldQuaternion(_q); _q2.copy(_q);
     arms.left.hand.getWorldQuaternion(_q);
-    const one = !!weapon.def?.oneHand;   // pistol: the support arm just hangs down, out of view
+    const one = !!weapon.def?.oneHand || weapon._knifeOn;   // pistol: the support arm just hangs down, out of view
     if (one) { wL.set(-0.25, -0.8, -0.05); }
     fp.reach(wR, wL, _e, _f, _q2, one ? null : _q);
   }

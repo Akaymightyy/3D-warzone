@@ -1,0 +1,30 @@
+<!doctype html><body style="margin:0;background:#556"><script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+const q=new URLSearchParams(location.search);
+const r=new THREE.WebGLRenderer({antialias:true});r.setSize(800,450);document.body.appendChild(r.domElement);
+const s=new THREE.Scene();s.background=new THREE.Color(0x667788);s.add(new THREE.HemisphereLight(0xffffff,0x555555,2.5));
+const l=new GLTFLoader();l.setMeshoptDecoder(MeshoptDecoder);
+const g=await l.loadAsync('/public/models/dragon.glb');
+const m=g.scene;
+m.traverse(o=>{if(o.name==='Plane'||o.name==='Plane_Material_0')o.visible=false;});
+const mix=new THREE.AnimationMixer(m);const a=mix.clipAction(g.animations[0]);a.play();mix.setTime(+(q.get('t')||0));
+m.updateMatrixWorld(true);
+const bones={};m.traverse(o=>{if(o.isBone)bones[o.name]=o;});
+const ua=bones['upper_arm_L_052'],ub=bones['upper_arm_R_054'];
+if(q.get('flap')){ua.rotation.z+=+q.get('flap');ub.rotation.z-=+q.get('flap');}
+if(q.get('flapx')){ua.rotation.x+=+q.get('flapx');ub.rotation.x+=+q.get('flapx');}
+if(q.get('flapy')){ua.rotation.y+=+q.get('flapy');ub.rotation.y-=+q.get('flapy');}
+m.updateMatrixWorld(true);
+const b=new THREE.Box3();m.traverse(o=>{if(o.isSkinnedMesh&&o.visible){o.skeleton.update();const bb=new THREE.Box3().setFromObject(o);b.union(bb)}});
+const sz=b.getSize(new THREE.Vector3());
+m.scale.setScalar(+(q.get('sc')||0.58));s.add(m);
+const wp=n=>bones[n].getWorldPosition(new THREE.Vector3()).toArray().map(x=>+x.toFixed(2));
+window.info={sz:sz.toArray(),head:wp('head_022'),jaw:wp('lower_lip_025'),breast:wp('breast_018'),pelvis:wp('pelvic_1_016'),uaL:wp('upper_arm_L_052'),uaR:wp('upper_arm_R_054'),dur:g.animations[0].duration};
+const cam=new THREE.PerspectiveCamera(40,16/9,0.1,200);
+const v=q.get('v')||'side';
+if(v==='side')cam.position.set(28,8,0);else if(v==='front')cam.position.set(0,7,30);else cam.position.set(0,35,1);
+cam.lookAt(0,+(q.get('ly')||3),0);
+r.render(s,cam);window.done=1;
+</script></body>

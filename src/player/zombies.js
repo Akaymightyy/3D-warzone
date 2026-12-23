@@ -605,7 +605,7 @@ export class ZombieManager {
   /* ------------------------------------------------------------ waves */
   _resetWaves() {
     this.wave = 0; this.wState = 'rest'; this.restT = 3;
-    this.toSpawn = 0; this.tanksLeft = 0; this.supersLeft = 0; this._lastLeft = -1;
+    this.toSpawn = 0; this.tanksLeft = 0; this.supersLeft = 0; this._lastLeft = -1; this._dragonDone = {};
   }
 
   _startWave() {
@@ -632,6 +632,12 @@ export class ZombieManager {
     this.wState = 'run';
     this.spawnTimer = 0.3;
     this.game.onWave?.({ type: 'start', wave: w, total: this.toSpawn, tanks: this.tanksLeft });
+  }
+
+  /** every 10th wave ends with the BLACK DRAGON (solo / co-op host only; needs its model loaded) */
+  _dragonDue() {
+    const d = this.game.dragon;
+    return !!(d?.loaded && !d.alive && this.wave % 10 === 0 && !window.__online?.active?.() && !this.remote && !this._dragonDone[this.wave]);
   }
 
   _endWave() {
@@ -970,6 +976,9 @@ export class ZombieManager {
       /* mission mode: no wave machine; placed zombies + AI continue below */
     } else if (this.wState === 'rest') {
       if (playerAlive) { this.restT -= dt; if (this.restT <= 0) this._startWave(); }
+    } else if (this.wState === 'dragon') {
+      // wave boss fight: the wave only ends once the BLACK DRAGON is down
+      if (!this.game.dragon?.alive) this._endWave();
     } else {
       this.spawnTimer -= dt;
       if (this.toSpawn > 0 && this.spawnTimer <= 0 && active < Math.min(this.cap, this.liveCap || this.cap)) {
@@ -980,7 +989,10 @@ export class ZombieManager {
         if (this._horde) gap *= 0.5;
         this.spawnTimer = ok ? gap * (0.7 + Math.random() * 0.6) : 1;
       }
-      if (this.toSpawn === 0 && active === 0) this._endWave();
+      if (this.toSpawn === 0 && active === 0) {
+        if (this._dragonDue()) { this.wState = 'dragon'; this._dragonDone[this.wave] = true; this.game.dragon.spawn(this.wave); }
+        else this._endWave();
+      }
     }
     const left = this.toSpawn + active;
     if (left !== this._lastLeft) {
