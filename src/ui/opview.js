@@ -367,3 +367,112 @@ export async function buildSoldier(opId, gunDef) {
   wrap.userData.weaponProfile = prof;   // weapon-class profile (tests / fxFire tuning)
   return wrap;
 }
+
+
+/**
+ * First-person arms from the operator's OWN model: the equipped soldier is built, its geometry cut down to the
+ * arm triangles (upper arm, forearm, hand, fingers) and its arm bones are two-bone-IK'd onto the first-person
+ * viewmodel's wrists, so a robot shows robot arms and hands. Returns null when the skeleton has no arm bones
+ * (the caller then keeps the classic glove arms).
+ */
+
+/** rest-pose hand frame (fingers direction F, palm normal P, bone rotation Q), kept in the wrapper's own frame */
+function restHand(h, fo, wrap) {
+  wrap.updateMatrixWorld(true);
+  const wq = wrap.getWorldQuaternion(new Q()), inv = wq.clone().invert();
+  const hp = wp(h), kids = h.children.filter((c) => c.isBone);
+  const F = new V();
+  if (kids.length) { for (const k of kids) F.add(wp(k)); F.multiplyScalar(1 / kids.length).sub(hp); } else F.copy(hp).sub(wp(fo));
+  F.normalize();
+  const P = new V(0, -1, 0); P.addScaledVector(F, -P.dot(F));
+  if (P.lengthSq() < 1e-4) P.set(0, 0, 1);
+  P.normalize();
+  return { F: F.applyQuaternion(inv), P: P.applyQuaternion(inv), Q: inv.clone().multiply(h.getWorldQuaternion(new Q())), wrap };
+}
+const frameQ = (F, P) => new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(F, P, new V().crossVectors(F, P)));
+
+/** turn the hand to the classic viewmodel hand's orientation (world quaternion `target`: model +Y = fingers, -X = palm),
+ *  sharing half of the roll with the forearm so the wrist doesn't wring */
+function turnHand(up, fo, ha, rest, target) {
+  const wq = rest.wrap.getWorldQuaternion(new Q());
+  const Fd = new V(0, 1, 0).applyQuaternion(target), Pd = new V(-1, 0, 0).applyQuaternion(target);
+  const F0 = rest.F.clone().applyQuaternion(wq), P0 = rest.P.clone().applyQuaternion(wq);
+  const D = frameQ(Fd, Pd).multiply(frameQ(F0, P0).invert()).multiply(wq.clone().multiply(rest.Q));
+  const setHand = () => { ha.quaternion.copy(ha.parent.getWorldQuaternion(new Q()).invert().multiply(D)); ha.updateMatrixWorld(true); };
+  setHand();
+  const la = ha.position.clone().normalize();
+  const rel = fo.getWorldQuaternion(new Q()).invert().multiply(D);
+  const d = rel.x * la.x + rel.y * la.y + rel.z * la.z;
+  const ang = 2 * Math.atan2(d, rel.w);
+  const a = ((ang + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+  fo.quaternion.multiply(new Q().setFromAxisAngle(la, a * 0.5));
+  fo.updateMatrixWorld(true);
+  setHand();
+}
+
+export async function buildFpArms(opId) {
+  const wrap = await buildSoldier(opId, null);
+  wrap.updateMatrixWorld(true);
+  const B = {};
+  wrap.traverse((o) => {
+    if (!o.isBone) return;
+    const c = clean(o.name);
+    for (const k in BONE_RX) if (!B[k] && BONE_RX[k].test(c)) B[k] = o;
+  });
+  if (Object.keys(BONE_RX).some((k) => !B[k])) return null;
+  const armBones = new Set();
+  B.lUp.traverse((o) => armBones.add(o)); B.rUp.traverse((o) => armBones.add(o));
+  let kept = 0;
+  const drop = [];
+  wrap.traverse((m) => {
+    if (!m.isMesh) return;
+    if (!m.isSkinnedMesh) { m.visible = false; return; }
+    const g = m.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    if (!si || !sw) { m.visible = false; return; }
+    const bones = m.skeleton.bones;
+    const dom = (v) => { let bi = 0, bw = -1; for (let k = 0; k < 4; k++) { const w = sw.getComponent(v, k); if (w > bw) { bw = w; bi = si.getComponent(v, k); } } return bones[bi]; };
+    const isArm = new Uint8Array(g.attributes.position.count);
+    for (let v = 0; v < isArm.length; v++) isArm[v] = armBones.has(dom(v)) ? 1 : 0;
+    const idx = g.index ? g.index.array : null;
+    const tri = (i) => (idx ? [idx[i], idx[i + 1], idx[i + 2]] : [i, i + 1, i + 2]);
+    const total = idx ? idx.length : g.attributes.position.count;
+    const groups = g.groups.length ? g.groups : [{ start: 0, count: total, materialIndex: 0 }];
+    const out = [], ng = [];
+    for (const gr of groups) {
+      const st = out.length;
+      for (let i = gr.start; i < gr.start + gr.count && i + 2 < total; i += 3) {
+        const [a, b, c] = tri(i);
+        if (isArm[a] && isArm[b] && isArm[c]) out.push(a, b, c);
+      }
+      if (out.length > st) ng.push({ start: st, count: out.length - st, materialIndex: gr.materialIndex });
+    }
+    if (!out.length) { m.visible = false; return; }
+    const g2 = new THREE.BufferGeometry();
+    for (const [n, a] of Object.entries(g.attributes)) g2.setAttribute(n, a);
+    g2.setIndex(out.length > 65535 ? new THREE.Uint32BufferAttribute(out, 1) : new THREE.Uint16BufferAttribute(out, 1));
+    for (const gr of ng) g2.addGroup(gr.start, gr.count, gr.materialIndex);
+    m.geometry = g2; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false;
+    kept += out.length / 3;
+  });
+  if (kept < 30) return null;
+  const rest = { r: restHand(B.rHa, B.rFo, wrap), l: restHand(B.lHa, B.lFo, wrap) };
+  const sh = new V().addVectors(wp(B.lUp), wp(B.rUp)).multiplyScalar(0.5);
+  const pole = new V(), tgt = new V();
+  return {
+    root: wrap, B,
+    /** put the body's shoulders at `shoulder` (world), facing yaw, then reach both hands for the wrist targets */
+    place(shoulder, yaw) {
+      wrap.rotation.y = yaw;
+      wrap.position.set(0, 0, 0); wrap.updateMatrixWorld(true);
+      const c = new V().addVectors(wp(B.lUp), wp(B.rUp)).multiplyScalar(0.5);
+      wrap.position.copy(shoulder).sub(c); wrap.updateMatrixWorld(true);
+    },
+    reach(rTarget, lTarget, rPole, lPole, rHandQ, lHandQ) {
+      solveArm(B.rUp, B.rFo, B.rHa, rTarget, rPole);
+      solveArm(B.lUp, B.lFo, B.lHa, lTarget, lPole);
+      if (rHandQ) turnHand(B.rUp, B.rFo, B.rHa, rest.r, rHandQ);
+      if (lHandQ) turnHand(B.lUp, B.lFo, B.lHa, rest.l, lHandQ);
+    },
+    shoulderY: sh.y
+  };
+}

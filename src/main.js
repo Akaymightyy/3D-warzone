@@ -33,6 +33,7 @@ import { mergeStatic } from './world/merge.js';
 import { FPControls } from './player/controls.js';
 import { Weapon } from './player/weapon.js';
 import { ThirdPerson } from './player/tps.js';
+import { FpBody } from './player/fpbody.js';
 import { ZombieManager } from './player/zombies.js';
 import { Soldiers } from './player/soldiers.js';
 import { Robots } from './player/robots.js';
@@ -339,7 +340,7 @@ function adoptCloudOps(prof) {
 }
 
 /* ------------------------------------------------------------- boot */
-let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
+let fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
 
 (async () => {
   hud.setProgress(0.05, 'growing the overgrown district...');
@@ -661,7 +662,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   });
 
   tps = new ThirdPerson(scene, game);
-  game.hud = hud;
+    game.hud = hud;
   hud.onCamToggle = () => tps.toggle();
   window.__tps = tps;
   addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat) tps.toggle(); });
@@ -705,6 +706,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   game.controls = controls;
   const weaponInst = new Weapon(camera, controls, audio, quality, world.shootables, hud, game);
   weapon = weaponInst;
+  window.__fpbody = fpbody = new FpBody(weaponInst.viewScene);
   game.weapon = weaponInst;
   await weapon.load(loader);
   // frag grenades: pooled throwables, count + purchase live in supplies
@@ -1112,6 +1114,7 @@ let tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
         controls.update(dt);
         weapon.update(dt, controls.moveState);
         tps.update(dt, camera, controls, weapon);
+        fpbody?.update(camera, controls, weapon, tps.active || game._vmHidden || weapon.scoped || game.dead);
         game.survived += dt;
       }
 
