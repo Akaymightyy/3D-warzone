@@ -428,6 +428,8 @@ export function mountOnline(ctx) {
   };
   let lastList = [];
   net.onSnapshot = (list) => {
+    // the colyseus-client parser already maps the room's `a` posture field to
+    // `mode` for avatars.sync (crouch / cwalk / slide / reload / ... render remotely)
     lastList = list.filter((a) => a.connected !== false).map((a) => ({ ...a, weapon: Number(a.weapon) || 0 }));
     getAvatars()?.sync(lastList);
     if (net.mode === 'dm') return;    // no zombies in dm — nobody is a target

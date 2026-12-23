@@ -59,10 +59,10 @@ export const ZONES = [
   },
   {
     id: 'salvage',
-    name: 'SALVAGE YARD — CONTAINER COMPOUND',
+    name: 'SALVAGE YARD — CONTAINER PORT MAZE',
     short: 'SALVAGE YARD',
-    tag: 'Amber dusk · houses · container maze',
-    desc: 'Close-quarters fighting between enterable houses and two shipping-container compounds. Lanes, stacked bridges and dead ends — the horde funnels straight into them.',
+    tag: 'Amber dusk · container maze · climbable stacks',
+    desc: 'A sealed shipping-container terminal: painted maze lanes, walk-under bridges, metal stairs onto the stacks and the glowing BATTLEFIELD power container guarding the pinwheel centre. The horde funnels through the slits — and climbs the stairs after you.',
     img: './img/zone-salvage.jpg',
     ready: true
   }
@@ -79,7 +79,7 @@ const RUNTIMES = {
   },
   salvage: {
     keys: salvage.KEYS, layout: salvage.LAYOUT,
-    extras: (scene, shootables, obstacles) => ashford.buildAshfordExtras(scene, shootables, obstacles),
+    extras: (scene, shootables, obstacles) => salvage.buildSalvageExtras(scene, shootables, obstacles),
     houses: true
   },
   ironcast: {

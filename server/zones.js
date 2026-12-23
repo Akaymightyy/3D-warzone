@@ -11,9 +11,10 @@ export const DM_SPAWNS = {
     [0, 26], [20, 18.7], [-20, 18.7], [-39.3, 5], [39.3, -8],
     [0, -21.6], [30, -70], [-20.4, -15], [20.4, -15], [-40, -50], [-56, 12], [0, -82]
   ],
-  // zone layouts (ashford/ironcast/granite/foundry) override the base nav —
-  // the client-computed list replaces these as soon as any client loads them
-  'salvage':    [[-56, 12], [0, 26], [56, 2], [-39.3, 5], [39.3, -8], [0, -40], [-40, -50], [30, -70]],
+  // zone layouts (ashford/ironcast/granite/foundry/salvage) override the base
+  // nav — the client-computed list replaces these as soon as any client loads
+  // them. Salvage points sit in the container yard's cross lanes + aprons.
+  'salvage':    [[0, 27], [0, -30.5], [-20, -47], [20, -47], [-24, -15], [24, -15], [-50, 20], [50, 20], [0, -58], [-50, -70], [50, -70], [0, 16]],
   'ashford':    [[-56, 12], [0, 26], [56, 2], [-39.3, 5], [39.3, -8], [0, -40], [-40, -50], [30, -70]],
   'ironcast':   [[-56, 12], [0, 26], [56, 2], [-39.3, 5], [39.3, -8], [0, -40], [-40, -50], [30, -70]],
   'granite':    [[-56, 12], [0, 26], [56, 2], [-39.3, 5], [39.3, -8], [0, -40], [-40, -50], [30, -70]],

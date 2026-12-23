@@ -19,7 +19,8 @@ import { buildProps } from './props.js';
 import { buildPowerLines } from './powerlines.js';
 import { buildSmoke } from './smoke.js';
 import { buildNature } from './nature.js';
-import { containerVariants } from './containers.js';
+import { containerVariants, buildContainerStairs, buildPowerContainer } from './containers.js';
+import { addSurface, addRamp, addStairLink } from './heights.js';
 function loadGLB(loader, file, onProgress) {
   return new Promise((resolve, reject) => {
     loader.load(`/models/${file}`, (gltf) => resolve(gltf.scene), onProgress, reject);
@@ -90,19 +91,49 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     onProgress(++done / files.length);
   }));
 
-  // shipping containers: the real painted models (4 variants), same footprint as the old boxes
+  // shipping containers: the real painted models (4 variants), same footprint as the old boxes.
+  // Every top registers as a walkable surface (heights registry) so stairs,
+  // stacks and bridges are real climbable high ground for player AND horde.
   {
     const variants = containerVariants(loaded['shipping_containers.glb']);
-    if (variants) {
-      CONFIG.containers.forEach((c, i) => {
+    CONFIG.containers.forEach((c, i) => {
+      const y = c.y ?? (c.stacked ? 2.59 : 0);
+      if (!c.power && variants) {
         const o = variants[(c.variant ?? i) % variants.length].clone(true);
-        o.position.set(c.position[0], c.stacked ? 2.59 : 0, c.position[2]);
+        o.position.set(c.position[0], y, c.position[2]);
         o.rotation.y = c.rotY || 0;
         o.traverse((n) => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
         o.userData.shootable = true;
         scene.add(o);
         shootables.push(o);
-      });
+      }
+      // walkable top: expand 0.15 along the length axis so neighbouring tops
+      // at the same height read as one continuous surface (no seam falls).
+      // The GLB is baked with its 6.1 m length along Z: rotY 0/PI keep it on
+      // Z, ±PI/2 swings it onto X.
+      const rot = c.rotY || 0;
+      const alongZ = Math.abs(Math.cos(rot)) > Math.abs(Math.sin(rot));
+      const top = y + 2.59;
+      if (alongZ) addSurface(c.position[0] - 1.22, c.position[2] - 3.2, c.position[0] + 1.22, c.position[2] + 3.2, top);
+      else addSurface(c.position[0] - 3.2, c.position[2] - 1.22, c.position[0] + 3.2, c.position[2] + 1.22, top);
+    });
+    for (const spec of CONFIG.containers) {
+      if (spec.power) buildPowerContainer(scene, shootables, spec);
+    }
+    // metal stairs: ramp geometry for the controller + AI stair links for the horde
+    for (const s of CONFIG.containerStairs || []) {
+      buildContainerStairs(scene, shootables, s);
+      const rot = s.rotY || 0;
+      const alongZ = rot === 0 || rot === Math.PI;
+      const x0 = s.x - (alongZ ? s.w / 2 : s.len / 2), x1 = s.x + (alongZ ? s.w / 2 : s.len / 2);
+      const z0 = s.z - (alongZ ? s.len / 2 : s.w / 2), z1 = s.z + (alongZ ? s.len / 2 : s.w / 2);
+      let y0, y1, ax, low, high;
+      if (rot === Math.PI / 2) { ax = 'x'; y0 = 0; y1 = s.rise; low = [x0, s.z]; high = [x1, s.z]; }
+      else if (rot === -Math.PI / 2) { ax = 'x'; y0 = s.rise; y1 = 0; low = [x1, s.z]; high = [x0, s.z]; }
+      else if (rot === Math.PI) { ax = 'z'; y0 = s.rise; y1 = 0; low = [s.x, z1]; high = [s.x, z0]; }
+      else { ax = 'z'; y0 = 0; y1 = s.rise; low = [s.x, z0]; high = [s.x, z1]; }
+      addRamp(x0, z0, x1, z1, y0, y1, ax);
+      addStairLink(x0, z0, x1, z1, low, high, Math.min(y0, y1), Math.max(y0, y1));
     }
   }
 
@@ -325,9 +356,12 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     obstacles.push({ rect: [b.x - hw, b.z - hz, b.x + hw, b.z + hz] });
   }
   for (const c of CONFIG.containers) {
+    if (c.bridge) continue;                        // spans a lane: walk under it, walk on top of it
+    // the GLB's 6.1 m length sits on local Z, so the world extent swaps with
+    // rotY: rot 0 → long on Z. Matches what the player actually sees.
     const rot = c.rotY || 0;
-    const hw = Math.abs(Math.cos(rot)) * 3.05 + Math.abs(Math.sin(rot)) * 1.25 + 0.15;
-    const hz = Math.abs(Math.sin(rot)) * 3.05 + Math.abs(Math.cos(rot)) * 1.25 + 0.15;
+    const hw = Math.abs(Math.cos(rot)) * 1.25 + Math.abs(Math.sin(rot)) * 3.05 + 0.15;
+    const hz = Math.abs(Math.sin(rot)) * 1.25 + Math.abs(Math.cos(rot)) * 3.05 + 0.15;
     obstacles.push({ rect: [c.position[0] - hw, c.position[2] - hz, c.position[0] + hw, c.position[2] + hz] });
   }
   for (const wt of CONFIG.watchtowers) {
