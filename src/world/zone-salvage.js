@@ -1,13 +1,16 @@
 /**
- * ZONE: SALVAGE YARD — CONTAINER PORT MAZE (v2, Shipment-style).
+ * ZONE: SALVAGE YARD — CONTAINER PORT (v3, foggy Shipment-style port).
  *
- * A full shipping-container terminal: 40 painted containers seal the yard
- * perimeter, a four-container pinwheel guards the centre pad with the glowing
- * BATTLEFIELD power/server container at its mouth, and every quadrant is a
- * staggered maze of rows, 2-high stacks, walk-under bridges and metal stairs
- * to the container tops. Port offices (enterable houses) and warehouses ring
- * the yard; a haul road lets the truck circle it. Amber dusk sun rakes down
- * the lanes; fires and smoke columns burn at the gates.
+ * A full shipping-container terminal under pale port haze: 60+ painted and
+ * rusty containers seal the yard and stack 2-3 high, a four-container pinwheel
+ * guards the centre pad with the glowing BATTLEFIELD power/server container at
+ * its mouth, and every quadrant is a staggered maze of rows, walk-under bridges
+ * and metal stairs to the container tops. A giant gantry crane straddles the
+ * north apron with a NORDVIK container swinging from its cables — the landmark
+ * you navigate by from every lane. Hazard-striped jersey barriers, wet asphalt
+ * puddles, drifting dust, paper litter and burning barrels dress the lanes;
+ * port offices (enterable houses) and warehouses ring the yard; a haul road
+ * lets the truck circle it.
  *
  * Data only: same CONFIG schema, applied before buildWorld() like the other
  * zones. Container tops are registered as walkable surfaces by world/index.js;
@@ -18,23 +21,25 @@ import * as THREE from 'three';
 
 const C = (x, z, rotY = 0, variant = 0, extra = {}) => ({ position: [x, 0, z], rotY, variant, ...extra });
 const STACK = (x, z, rotY, variant) => C(x, z, rotY, variant, { stacked: true });
+const CAP = (x, z, rotY, variant) => C(x, z, rotY, variant, { y: 5.18 });   // 3rd tier: sits on a stacked pair
 const BRIDGE = (x, z, rotY, variant) => C(x, z, rotY, variant, { bridge: true, y: 2.59 });
 
 export const LAYOUT = {
   // ------------------------------------------------------------- mood
-  // low amber sun from the west: long shadows rake down every lane
+  // pale port haze: a high diffused sun swimming in fog, warm horizon
+  // glow — the far rows and the gantry crane dissolve into the haze
   mood: {
-    fogColor: 0x9a8468,
-    fogDensity: 0.012,
-    skyTop: '#5a6472',
-    skyMid: '#a89274',
-    skyHorizon: '#e0b080',
-    hemiSky: 0xc4a884,
-    hemiGround: 0x3a3230,
-    hemiIntensity: 0.95,
-    sunColor: 0xffc98a,
-    sunIntensity: 1.15,
-    sunPosition: [-40, 30, 20],
+    fogColor: 0xbab2a6,
+    fogDensity: 0.017,
+    skyTop: '#8f9aa6',
+    skyMid: '#c2bfb4',
+    skyHorizon: '#ecdcbc',
+    hemiSky: 0xd9d4c9,
+    hemiGround: 0x453f39,
+    hemiIntensity: 1.0,
+    sunColor: 0xfff2dd,
+    sunIntensity: 0.95,
+    sunPosition: [-26, 46, 18],
     sunTarget: [0, 0, -30]
   },
 
@@ -135,7 +140,10 @@ export const LAYOUT = {
       { position: [-31.5, 0, -48], rotY: 0.9, upright: true },
       { position: [31.5, 0, -17],  rotY: 0.2, upright: false },
       { position: [-6, 0, 12],     rotY: 1.1, upright: true },
-      { position: [48, 0, -50],    rotY: 0.7, upright: true }
+      { position: [48, 0, -50],    rotY: 0.7, upright: true },
+      { position: [-6.5, 0, -45.6], rotY: 2.1, upright: true },   // burning-barrel pairs:
+      { position: [24.4, 0, -30.1], rotY: 0.4, upright: true },   // the drum sits right in
+      { position: [-24.5, 0, -30.1], rotY: 1.7, upright: true }   // its lane fire
     ],
     plasticBarrel: { position: [-24, 0, -48.5], rotY: 0.8 },
     barrelCap:     { position: [18, 0.05, -34.5], rotY: 1.4 },
@@ -270,55 +278,74 @@ export const LAYOUT = {
   containers: [
     // ---- perimeter walls (gates: N/S x ±2.85, E/W z -32.65..-24.75)
     // NOTE: the container GLB bakes its 6.1 m length on local Z — rotY 0 runs
-    // the box along Z, ±PI/2 runs it along X.
+    // the box along Z, ±PI/2 runs it along X. Staggered 1-2-3 high tiers read
+    // like Shipment: painted variants mixed with the rusty pack (4-7).
     // north wall (z = -64, length along X)
-    C(-30.5, -64, Math.PI / 2, 0), C(-24.35, -64, Math.PI / 2, 1), STACK(-18.2, -64, Math.PI / 2, 2), C(-12.05, -64, Math.PI / 2, 3),
-    C(-5.9, -64, Math.PI / 2, 0), C(5.9, -64, Math.PI / 2, 1), C(12.05, -64, Math.PI / 2, 2), STACK(24.35, -64, Math.PI / 2, 3),
-    C(18.2, -64, Math.PI / 2, 0), C(30.5, -64, Math.PI / 2, 1),
+    STACK(-30.5, -64, Math.PI / 2, 0), C(-24.35, -64, Math.PI / 2, 5), STACK(-18.2, -64, Math.PI / 2, 2), CAP(-18.2, -64, Math.PI / 2, 5), C(-12.05, -64, Math.PI / 2, 3),
+    C(-5.9, -64, Math.PI / 2, 4), C(5.9, -64, Math.PI / 2, 5), STACK(12.05, -64, Math.PI / 2, 2), STACK(24.35, -64, Math.PI / 2, 3), CAP(24.35, -64, Math.PI / 2, 6),
+    C(18.2, -64, Math.PI / 2, 6), C(30.5, -64, Math.PI / 2, 1),
     // south wall (z = 4, length along X)
-    C(-30.5, 4, Math.PI / 2, 1), C(-24.35, 4, Math.PI / 2, 2), C(-18.2, 4, Math.PI / 2, 3), STACK(-12.05, 4, Math.PI / 2, 0),
-    C(-5.9, 4, Math.PI / 2, 1), C(5.9, 4, Math.PI / 2, 2), C(12.05, 4, Math.PI / 2, 3), C(18.2, 4, Math.PI / 2, 0),
-    STACK(24.35, 4, Math.PI / 2, 1), C(30.5, 4, Math.PI / 2, 2),
+    C(-30.5, 4, Math.PI / 2, 1), C(-24.35, 4, Math.PI / 2, 2), C(-18.2, 4, Math.PI / 2, 7), STACK(-12.05, 4, Math.PI / 2, 0), CAP(-12.05, 4, Math.PI / 2, 4),
+    C(-5.9, 4, Math.PI / 2, 1), C(5.9, 4, Math.PI / 2, 5), C(12.05, 4, Math.PI / 2, 4), C(18.2, 4, Math.PI / 2, 6),
+    STACK(24.35, 4, Math.PI / 2, 1), STACK(30.5, 4, Math.PI / 2, 2),
     // west wall (x = -36, length along Z)
-    C(-36, -60.9, 0, 2), C(-36, -54.6, 0, 3), C(-36, -48.3, 0, 0),
-    C(-36, -42, 0, 1), C(-36, -35.7, 0, 2), C(-36, -21.7, 0, 3),
-    STACK(-36, -15.4, 0, 0), C(-36, -9.1, 0, 1), C(-36, -2.8, 0, 2),
+    STACK(-36, -60.9, 0, 2), C(-36, -54.6, 0, 4), C(-36, -48.3, 0, 0),
+    C(-36, -42, 0, 1), C(-36, -35.7, 0, 2), C(-36, -21.7, 0, 7),
+    STACK(-36, -15.4, 0, 0), CAP(-36, -15.4, 0, 6), C(-36, -9.1, 0, 5), C(-36, -2.8, 0, 2),
     C(-36, 3.5, 0, 3),
     // east wall (x = 36, length along Z)
-    C(36, -60.9, 0, 0), C(36, -54.6, 0, 1), C(36, -48.3, 0, 2),
-    C(36, -42, 0, 3), C(36, -35.7, 0, 0), C(36, -21.7, 0, 1),
-    C(36, -15.4, 0, 2), C(36, -9.1, 0, 3), STACK(36, -2.8, 0, 0),
+    STACK(36, -60.9, 0, 0), C(36, -54.6, 0, 5), C(36, -48.3, 0, 2),
+    C(36, -42, 0, 3), C(36, -35.7, 0, 0), C(36, -21.7, 0, 4),
+    C(36, -15.4, 0, 2), C(36, -9.1, 0, 6), STACK(36, -2.8, 0, 0), CAP(36, -2.8, 0, 7),
     C(36, 3.5, 0, 1),
 
     // ---- pinwheel centre: four containers guard the pad, diagonal gaps in,
     //      1.6 m slits north/south — the BATTLEFIELD power container's glowing
     //      door faces the pad from the north mouth
     C(0, -37.6, Math.PI, 0, { power: true }),          // length on Z, door south (into the pad)
-    C(6.9, -30.5, Math.PI / 2, 1),                     // length on X, door west (into the pad)
+    STACK(6.9, -30.5, Math.PI / 2, 1),                 // length on X, sealing the pad's east flank 2-high
     C(0, -23.4, 0, 2),                                 // length on Z, door north (into the pad)
-    C(-6.9, -30.5, -Math.PI / 2, 3),                   // length on X, door east (into the pad)
+    STACK(-6.9, -30.5, -Math.PI / 2, 3),               // length on X, sealing the pad's west flank 2-high
 
     // ---- NW quadrant: RowA with a walk-under bridge + stack you can cross it from
-    C(-29.5, -46, Math.PI / 2, 1), STACK(-23.2, -46, Math.PI / 2, 2), BRIDGE(-17.6, -46, Math.PI / 2, 3), C(-12, -46, Math.PI / 2, 0),
-    C(-26.3, -52.5, Math.PI / 2, 2), C(-20, -52.5, Math.PI / 2, 3), C(-13.7, -52.5, Math.PI / 2, 0),
+    C(-29.5, -46, Math.PI / 2, 1), STACK(-23.2, -46, Math.PI / 2, 2), BRIDGE(-17.6, -46, Math.PI / 2, 3), C(-12, -46, Math.PI / 2, 4),
+    C(-26.3, -52.5, Math.PI / 2, 2), C(-20, -52.5, Math.PI / 2, 3), C(-13.7, -52.5, Math.PI / 2, 5),
+    BRIDGE(-20, -49.3, Math.PI / 2, 2),                   // second walk-under over the NW main lane
     C(-7.6, -39.5, 0, 1),                                 // runner off the north gate slit
     C(-20, -59.5, 0, 3),                                  // back-lot runner
 
     // ---- NE quadrant (mirror, extra stack instead of the bridge)
-    C(29.5, -46, Math.PI / 2, 3), STACK(23.2, -46, Math.PI / 2, 0), C(16.9, -46, Math.PI / 2, 1), C(10.6, -46, Math.PI / 2, 2),
-    C(26.3, -52.5, Math.PI / 2, 0), STACK(20, -52.5, Math.PI / 2, 1), C(13.7, -52.5, Math.PI / 2, 2),
+    C(29.5, -46, Math.PI / 2, 3), STACK(23.2, -46, Math.PI / 2, 0), C(16.9, -46, Math.PI / 2, 1), C(10.6, -46, Math.PI / 2, 6),
+    C(26.3, -52.5, Math.PI / 2, 0), STACK(20, -52.5, Math.PI / 2, 1), C(13.7, -52.5, Math.PI / 2, 7),
+    BRIDGE(20, -49.3, Math.PI / 2, 3),
     C(7.6, -39.5, 0, 3),
     C(20, -59.5, 0, 1),
 
     // ---- SW quadrant
-    C(-29.5, -15, Math.PI / 2, 2), C(-23.2, -15, Math.PI / 2, 3), C(-16.9, -15, Math.PI / 2, 0), C(-10.6, -15, Math.PI / 2, 1),
-    C(-26.3, -8.5, Math.PI / 2, 3), STACK(-20, -8.5, Math.PI / 2, 0), C(-13.7, -8.5, Math.PI / 2, 1),
+    C(-29.5, -15, Math.PI / 2, 2), C(-23.2, -15, Math.PI / 2, 3), C(-16.9, -15, Math.PI / 2, 0), C(-10.6, -15, Math.PI / 2, 4),
+    C(-26.3, -8.5, Math.PI / 2, 3), STACK(-20, -8.5, Math.PI / 2, 0), C(-13.7, -8.5, Math.PI / 2, 5),
+    BRIDGE(-20, -12.2, Math.PI / 2, 1),
     C(-7.6, -21.5, 0, 2),
 
     // ---- SE quadrant: second bridge, mirrored
-    C(29.5, -15, Math.PI / 2, 0), STACK(23.2, -15, Math.PI / 2, 1), BRIDGE(17.6, -15, Math.PI / 2, 2), C(12, -15, Math.PI / 2, 3),
-    C(26.3, -8.5, Math.PI / 2, 1), C(20, -8.5, Math.PI / 2, 2), STACK(13.7, -8.5, Math.PI / 2, 3),
-    C(7.6, -21.5, 0, 0)
+    C(29.5, -15, Math.PI / 2, 0), STACK(23.2, -15, Math.PI / 2, 1), BRIDGE(17.6, -15, Math.PI / 2, 2), C(12, -15, Math.PI / 2, 6),
+    C(26.3, -8.5, Math.PI / 2, 1), C(20, -8.5, Math.PI / 2, 2), STACK(13.7, -8.5, Math.PI / 2, 7),
+    BRIDGE(20, -12.2, Math.PI / 2, 0),
+    C(7.6, -21.5, 0, 0),
+
+    // ---- back-of-port density: apron + yard clusters (gaps left for the horde
+    //      to steer through; every entry registers its real footprint)
+    // north apron row — the spawn slit at x ±3 stays open
+    STACK(-18, -70, Math.PI / 2, 4), C(-11.85, -70, Math.PI / 2, 5),
+    C(18.2, -70, Math.PI / 2, 6), STACK(24.35, -70, Math.PI / 2, 7), C(30.5, -70, Math.PI / 2, 4),
+    // west yard blocks
+    C(-52, -50, Math.PI / 2, 5), STACK(-45.85, -50, Math.PI / 2, 6), STACK(-52, -44, 0, 4),
+    C(-48, -18, Math.PI / 2, 7), C(-41.85, -18, Math.PI / 2, 4),
+    // east yard blocks
+    C(52, -50, Math.PI / 2, 7), STACK(45.85, -50, Math.PI / 2, 5), STACK(52, -44, 0, 5),
+    C(48, -18, Math.PI / 2, 4), C(41.85, -18, Math.PI / 2, 6),
+    // south apron gateposts flanking the spawn pad
+    STACK(-34, 16, Math.PI / 2, 6), C(34, 16, Math.PI / 2, 7)
   ],
 
   // ---- metal stairs up to the container tops (rise 2.59 m, ~30°, AI-linked)
@@ -417,5 +444,354 @@ export function buildSalvageExtras(scene, shootables, obstacles = []) {
 
   scene.add(g);
   g.traverse((o) => { o.userData.dynamic = false; });
+
+  // port dressing v3: crane landmark, hazard barriers, wet asphalt, litter,
+  // brand stencils, lane paint and the dust haze swallowing the far rows
+  buildGantryCrane(scene, shootables, obstacles);
+  buildHazardBarriers(scene, shootables, obstacles);
+  buildPuddles(scene);
+  buildPaperLitter(scene);
+  buildBrandDecals(scene);
+  buildLanePaint(scene);
+  buildHazeDust(scene);
+
   return g;
+}
+
+/* ------------------------------------------------- port dressing (v3) */
+
+/** tiny deterministic RNG so every device builds the identical scatter */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** shared stencil canvas: brand name + sub-line, worn white paint */
+const stencilCache = new Map();
+function stencilTexture(text, sub, color) {
+  const key = text + '|' + sub + '|' + color;
+  if (stencilCache.has(key)) return stencilCache.get(key);
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 128;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, 512, 128);
+  ctx.fillStyle = color;
+  ctx.font = 'bold 54px "Arial Narrow", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, 256, 62);
+  ctx.font = '22px Arial, sans-serif';
+  ctx.globalAlpha = 0.85;
+  ctx.fillText(sub, 256, 104);
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(cv);
+  tex.anisotropy = 4;
+  stencilCache.set(key, tex);
+  return tex;
+}
+
+/**
+ * THE GANTRY CRANE — the port's landmark. A rail-mounted container crane
+ * straddles the north apron: two lattice portal legs, a 113 m box beam, a
+ * trolley and a red NORDVIK container hanging from its spreader cables.
+ * Pure geometry (no model) — the fog does the weathering. The legs stand in
+ * the dead strip between the apron walk and the haul road, so neither the
+ * horde nor the truck ever meets them; the beam clears the truck at 15 m.
+ */
+function buildGantryCrane(scene, shootables, obstacles) {
+  const g = new THREE.Group();
+  const steel = new THREE.MeshStandardMaterial({ color: 0x4a4d50, roughness: 0.78, metalness: 0.35 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x3a3d40, roughness: 0.8, metalness: 0.3 });
+  const box = (w, h, d, mat, x, y, z, rz = 0) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.rotation.z = rz;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.userData.shootable = true;
+    g.add(m);
+    return m;
+  };
+
+  const Z = -76, TOP = 15.6;
+  for (const X of [-56, 56]) {
+    // portal leg: two columns + rungs + braces, end truck on top
+    for (const dz of [-0.95, 0.95]) box(0.6, TOP, 0.6, steel, X, TOP / 2, Z + dz);
+    for (const y of [2.8, 6.6, 10.4, 14.0]) box(0.42, 0.42, 1.9, dark, X, y, Z);
+    for (const dz of [-0.95, 0.95]) {
+      box(0.16, 8.3, 0.16, dark, X, 6.6, Z + dz, 0.23);
+      box(0.16, 8.3, 0.16, dark, X, 11.5, Z + dz, -0.23);
+    }
+    box(1.9, 0.9, 3.0, dark, X, TOP + 0.45, Z);          // end truck
+  }
+  // main beam + top chord + trolley
+  box(113, 1.35, 1.6, steel, 0, TOP + 0.7, Z);
+  box(113, 0.4, 1.05, dark, 0, TOP + 1.55, Z);
+  box(2.5, 1.05, 1.9, dark, 0, TOP - 0.15, Z);           // trolley housing
+  box(0.9, 0.55, 0.9, dark, 4.6, TOP - 0.12, Z);         // motor drive
+  // spreader cables down to the hanging container
+  const cableGeo = new THREE.CylinderGeometry(0.03, 0.03, 5.4, 6);
+  const hangY = 8.2;
+  for (const cx of [-0.85, 0.85]) for (const cz of [-2.5, 2.5]) {
+    const c = new THREE.Mesh(cableGeo, dark);
+    c.position.set(cx, 12.2, Z + cz);
+    g.add(c);
+  }
+  // hanging NORDVIK container: corrugated red shell painted onto a canvas
+  const cv = document.createElement('canvas');
+  cv.width = 1024; cv.height = 320;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#8e3126';
+  ctx.fillRect(0, 0, 1024, 320);
+  for (let x = 8; x < 1024; x += 26) {                   // corrugation ribs
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(x, 0, 9, 320);
+    ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    ctx.fillRect(x + 9, 0, 4, 320);
+  }
+  for (let i = 0; i < 9; i++) {                          // rust streaks from the ribs
+    const rx = 40 + (i * 113) % 950;
+    const grd = ctx.createLinearGradient(0, 0, 0, 320);
+    grd.addColorStop(0, 'rgba(52,30,18,0.55)');
+    grd.addColorStop(1, 'rgba(52,30,18,0)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(rx, 0, 10 + (i % 3) * 8, 200 + (i % 4) * 40);
+  }
+  ctx.fillStyle = '#e8e4da';
+  ctx.font = 'bold 108px "Arial Narrow", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('NORDVIK', 512, 205);
+  ctx.font = '34px Arial, sans-serif';
+  ctx.globalAlpha = 0.8;
+  ctx.fillText('ARCTIC FREIGHT LINE  ·  226 431', 512, 262);
+  ctx.globalAlpha = 1;
+  const sideTex = new THREE.CanvasTexture(cv);
+  sideTex.anisotropy = 4;
+  const sideMat = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.85, metalness: 0.15 });
+  const endMat = new THREE.MeshStandardMaterial({ color: 0x7c2b21, roughness: 0.88, metalness: 0.12 });
+  const hang = new THREE.Mesh(new THREE.BoxGeometry(2.44, 2.59, 6.1),
+    [endMat, endMat, dark, dark, sideMat, sideMat]);      // long faces carry the stencil
+  hang.position.set(0, hangY, Z);
+  hang.rotation.y = 0.06;
+  hang.rotation.z = 0.015;
+  hang.castShadow = true;
+  hang.receiveShadow = true;
+  hang.userData.shootable = true;
+  g.add(hang);
+
+  g.traverse((o) => { if (o.isMesh) shootables.push(o); });
+  scene.add(g);
+  for (const X of [-56, 56]) obstacles.push({ rect: [X - 1.3, Z - 1.3, X + 1.3, Z + 1.3] });
+  return g;
+}
+
+/**
+ * HAZARD JERSEY BARRIERS — low concrete cover with yellow/black chevrons,
+ * staggered into the gates, the cross lane and the centre pad like the
+ * reference port. low obstacles: the player vaults them, the horde steers
+ * around them (same contract as the sandbag walls).
+ */
+function buildHazardBarriers(scene, shootables, obstacles) {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 96;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#8f8b83';
+  ctx.fillRect(0, 0, 256, 96);
+  ctx.save();                                            // chevron band
+  ctx.beginPath();
+  ctx.rect(0, 26, 256, 44);
+  ctx.clip();
+  ctx.fillStyle = '#d8a515';
+  ctx.fillRect(0, 26, 256, 44);
+  ctx.fillStyle = '#191713';
+  for (let x = -48; x < 300; x += 48) {
+    ctx.beginPath();
+    ctx.moveTo(x, 70); ctx.lineTo(x + 24, 26); ctx.lineTo(x + 44, 26); ctx.lineTo(x + 20, 70);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  ctx.fillStyle = 'rgba(30,26,20,0.25)';                 // grime along the base
+  ctx.fillRect(0, 78, 256, 18);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.anisotropy = 4;
+  const sideMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0.02 });
+  const concrete = new THREE.MeshStandardMaterial({ color: 0x9a968e, roughness: 0.95 });
+  const spots = [
+    [2.9, -59.6, 0.05], [-2.95, -60.9, -0.07],           // north gate slalom
+    [-2.9, 1.1, 0.04], [2.95, 2.5, -0.05],               // south gate slalom
+    [-17, -28.3, Math.PI / 2 + 0.04], [17, -32.75, Math.PI / 2 - 0.05],
+    [-45, -28.5, Math.PI / 2 + 0.03], [45, -32.5, Math.PI / 2 - 0.04],
+    [2.2, -27.6, Math.PI / 2], [-2.2, -33.4, Math.PI / 2],   // centre pad edges
+    [24, -33.6, Math.PI / 2 + 0.06], [-24, -27.4, Math.PI / 2 - 0.05],
+    [-13.5, -47.9, 0.12], [13.5, -12.1, -0.09]           // lane mouths
+  ];
+  const g = new THREE.Group();
+  for (const [x, z, r] of spots) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.82, 0.5),
+      [concrete, concrete, concrete, concrete, sideMat, sideMat]);
+    m.position.set(x, 0.41, z);
+    m.rotation.y = r;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.userData.shootable = true;
+    g.add(m);
+    obstacles.push({ x, z, r: 1.05, low: true });
+  }
+  g.traverse((o) => { if (o.isMesh) shootables.push(o); });
+  scene.add(g);
+  return g;
+}
+
+/**
+ * WET ASPHALT — dark glossy patches: rain just passed the port. Opaque
+ * near-black discs with a mirror-ish finish so the hazy sun smears across
+ * them; they read as puddles without a reflection probe. Barrels and fire
+ * drums stand in them like the reference frames.
+ */
+function buildPuddles(scene) {
+  const mat = new THREE.MeshStandardMaterial({ color: 0x272e36, roughness: 0.2, metalness: 0.3 });
+  const geo = new THREE.CircleGeometry(1, 16);
+  const spots = [
+    [0, -58, 1.2, 1.9], [5.5, -30.8, 1.1, 1.9], [-14, -49.6, 1.3, 2.2],
+    [14, -13.2, 1.2, 2.0], [0, 18, 1.4, 2.2], [-20, -29.6, 0.9, 1.6],
+    [24, -31.4, 1.0, 1.7], [-30, 20, 1.1, 1.9], [8, -66.8, 0.8, 1.4],
+    [-44, -8, 1.0, 1.7], [44, -8, 1.0, 1.7],
+    [-6.5, -45.5, 0.85, 1.5], [17, -46, 0.9, 1.5]
+  ];
+  const g = new THREE.Group();
+  spots.forEach(([x, z, sx, sz], i) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = i * 1.7;
+    m.position.set(x, 0.02, z);
+    m.scale.set(sx, sz, 1);
+    m.receiveShadow = true;
+    g.add(m);
+  });
+  scene.add(g);
+  return g;
+}
+
+/**
+ * PAPER LITTER — the port's dropped waybills and wrapping, drifted into
+ * every lane corner. Opaque flat quads in four washed-out tones; batching
+ * folds them into a handful of draw calls.
+ */
+function buildPaperLitter(scene) {
+  const rnd = mulberry32(20261224);
+  const tones = [0xd9d4c8, 0xc9bfa8, 0xb4aea0, 0x9c968c].map(
+    (c) => new THREE.MeshBasicMaterial({ color: c })
+  );
+  const zones = [
+    [-34, -56, -3, -44], [3, -56, 34, -44], [-34, -22, -3, -6], [3, -22, 34, -6],
+    [-36, -34, 36, -27], [-66, -74, 66, -64], [-66, 6, 66, 34]
+  ];
+  const g = new THREE.Group();
+  const geo = new THREE.PlaneGeometry(1, 1);
+  for (let i = 0; i < 56; i++) {
+    const z0 = zones[i % zones.length];
+    const x = z0[0] + rnd() * (z0[2] - z0[0]);
+    const z = z0[1] + rnd() * (z0[3] - z0[1]);
+    const s = 0.1 + rnd() * 0.2;
+    const m = new THREE.Mesh(geo, tones[(rnd() * tones.length) | 0]);
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = rnd() * Math.PI * 2;
+    m.position.set(x, 0.017 + rnd() * 0.006, z);
+    m.scale.set(s, s * (0.6 + rnd() * 0.5), 1);
+    g.add(m);
+  }
+  scene.add(g);
+  return g;
+}
+
+/**
+ * BRAND STENCILS — painted owner marks on the container walls facing the
+ * lanes (NORDVIK / HALVOR / TARN & ROE — the fictional fleet from the
+ * reference look). Transparent quads 4 cm off the corrugation.
+ */
+function buildBrandDecals(scene) {
+  const white = '#ddd8cc';
+  const brands = [
+    { t: 'HALVOR', s: 'COLD STORE LOGISTICS', c: white },
+    { t: 'NORDVIK', s: 'ARCTIC FREIGHT LINE', c: white },
+    { t: 'TARN & ROE', s: 'PORT AUTHORITY · GATE 12', c: '#cfc9bd' }
+  ];
+  // [x, y, z, rotY, brandIndex] — computed off the container list below
+  const spots = [
+    [-30.5, 1.7, -62.7, 0, 0],             // north wall, facing the yard
+    [12.05, 1.7, -62.7, 0, 1],
+    [-5.9, 1.7, -62.7, 0, 1],
+    [-30.5, 1.7, 2.7, Math.PI, 2],         // south wall, facing the yard
+    [18.2, 1.7, 2.7, Math.PI, 0],
+    [-34.7, 1.7, -48.3, Math.PI / 2, 1],   // west wall, facing east
+    [34.7, 1.7, -48.3, -Math.PI / 2, 0],   // east wall, facing west
+    [-18.7, 1.7, -59.5, Math.PI / 2, 0],   // back-lot runner, facing east
+    [1.26, 1.7, -23.4, Math.PI / 2, 2]     // pinwheel south block, into the slit
+  ];
+  const g = new THREE.Group();
+  const geo = new THREE.PlaneGeometry(3.6, 0.9);
+  for (const [x, y, z, r, b] of spots) {
+    const tex = stencilTexture(brands[b].t, brands[b].s, brands[b].c);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      map: tex, transparent: true, depthWrite: false
+    }));
+    m.position.set(x, y, z);
+    m.rotation.y = r;
+    g.add(m);
+  }
+  scene.add(g);
+  return g;
+}
+
+/**
+ * LANE MARKINGS — worn white edge lines down the four main maze lanes,
+ * layered over the yellow centre paint the base builder lays. Opaque
+ * pre-faded tone so batching folds them in.
+ */
+function buildLanePaint(scene) {
+  const white = new THREE.MeshBasicMaterial({ color: 0xa39e92 });
+  const lines = [
+    [-18.5, -50.85, 31, 0.14], [-18.5, -47.65, 31, 0.14],
+    [18.5, -50.85, 31, 0.14], [18.5, -47.65, 31, 0.14],
+    [-18.5, -15.85, 31, 0.14], [-18.5, -10.15, 31, 0.14],
+    [18.5, -15.85, 31, 0.14], [18.5, -10.15, 31, 0.14]
+  ];
+  const g = new THREE.Group();
+  for (const [x, z, w, d] of lines) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), white);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.014, z);
+    g.add(m);
+  }
+  scene.add(g);
+  return g;
+}
+
+/**
+ * DUST HAZE — a field of motes suspended through the yard; with fog they
+ * read as the haze the sun leans on (the reference's floating dust). One
+ * draw call, tagged dynamic so the batcher leaves it alone.
+ */
+function buildHazeDust(scene) {
+  const N = 260;
+  const rnd = mulberry32(777);
+  const pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    pos[i * 3] = -62 + rnd() * 124;
+    pos[i * 3 + 1] = 0.4 + Math.pow(rnd(), 1.6) * 5.6;
+    pos[i * 3 + 2] = -72 + rnd() * 102;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    color: 0xd8d2c6, size: 0.11, transparent: true, opacity: 0.32,
+    depthWrite: false, sizeAttenuation: true
+  }));
+  pts.userData.dynamic = true;
+  scene.add(pts);
+  return pts;
 }

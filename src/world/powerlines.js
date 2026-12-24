@@ -48,7 +48,7 @@ export function buildPowerLines(scene, shootables) {
     }
 
     g.position.set(...p.position);
-    g.rotation.y = p.rotY;
+    g.rotation.y = p.rotY || 0;
     g.rotation.z = (idx % 2 ? 1 : -1) * 0.02; // slight lean, years of neglect
     scene.add(g);
     shootables.push(pole);

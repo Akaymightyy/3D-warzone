@@ -82,7 +82,7 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     'ammo_box.glb', 'barrel_rusty.glb', 'barrel_cap.glb',
     'brick_wall.glb', 'lantern.glb', 'marble_bust.glb',
     'quiver_tree.glb', 'maple.glb', 'rat.glb',
-    'jeep.glb', 'danfo.glb', 'ferrari.glb', 'sandbag_wall.glb', 'gloves.glb', 'shipping_containers.glb', 'container_pack.glb'
+    'jeep.glb', 'danfo.glb', 'ferrari.glb', 'sandbag_wall.glb', 'gloves.glb', 'shipping_containers.glb'
   ];
   let done = 0;
   // fetched together: much faster to start on a mobile connection
@@ -95,9 +95,28 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
   // Every top registers as a walkable surface (heights registry) so stairs,
   // stacks and bridges are real climbable high ground for player AND horde.
   {
-    // 4 painted boxes first (zones pick them by index), then 4 rusty 20 ft containers from the pack (CC-BY, drcrazzie)
+    // 4 painted containers first (zones pick them by index), then 4 grime-tinted
+    // clones of the same models so mazes can mix fresh paint with weathered rust.
+    // The container_pack GLB turned out to be four broken strip segments of one
+    // tiny container — normalising them produced leaning flat panels, so it stays
+    // out of the pool (file + credits kept, just not loaded).
     const base = containerVariants(loaded['shipping_containers.glb']);
-    const variants = base ? [...base, ...(containerVariants(loaded['container_pack.glb']) || [])] : base;
+    let variants = base;
+    if (base) {
+      const rust = new THREE.Color(0x7a6648);
+      const rusty = base.map((v) => {
+        const o = v.clone(true);
+        o.traverse((n) => {
+          if (n.isMesh && n.material) {
+            n.material = n.material.clone();
+            if (n.material.color) n.material.color.multiplyScalar(0.6).lerp(rust, 0.38);
+            n.material.roughness = Math.min(1, (n.material.roughness ?? 0.8) + 0.2);
+          }
+        });
+        return o;
+      });
+      variants = [...base, ...rusty];
+    }
     CONFIG.containers.forEach((c, i) => {
       const y = c.y ?? (c.stacked ? 2.59 : 0);
       if (!c.power && variants) {
@@ -191,9 +210,12 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
   if (CONFIG.useGLBSandbags) {
     for (const w of CONFIG.sandbagWalls) {
       const wall = loaded['sandbag_wall.glb'].clone(true);
-      wall.rotation.y = w.rotY;
+      wall.rotation.y = w.rotY || 0;
       wall.position.set(w.position[0], 0, w.position[2]);
-      fitToWH(wall, w.width, w.height);
+      // zone layouts only spec a position — a missing width/height used to
+      // feed NaN into fitToWH, making the wall's matrixWorld NaN (invisible
+      // wall + an all-NaN batch in the static merger). Sensible defaults:
+      fitToWH(wall, w.width ?? 3.1, w.height ?? 1.05);
       wall.traverse((n) => {
         if (n.isMesh) {
           n.castShadow = true;

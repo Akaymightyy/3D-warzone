@@ -14,7 +14,26 @@ export function containerVariants(root) {
   const out = [];
   root.traverse((mesh) => {
     if (!mesh.isMesh) return;
-    const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    // Explicit de-interleaved copy. The GLB packs position+normal+uv into one
+    // interleaved buffer (byteStride 48) and BufferGeometry.clone() re-reads
+    // those attributes misaligned — positions come out laced with normals and
+    // every container leans. getComponent() honours the stride, so copy that way.
+    const src = mesh.geometry;
+    const geo = new THREE.BufferGeometry();
+    for (const name of Object.keys(src.attributes)) {
+      const a = src.attributes[name];
+      const arr = new Float32Array(a.count * a.itemSize);
+      for (let i = 0; i < a.count; i++) {
+        for (let c = 0; c < a.itemSize; c++) arr[i * a.itemSize + c] = a.getComponent(i, c);
+      }
+      geo.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize));
+    }
+    if (src.index) geo.setIndex(Array.from(src.index.array));
+    // NOTE: deliberately NOT applying mesh.matrixWorld — the source glTF is a
+    // Sketchfab diorama whose parent nodes rotate two of the four crates
+    // (~7° tilt and one fully canted). Baking those transforms leaned every
+    // instance in the yard. The local mesh is already a clean axis-aligned
+    // crate (2.43 x 6.02 x 2.59), so normalise straight from local space.
     geo.computeBoundingBox();
     const size = geo.boundingBox.getSize(new THREE.Vector3());
     const dims = [size.x, size.y, size.z];

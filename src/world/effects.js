@@ -91,7 +91,7 @@ export function buildEffects(scene, quality) {
       if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; n.userData.shootable = true; }
     });
     g.position.set(h.pos[0], 0, h.pos[2]);
-    g.rotation.y = h.rotY;
+    g.rotation.y = h.rotY || 0;
     scene.add(g);
     husks.push({ group: g, pos: [h.pos[0], h.pos[2]], r: 1.9 });
   }

@@ -59,10 +59,10 @@ export const ZONES = [
   },
   {
     id: 'salvage',
-    name: 'SALVAGE YARD — CONTAINER PORT MAZE',
+    name: 'SALVAGE YARD — CONTAINER PORT',
     short: 'SALVAGE YARD',
-    tag: 'Amber dusk · container maze · climbable stacks',
-    desc: 'A sealed shipping-container terminal: painted maze lanes, walk-under bridges, metal stairs onto the stacks and the glowing BATTLEFIELD power container guarding the pinwheel centre. The horde funnels through the slits — and climbs the stairs after you.',
+    tag: 'Pale port haze · container maze · gantry crane',
+    desc: 'A foggy shipping-container port: painted and rusty maze lanes, walk-under bridges, metal stairs onto the stacks and the glowing BATTLEFIELD power container guarding the pinwheel centre — all under the gantry crane and its hanging NORDVIK container. Hazard barriers, wet asphalt and burning drums; the horde funnels through the slits and climbs the stairs after you.',
     img: './img/zone-salvage.jpg',
     ready: true
   }

@@ -53,7 +53,7 @@ export function buildProps(scene, shootables, { boxContainers = true } = {}) {
     for (const w of CONFIG.sandbagWalls) {
       const stack = new THREE.Mesh(mergeGeometries(makeSandbagStack(w)), bagMat);
       stack.position.set(w.position[0], 0, w.position[2]);
-      stack.rotation.y = w.rotY;
+      stack.rotation.y = w.rotY || 0;
       stack.castShadow = true;
       stack.receiveShadow = true;
       stack.userData.shootable = true;
