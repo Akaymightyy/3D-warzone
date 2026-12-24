@@ -53,3 +53,9 @@ Textures shrunk to 1024 px WebP and meshopt-compressed (13 MB -> 2 MB); only the
 "Container Pack" by drcrazzie (https://sketchfab.com/drcrazzie), CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/).
 Changes: converted from USDZ to glTF, four generic rusty 20 ft paint sets kept (branded set removed), reduced to ~1,000
 triangles each, textures reduced to 512 px WebP.
+
+## Salvage Yard port props (`public/models/port/`)
+- **Wooden Crate 01** — Poly Haven (https://polyhaven.com/a/wooden_crate_01), CC0. Converted from .blend, simplified to ~1,000 triangles, textures 512 px WebP.
+- **Portable Searchlight** — Poly Haven (https://polyhaven.com/a/portable_searchlight), CC0. Converted from .blend, simplified to ~1,300 triangles, textures 512 px WebP.
+- **C4 Explosive** by _Vadim2020_ (https://sketchfab.com/Maha_Knox), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+  https://sketchfab.com/3d-models/c4-explosive-617d754683114b6a8244ececbd03365e — simplified, textures 512 px WebP.

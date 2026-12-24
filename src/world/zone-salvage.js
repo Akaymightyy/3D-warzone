@@ -349,6 +349,35 @@ export const LAYOUT = {
   ],
 
   // ---- metal stairs up to the container tops (rise 2.59 m, ~30°, AI-linked)
+  // wooden cargo crates, mast searchlights and planted C4 (src/world/port-props.js).
+  // Spots were read off the obstacle map; anything that lands on a container or
+  // prop is skipped at build time, so a layout tweak can never bury one.
+  portProps: {
+    aim: [0, 0, -32],
+    crates: [
+      { x: -33, z: -38, rotY: 0.1, layers: 2 },
+      { x: -14, z: -35.5, rotY: 0.6, layers: 1 },
+      { x: 16, z: -38, rotY: -0.3, layers: 2 },
+      { x: 31, z: -23, rotY: 1.4, layers: 1 },
+      { x: -31, z: -21, rotY: 0.2, layers: 2 },
+      { x: -10, z: -1, rotY: 0.5, layers: 1 },
+      { x: 10, z: 0, rotY: -0.4, layers: 2 },
+      { x: 24, z: -2, rotY: 1.1, layers: 1 },
+      { x: -26, z: -57, rotY: 0.3, layers: 2 },
+      { x: -10, z: 8, rotY: 0.8, layers: 1 },
+      { x: 22, z: 9, rotY: -0.2, layers: 2 },
+      { x: 44, z: -30, rotY: 0.4, layers: 1 }
+    ],
+    c4: [
+      { onStack: 0, rotY: 0.4 }, { onStack: 2, rotY: -0.7 },
+      { onStack: 4, rotY: 1.1 }, { onStack: 6, rotY: 0.2 }
+    ],
+    masts: [
+      { x: -44, z: -58 }, { x: 44, z: -56 },
+      { x: -42, z: -2 }, { x: 44, z: -2 }
+    ]
+  },
+
   containerStairs: [
     { x: -29.5, z: -42.6, w: 1.8, len: 4.4, rotY: Math.PI,  rise: 2.59 },  // NW: up to RowA west
     { x: 29.5,  z: -42.6, w: 1.8, len: 4.4, rotY: Math.PI,  rise: 2.59 },  // NE: up to RowA east
@@ -365,7 +394,7 @@ export const KEYS = ['mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spaw
   'props', 'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'brokenSlabs', 'fallenLog',
   'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires',
   'burntCars', 'rubbleSpots', 'scatteredBricks', 'ammoPickups', 'zombies', 'containers',
-  'containerStairs'];
+  'containerStairs', 'portProps'];
 
 /* ------------------------------------------------------------ extras */
 

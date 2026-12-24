@@ -20,6 +20,8 @@ import { buildPowerLines } from './powerlines.js';
 import { buildSmoke } from './smoke.js';
 import { buildNature } from './nature.js';
 import { containerVariants, buildContainerStairs, buildPowerContainer } from './containers.js';
+import { buildPortProps, PORT_FILES } from './port-props.js';
+const NOPORT = typeof location !== 'undefined' && /[?&]noport\b/.test(location.search);   // debug: compare draw calls without the port props
 import { addSurface, addRamp, addStairLink } from './heights.js';
 function loadGLB(loader, file, onProgress) {
   return new Promise((resolve, reject) => {
@@ -84,6 +86,7 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     'quiver_tree.glb', 'maple.glb', 'rat.glb',
     'jeep.glb', 'danfo.glb', 'ferrari.glb', 'sandbag_wall.glb', 'gloves.glb', 'shipping_containers.glb'
   ];
+  if (CONFIG.portProps && !NOPORT) files.push(...PORT_FILES);          // Salvage Yard only: crates, searchlights, C4
   let done = 0;
   // fetched together: much faster to start on a mobile connection
   await Promise.all(files.map(async (f) => {
@@ -407,6 +410,9 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     { x: CONFIG.jeeps[2].position[0], z: CONFIG.jeeps[2].position[2], length: 4.7 },
     { x: CONFIG.van.position[0], z: CONFIG.van.position[2], length: 4.8 }
   ]));
+
+  // Salvage Yard port dressing (crates, mast searchlights, C4): before nature so plants avoid it
+  if (CONFIG.portProps && !NOPORT) buildPortProps({ scene, shootables, obstacles, loaded, spec: CONFIG.portProps });
 
   // rocks and plants last, so they avoid everything already placed
   await buildNature(ctx, loader, shootables, obstacles);
