@@ -12,9 +12,13 @@
 const ownAuthHost = (() => {
   try {
     if (/[?&]fbauth=default/.test(location.search)) localStorage.setItem('wz.fbauth', 'default');
-    if (/[?&]fbauth=own/.test(location.search)) localStorage.removeItem('wz.fbauth');
+    if (/[?&]fbauth=own/.test(location.search)) localStorage.setItem('wz.fbauth', 'own');
     if (localStorage.getItem('wz.fbauth') === 'default') return false;
-    return !/^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname);
+    if (/^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname)) return false;
+    // own host only where it is needed: the installed home-screen app (a normal browser tab works with the
+    // standard Firebase address, which every Firebase project already has registered). ?fbauth=own forces it.
+    if (localStorage.getItem('wz.fbauth') === 'own') return true;
+    return !!(window.matchMedia?.('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone);
   } catch { return false; }
 })();
 
