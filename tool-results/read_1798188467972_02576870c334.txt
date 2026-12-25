@@ -1,0 +1,618 @@
+     1→/**
+     2→ * OVERGROWN WARZONE — central configuration
+     3→ * ------------------------------------------
+     4→ * Every placement, scale and mood value lives here so you can re-arrange
+     5→ * the level or integrate it into your own FPS game without touching
+     6→ * the module code.
+     7→ *
+     8→ * MAP LAYOUT (v2 — connected districts):
+     9→ *   x -70..70, z -90..34.  Roads (nav.roads) form a street grid:
+    10→ *   Main Ave (NS) + North/South EW cross streets + West/East Avenues,
+    11→ *   the Quarry road into the danger zone, and narrow alleys.
+    12→ *   Districts: CITY CORE (centre), MILITARY ZONE (NW), RESIDENTIAL (NE),
+    13→ *   INDUSTRIAL DOCKS (SW), DANGER ZONE (S).
+    14→ *   nav.walk lists every walkable rectangle (roads + alleys + open yards);
+    15→ *   player / zombie / truck movement is clamped against these.
+    16→ */
+    17→
+    18→export const CONFIG = {
+    19→  // ---------------------------------------------------------------- mood
+    20→  mood: {
+    21→    fogColor: 0x99a1a8,
+    22→    fogDensity: 0.0105,
+    23→    skyTop: '#46515e',
+    24→    skyMid: '#87919d',
+    25→    skyHorizon: '#c2c8cd',
+    26→    hemiSky: 0xaab6c2,
+    27→    hemiGround: 0x4d463a,
+    28→    hemiIntensity: 1.22,
+    29→    sunColor: 0xffe9c4,
+    30→    sunIntensity: 1.7,
+    31→    sunPosition: [10, 42, -78],
+    32→    sunTarget: [0, 0, -14],
+    33→    exposure: 1.12
+    34→  },
+    35→
+    36→  // ------------------------------------------------------------ play area
+    37→  world: {
+    38→    eyeHeight: 1.7,
+    39→    walkSpeed: 4.6,
+    40→    sprintSpeed: 7.2,
+    41→    crouchSpeedMult: 0.45,   // crouch move speed = walkSpeed * this
+    42→    crouchDrop: 0.62         // eye-height drop while crouched (slide drops 0.95)
+    43→  },
+    44→
+    45→  // ----------------------------------------------------------- navigation
+    46→  // Walkable rectangles { x0, z0, x1, z1 } — union defines where the
+    47→  // player and zombies can stand (roads + alleys + open yards).
+    48→  nav: {
+    49→    // everything you can see at ground level can be walked (and driven);
+    50→    // only solid objects block, via their obstacle shapes
+    51→    bounds: { x0: -74, z0: -98, x1: 74, z1: 40 },
+    52→    // surfaces only (used to paint roads, alleys and yards)
+    53→    walk: [
+    54→      // roads
+    55→      { x0: -6.7,  z0: -86,  x1: 6.7,   z1: 34 },    // Main Ave (NS)
+    56→      { x0: -66,   z0: 12,   x1: 66,    z1: 25.4 },  // North Crossing (EW)
+    57→      { x0: -66,   z0: -38.4, x1: 66,   z1: -25 },   // Southway (EW)
+    58→      { x0: -46,   z0: -66,  x1: -32.6, z1: 34 },    // West Ave (NS)
+    59→      { x0: 32.6,  z0: -66,  x1: 46,    z1: 34 },    // East Ave (NS)
+    60→      { x0: 6.7,   z0: -66,  x1: 46,    z1: -52.6 }, // Quarry Rd (EW, danger)
+    61→      // alleys (on foot only)
+    62→      { x0: -22,   z0: -25,  x1: -18.8, z1: 12 },    // West city alley (NS)
+    63→      { x0: 18.8,  z0: -25,  x1: 22,    z1: 12 },    // East city alley (NS)
+    64→      { x0: -32.6, z0: -3.2, x1: -6.7,  z1: 0 },     // West alley link (EW)
+    65→      { x0: 6.7,   z0: -3.2, x1: 32.6,  z1: 0 },     // East alley link (EW)
+    66→      // open yards
+    67→      { x0: -70,   z0: -25,  x1: -46,   z1: 34 },    // military compound yard
+    68→      { x0: 46,    z0: -25,  x1: 70,    z1: 34 },    // residential yards
+    69→      { x0: -70,   z0: -90,  x1: -32.6, z1: -38.4 }, // industrial yard
+    70→      { x0: -32.6, z0: -90,  x1: -6.7,  z1: -38.4 }, // danger yard west
+    71→      { x0: 6.7,   z0: -90,  x1: 70,    z1: -38.4 }  // danger yard east
+    72→    ],
+    73→    // Vehicle-only network (no alleys): truck is clamped to these.
+    74→    roads: [
+    75→      { x0: -6.7,  z0: -86,  x1: 6.7,   z1: 34 },
+    76→      { x0: -66,   z0: 12,   x1: 66,    z1: 25.4 },
+    77→      { x0: -66,   z0: -38.4, x1: 66,   z1: -25 },
+    78→      { x0: -46,   z0: -66,  x1: -32.6, z1: 34 },
+    79→      { x0: 32.6,  z0: -66,  x1: 46,    z1: 34 },
+    80→      { x0: 6.7,   z0: -66,  x1: 46,    z1: -52.6 }
+    81→    ]
+    82→  },
+    83→
+    84→  // ----------------------------------------------------------- districts
+    85→  // First matching rectangle wins — used for the HUD location label.
+    86→  districts: [
+    87→    { name: 'MILITARY ZONE',    x0: -70,   z0: -25,  x1: -46,   z1: 34 },
+    88→    { name: 'INDUSTRIAL DOCKS', x0: -70,   z0: -90,  x1: -32.6, z1: -25 },
+    89→    { name: 'RESIDENTIAL',      x0: 46,    z0: -25,  x1: 70,    z1: 34 },
+    90→    { name: 'DANGER ZONE',      x0: -46,   z0: -90,  x1: 70,    z1: -25 },
+    91→    { name: 'CITY CORE',        x0: -70,   z0: -90,  x1: 70,    z1: 34 }
+    92→  ],
+    93→
+    94→  // --------------------------------------------------------------- spawn
+    95→  spawn: { position: [0, 26], yaw: 0, pitch: 0 }, // yaw 0 = looking down -Z
+    96→
+    97→  // ------------------------------------------------------------- vehicles
+    98→  van:    { position: [-3.1, 0, 6.0],  rotY: 0.42, scale: 1.0 },
+    99→  ferrari: { position: [3.4, 0, -20.5], rotY: 0.5, roll: 0.03, burn: 1.0, ember: 0.9 },
+   100→  car:    { position: [3.7, 0, -3.0],  rotY: -2.75, scale: 1.0 },
+   101→
+   102→  // abandoned military jeeps (GLB hero props)
+   103→  jeeps: [
+   104→    { position: [-4.35, 0, -30.5], rotY: 0.32, length: 4.7, burn: 0.35, rust: 0.85, holes: 7 },   // city checkpoint
+   105→    { position: [-55.0, 0, 9.5],   rotY: -0.5, length: 4.7, burn: 0.95, rust: 0.6, ember: 0.7, holes: 8 },  // military yard
+   106→    { position: [-63.0, 0, -14.0], rotY: 0.9,  length: 4.7, burn: 0.6, rust: 0.7, holes: 6 }   // military south
+   107→  ],
+   108→
+   109→  // -------------------------------------------------------- street pieces
+   110→  fallenLog: { position: [-1.4, 0, -12.0], rotZ: 0.06, length: 8.6, radius: 0.42 },
+   111→  brokenSlabs: [
+   112→    { position: [-2.2, 0.02, -6.5],  rotY: 0.4, rotZ: 0.10, size: [2.6, 0.16, 2.2] },
+   113→    { position: [1.8, 0.02, -16.0],  rotY: -0.3, rotZ: -0.08, size: [2.2, 0.14, 2.4] },
+   114→    { position: [0.6, 0.03, -26.5],  rotY: 0.9, rotZ: 0.05, size: [3.0, 0.18, 2.6] },
+   115→    { position: [-3.4, 0.02, 16.0],  rotY: 0.2, rotZ: -0.06, size: [2.0, 0.12, 1.8] },
+   116→    { position: [2.9, 0.02, 8.0],    rotY: -0.7, rotZ: 0.09, size: [1.8, 0.12, 1.6] },
+   117→    { position: [-1.0, 0.03, -38.0], rotY: 0.55, rotZ: 0.12, size: [2.8, 0.16, 2.2] },
+   118→    // district network
+   119→    { position: [-39.3, 0.02, -22],  rotY: 0.3, rotZ: 0.06, size: [2.4, 0.15, 2.2] },
+   120→    { position: [41.0, 0.02, -16],   rotY: -0.5, rotZ: -0.07, size: [2.2, 0.14, 2.0] },
+   121→    { position: [-26.0, 0.02, 18.6], rotY: 0.15, rotZ: 0.08, size: [2.8, 0.16, 2.4] },
+   122→    { position: [30.0, 0.02, -31.5], rotY: -0.2, rotZ: 0.05, size: [2.4, 0.14, 2.2] },
+   123→    { position: [30.0, 0.02, -58.0], rotY: 1.5, rotZ: 0.10, size: [3.0, 0.18, 2.6] },
+   124→    { position: [2.0, 0.02, -62.0],  rotY: 0.8, rotZ: 0.06, size: [2.6, 0.16, 2.4] },
+   125→    { position: [-2.0, 0.02, -76.0], rotY: 0.4, rotZ: 0.12, size: [2.8, 0.16, 2.4] }
+   126→  ],
+   127→
+   128→  // ---------------------------------------------------------- sandbags
+   129→  // GLB sandbag walls (width/height override the procedural rows)
+   130→  useGLBSandbags: true,
+   131→  sandbagWalls: [
+   132→    { position: [4.25, 0, -7.0],   rotY: 0.05, rows: 3, length: 3.4, width: 2.7, height: 1.02 },  // checkpoint right
+   133→    { position: [-4.55, 0, 13.0],  rotY: -0.1, rows: 2, length: 2.6, width: 2.1, height: 0.8 },   // small stack left
+   134→    { position: [-48.0, 0, 14.0],  rotY: 1.5708, rows: 3, length: 3.4, width: 2.7, height: 1.02 },// military gate
+   135→    { position: [-60.0, 0, -2.0],  rotY: 0.3,  rows: 2, length: 2.6, width: 2.1, height: 0.8 },   // yard stack
+   136→    { position: [-56.0, 0, -44.0], rotY: 0.0,  rows: 3, length: 3.4, width: 2.7, height: 1.02 },  // industrial dock
+   137→    { position: [-6.0, 0, -46.0],  rotY: 0.2,  rows: 2, length: 2.6, width: 2.1, height: 0.8 }    // danger entry
+   138→  ],
+   139→
+   140→  // --------------------------------------------------------- barricade
+   141→  barricade: { position: [0, 0, -20.0] },
+   142→
+   143→  // ------------------------------------------------------------- rubble
+   144→  rubbleSpots: [
+   145→    { x: -5.0, z: 8.5,   r: 2.6, count: 26 },
+   146→    { x: 2.6,  z: -15.6, r: 3.0, count: 30 },
+   147→    { x: -3.6, z: -25.0, r: 2.4, count: 22 },
+   148→    { x: 4.6,  z: 12.0,  r: 2.2, count: 18 },
+   149→    { x: -4.9, z: -4.0,  r: 2.4, count: 22 },
+   150→    { x: 1.6,  z: 22.0,  r: 2.0, count: 16 },
+   151→    { x: 5.2,  z: -33.0, r: 2.6, count: 24 },
+   152→    { x: -2.3, z: -40.0, r: 3.0, count: 26 },
+   153→    // districts
+   154→    { x: -8,   z: -50,   r: 3.0, count: 30 },
+   155→    { x: 12,   z: -64,   r: 2.6, count: 26 },
+   156→    { x: 24,   z: -44,   r: 2.2, count: 22 },
+   157→    { x: -25,  z: -72,   r: 3.0, count: 30 },
+   158→    { x: -52,  z: -58,   r: 2.4, count: 24 },
+   159→    { x: -62,  z: -70,   r: 2.8, count: 28 },
+   160→    { x: -56,  z: -6,    r: 2.2, count: 22 },
+   161→    { x: 56,   z: 4,     r: 1.8, count: 18 },
+   162→    { x: 20,   z: 18.6,  r: 2.2, count: 20 },
+   163→    { x: 39.3, z: 28,    r: 2.0, count: 18 }
+   164→  ],
+   165→  scatteredBricks: 64,
+   166→
+   167→  // ------------------------------------------------------------ grass
+   168→  grassTufts: 900,
+   169→  // grass grows along sidewalk edges + cracks + rubble (yard hotspots)
+   170→  grassSpots: [
+   171→    [-6.2, 28], [-5.9, 20], [-6.3, 4], [-5.8, -8], [-6.1, -18], [-6.0, -30], [-5.6, -44],
+   172→    [6.2, 24], [6.0, 12], [6.3, -2], [5.9, -12], [6.2, -22], [6.0, -34], [5.7, -46],
+   173→    [-2.2, -6.5], [1.8, -15.8], [0.5, -26.4], [-3.5, 16.2], [2.8, 8.2], [-1.2, -38],
+   174→    [-4.6, 0], [4.4, 4], [-3.0, 27], [3.6, 18], [0.2, -44], [-4.2, -34], [4.9, -26],
+   175→    // district yards
+   176→    [-60, 20], [-50, -10], [-64, -30], [-52, -52], [-66, -78], [-38, -60],
+   177→    [52, 16], [64, -6], [56, -28], [66, -48], [24, -48], [-18, -56], [8, -76], [46, -30]
+   178→  ],
+   179→  bushes: [
+   180→    [-6.1, 24.5], [-6.3, 8], [-5.9, -12], [-6.2, -28], [-6.0, -42],
+   181→    [6.1, 18], [6.3, -6], [6.0, -20], [6.2, -38], [-5.7, 30], [5.8, 28], [4.9, -30],
+   182→    // districts
+   183→    [47.6, 24], [47.6, 2], [47.6, -18], [60.5, 10], [68, -22], [48, -34],
+   184→    [-47.6, 26], [-47.6, -12], [-64, 8], [-36, -44], [-66, -44], [34, -46], [-30, -52]
+   185→  ],
+   186→
+   187→  // -------------------------------------------------------------- trees
+   188→  trees: [
+   189→    { file: 'maple.glb',       position: [-7.0, 0, -34.0], height: 8.0,  rotY: 1.2 },
+   190→    { file: 'quiver_tree.glb', position: [6.8, 0, -28.0],  height: 5.5,  rotY: -0.8 },
+   191→    { file: 'maple.glb',       position: [-7.6, 0, 18.0],  height: 7.0,  rotY: 2.6 },
+   192→    { file: 'quiver_tree.glb', position: [7.2, 0, 2.0],    height: 4.5,  rotY: 0.4 },
+   193→    // district network
+   194→    { file: 'maple.glb',       position: [47.5, 0, 20.0],  height: 7.0,  rotY: 0.7 },
+   195→    { file: 'quiver_tree.glb', position: [62.0, 0, 2.0],   height: 5.0,  rotY: -1.1 },
+   196→    { file: 'maple.glb',       position: [68.0, 0, -16.0], height: 7.5,  rotY: 2.1 },
+   197→    { file: 'quiver_tree.glb', position: [50.0, 0, -20.0], height: 4.5,  rotY: 0.3 },
+   198→    { file: 'maple.glb',       position: [-68.0, 0, 26.0], height: 8.0,  rotY: 1.7 },
+   199→    { file: 'maple.glb',       position: [31.2, 0, -12.0], height: 6.5,  rotY: 0.9 },
+   200→    { file: 'quiver_tree.glb', position: [-31.2, 0, -12.0], height: 4.8, rotY: -0.5 },
+   201→    { file: 'quiver_tree.glb', position: [14.0, 0, -44.0], height: 5.2,  rotY: 1.9 },  // dead, danger
+   202→    { file: 'quiver_tree.glb', position: [-8.0, 0, -73.0], height: 5.8,  rotY: 2.4 }   // dead, danger
+   203→  ],
+   204→
+   205→  // -------------------------------------------------------- power poles
+   206→  // each pole gets a crossarm; cables span between consecutive entries
+   207→  poles: [
+   208→    { position: [5.7, 0, 0.0],    rotY: -0.06 },
+   209→    { position: [5.7, 0, -18.0],  rotY: 0.04 },
+   210→    { position: [5.7, 0, -36.0],  rotY: -0.03 },
+   211→    { position: [-5.7, 0, -8.0],  rotY: 0.05 },
+   212→    // West Ave
+   213→    { position: [-47.3, 0, 18.0], rotY: 0.02 },
+   214→    { position: [-47.3, 0, -6.0], rotY: -0.04 },
+   215→    { position: [-47.3, 0, -30.0], rotY: 0.05 },
+   216→    // East Ave
+   217→    { position: [47.3, 0, 18.0],  rotY: -0.03 },
+   218→    { position: [47.3, 0, -6.0],  rotY: 0.04 },
+   219→    { position: [47.3, 0, -30.0], rotY: -0.05 },
+   220→    // North Crossing
+   221→    { position: [-14.0, 0, 26.8], rotY: 1.5708 },
+   222→    { position: [14.0, 0, 26.8],  rotY: 1.5708 }
+   223→  ],
+   224→  // cable spans: pairs of pole indices, [sag, heightOffset, isBroken]
+   225→  cableSpans: [
+   226→    { a: 0, b: 1, sag: 0.9,  y: 6.2, broken: false },
+   227→    { a: 1, b: 2, sag: 1.1,  y: 6.2, broken: false },
+   228→    { a: 3, b: 1, sag: 1.35, y: 6.0, broken: true },  // sags low across the street
+   229→    { a: 4, b: 5, sag: 1.0,  y: 6.2, broken: false },
+   230→    { a: 5, b: 6, sag: 1.2,  y: 6.2, broken: true },
+   231→    { a: 7, b: 8, sag: 1.0,  y: 6.2, broken: false },
+   232→    { a: 8, b: 9, sag: 1.1,  y: 6.2, broken: false },
+   233→    { a: 10, b: 11, sag: 1.15, y: 6.2, broken: false }
+   234→  ],
+   235→
+   236→  // --------------------------------------------------------------- props
+   237→  props: {
+   238→    rustyBarrels: [
+   239→      { position: [-4.4, 0, 2.0],    rotY: 0.5,  upright: true },
+   240→      { position: [-3.5, 0.32, 3.4], rotY: 1.2,  upright: false },
+   241→      { position: [-49.0, 0, 10.0],  rotY: 0.9,  upright: true },   // military yard
+   242→      { position: [-50.5, 0.32, 11.2], rotY: 1.6, upright: false },
+   243→      { position: [-64.0, 0, -52.0], rotY: 0.2,  upright: true },   // industrial
+   244→      { position: [-35.0, 0, -66.0], rotY: 1.1,  upright: true },   // industrial yard
+   245→      { position: [10.0, 0, -70.0],  rotY: 0.7,  upright: true },   // danger
+   246→      { position: [11.4, 0.32, -71.0], rotY: 2.0, upright: false },
+   247→      { position: [44.0, 0, -28.5],  rotY: 0.4,  upright: true }    // east ave quarantine
+   248→    ],
+   249→    plasticBarrel: { position: [4.55, 0, -10.6], rotY: -0.3 },
+   250→    barrelCap:     { position: [4.15, 0.02, -9.6], rotY: 0.8 },
+   251→    ammoBoxes: [
+   252→      { position: [4.25, 1.03, -6.4],   rotY: 0.35, scale: 1.0 },  // on checkpoint wall
+   253→      { position: [-0.75, 0.92, -19.6], rotY: -0.5, scale: 1.0 },  // on barricade block
+   254→      { position: [-47.8, 1.03, 14.2],  rotY: 0.9,  scale: 1.0 },  // on military gate sandbags
+   255→      { position: [-57.5, 0, 4.0],      rotY: 1.2,  scale: 1.0 },  // barracks step
+   256→      { position: [-60.5, 0, -3.4],     rotY: 0.4,  scale: 1.0 },  // yard stack
+   257→      { position: [12.0, 0, -60.0],     rotY: 2.0,  scale: 1.0 }   // quarry wreck
+   258→    ],
+   259→    lantern: { position: [5.35, 2.72, 0.55], rotY: 2.4 },        // hanging from pole arm
+   260→    bust:    { position: [-5.9, 0, -16.0], rotY: 0.7 },          // on concrete pedestal
+   261→    brickWalls: [
+   262→      { position: [-5.75, 0, 9.5],   rotY: 0.12 },   // city
+   263→      { position: [-6.05, 0, -24.5], rotY: -0.18 },  // city
+   264→      { position: [47.8, 0, -2.0],   rotY: 0.1 },    // residential fence
+   265→      { position: [60.0, 0, 10.5],   rotY: 0.05 },   // residential fence
+   266→      { position: [66.0, 0, -20.0],  rotY: 1.5708 }, // residential fence
+   267→      { position: [-49.5, 0, -58.0], rotY: 0.2 },    // industrial
+   268→      { position: [-10.5, 0, -56.0], rotY: 0.15 }    // danger
+   269→    ],
+   270→    rat: { position: [-2.6, 0.05, 7.6], rotY: 2.2, length: 0.22 }, // little easter egg
+   271→    gloves: { position: [3.5, 1.01, -6.5], rotY: 2.35, size: 0.26 } // dropped on the checkpoint wall
+   272→  },
+   273→
+   274→  // ------------------------------------------------------ watchtowers
+   275→  // military lookout posts (built procedurally in props.js)
+   276→  watchtowers: [
+   277→    { position: [-50.5, 0, 18.0], rotY: 0.4 },
+   278→    { position: [-66.0, 0, -22.0], rotY: -0.8 }
+   279→  ],
+   280→
+   281→  // --------------------------------------------------- cargo containers
+   282→  // industrial dock shipping containers (procedural rusty boxes)
+   283→  containers: [
+   284→    { position: [-52.0, 0, -62.0], rotY: 0.12, color: 0x8a4a3a },
+   285→    { position: [-52.0, 0, -55.6], rotY: -0.08, color: 0x3e5a6a },
+   286→    { position: [-52.0, 2.6, -58.8], rotY: 0.06, color: 0x6a6a3a, stacked: true },
+   287→    { position: [-62.0, 0, -74.0], rotY: 1.5708, color: 0x5a4a6a },
+   288→    { position: [-62.0, 0, -79.5], rotY: 1.5708, color: 0x6a5a3a },
+   289→    { position: [-44.5, 0, -78.0], rotY: 0.3, color: 0x3a5a4a },
+   290→    { position: [-56.0, 0, -36.0], rotY: 0.02, color: 0x6a3a3a }
+   291→  ],
+   292→
+   293→  // ------------------------------------------------------------ buildings
+   294→  // v2 schema: { x, z, w, d, h, floors, rotY, seed }
+   295→  //   rotY 0        → facade faces +X (east)
+   296→  //   rotY Math.PI  → facade faces -X (west)
+   297→  //   rotY ±PI/2    → facade faces ∓Z (north/south)
+   298→  //   w = facade width, d = depth away from the facade line
+   299→  //   facadeZ: -1 | 1 → also put a facade texture on that ±Z wall
+   300→  buildings: [
+   301→    // ---- city core around Main Ave
+   302→    { x: -12.1, z: 29.5,  w: 9,    d: 10, h: 13.5, floors: 4, seed: 11, rotY: 0, facadeZ: -1 },
+   303→    { x: -13.5, z: 6.0,   w: 12,   d: 12, h: 16.5, floors: 5, seed: 22, rotY: 0, brokenRoof: true },
+   304→    { x: -11.5, z: -14.1, w: 21.8, d: 9,  h: 13.0, floors: 4, seed: 33, rotY: 0 },
+   305→    { x: -27.6, z: 6.0,   w: 12,   d: 10, h: 14.0, floors: 4, seed: 44, rotY: Math.PI, brokenRoof: true },
+   306→    { x: -27.1, z: -14.1, w: 21.8, d: 10, h: 12.0, floors: 4, seed: 45, rotY: Math.PI },
+   307→    { x: 12.5,  z: 6.0,   w: 12,   d: 11, h: 17.5, floors: 5, seed: 55, rotY: Math.PI, brokenRoof: true },
+   308→    { x: 11.5,  z: -14.1, w: 21.8, d: 9,  h: 13.5, floors: 4, seed: 66, rotY: Math.PI },
+   309→    { x: 12.0,  z: 29.5,  w: 9,    d: 10, h: 14.5, floors: 4, seed: 77, rotY: Math.PI, facadeZ: -1 },
+   310→    { x: 37.6,  z: 6.0,   w: 12,   d: 10, h: 15.0, floors: 5, seed: 78, rotY: 0 },
+   311→    { x: 37.1,  z: -14.1, w: 21.8, d: 9,  h: 12.5, floors: 4, seed: 79, rotY: 0 },
+   312→    // ---- shops row along the North Crossing (city north strip)
+   313→    { x: -26.8, z: 28.9,  w: 11.6, d: 7,  h: 9.0,  floors: 3, seed: 46, rotY: Math.PI / 2 },
+   314→    { x: -13.5, z: 28.9,  w: 13.6, d: 7,  h: 12.0, floors: 4, seed: 47, rotY: Math.PI / 2, brokenRoof: true },
+   315→    { x: 19.6,  z: 28.9,  w: 25.9, d: 7,  h: 8.0,  floors: 2, seed: 48, rotY: Math.PI / 2 },
+   316→    // ---- military zone (NW compound)
+   317→    { x: -57.0, z: 2.0,   w: 14,   d: 8,  h: 5.5,  floors: 1, seed: 91, rotY: 0 },
+   318→    { x: -57.0, z: -18.0, w: 14,   d: 8,  h: 5.5,  floors: 1, seed: 92, rotY: 0, brokenRoof: true },
+   319→    { x: -64.5, z: 29.5,  w: 9,    d: 7,  h: 7.0,  floors: 2, seed: 93, rotY: Math.PI / 2 },
+   320→    // ---- residential (NE)
+   321→    { x: 50.5,  z: 6.0,   w: 10,   d: 9,  h: 6.0,  floors: 2, seed: 81, rotY: Math.PI },
+   322→    { x: 50.5,  z: -14.1, w: 20,   d: 9,  h: 5.5,  floors: 1, seed: 82, rotY: Math.PI },
+   323→    { x: 52.0,  z: 28.9,  w: 10,   d: 7,  h: 6.0,  floors: 2, seed: 61, rotY: Math.PI / 2 },
+   324→    { x: 64.0,  z: 28.9,  w: 9,    d: 7,  h: 5.5,  floors: 1, seed: 62, rotY: Math.PI / 2 },
+   325→    { x: 63.7,  z: 6.0,   w: 10,   d: 8.6, h: 5.5,  floors: 1, seed: 83, rotY: 0 },
+   326→    { x: 63.7,  z: -14.0, w: 16,   d: 8.6, h: 6.0,  floors: 2, seed: 84, rotY: 0, brokenRoof: true },
+   327→    // ---- industrial docks (SW warehouses, facade toward West Ave)
+   328→    { x: -57.0, z: -46.0, w: 12,   d: 18, h: 10.0, floors: 1, seed: 95, rotY: 0 },
+   329→    { x: -57.0, z: -64.0, w: 14,   d: 18, h: 12.0, floors: 2, seed: 96, rotY: 0 },
+   330→    { x: -57.0, z: -80.0, w: 16,   d: 16, h: 9.0,  floors: 1, seed: 97, rotY: 0, brokenRoof: true },
+   331→    // ---- danger zone ruins (S)
+   332→    { x: -11.5, z: -46.0, w: 20,   d: 8,  h: 6.0,  floors: 2, seed: 101, rotY: 0, brokenRoof: true },
+   333→    { x: 11.5,  z: -46.0, w: 18,   d: 8,  h: 5.5,  floors: 2, seed: 102, rotY: Math.PI, brokenRoof: true },
+   334→    { x: -11.5, z: -70.0, w: 16,   d: 9,  h: 7.0,  floors: 2, seed: 103, rotY: 0, brokenRoof: true },
+   335→    { x: 37.0,  z: -46.0, w: 16,   d: 8,  h: 6.0,  floors: 2, seed: 104, rotY: 0, brokenRoof: true },
+   336→    { x: 11.5,  z: -72.0, w: 14,   d: 8,  h: 5.0,  floors: 1, seed: 105, rotY: Math.PI, brokenRoof: true },
+   337→    { x: 57.0,  z: -40.0, w: 16,   d: 8,  h: 5.5,  floors: 1, seed: 106, rotY: Math.PI, brokenRoof: true },
+   338→    { x: 57.0,  z: -64.0, w: 14,   d: 9,  h: 6.5,  floors: 2, seed: 107, rotY: Math.PI, brokenRoof: true },
+   339→    { x: 19.6,  z: -76.0, w: 20,   d: 10, h: 5.0,  floors: 1, seed: 108, rotY: 0, brokenRoof: true }
+   340→  ],
+   341→  facadeFaceX: 7.0, // legacy: X where main-street facades sit (converted rows)
+   342→
+   343→  // --------------------------------------------- M01 rescue safehouse
+   344→  // Enterable two-room house on the residential yard (south of the North
+   345→  // Cross street). Walls are obstacle rects [x0,z0,x1,z1]; the door gaps
+   346→  // between them are the ONLY way in — the AI routes through the door
+   347→  // waypoints, everything else slides along the walls.
+   348→  rescueHouse: {
+   349→    x: 30, z: -24, w: 10, d: 8, wallH: 3.3, seed: 301,
+   350→    doorFront: [27, -28],      // front door gap centre (south wall)
+   351→    doorRoom:  [29, -22.2],    // interior partition door (gap z -23.2..-21.8)
+   352→    hostage:   [32.5, -23.2],  // where the survivor hides
+   353→    // AI route nodes: partition door -> front room -> outside the front
+   354→    // door -> the two building corners, so the escort can walk around
+   355→    doors: [
+   356→      [29, -22.2],
+   357→      [27, -26.5],
+   358→      [27, -29.5],
+   359→      [23.6, -29.9],
+   360→      [36.3, -29.9]
+   361→    ],
+   362→    walls: [
+   363→      [25, -28.15, 26.2, -27.85],   // south, left of the front door
+   364→      [27.8, -28.15, 35, -27.85],   // south, right of the front door
+   365→      [25, -20.15, 35, -19.85],     // north
+   366→      [24.85, -28, 25.15, -20],     // west
+   367→      [34.85, -28, 35.15, -20],     // east
+   368→      [28.85, -28, 29.15, -23.2],   // partition, south of the room door
+   369→      [28.85, -21.8, 29.15, -20]    // partition, north of the room door
+   370→    ]
+   371→  },
+   372→
+   373→  // ------------------------------------------------------------- skyline
+   374→  skyline: {
+   375→    brokenTower: { position: [-17, 0, -80], size: [14, 36, 12], lean: 0.10 },
+   376→    plumes: [
+   377→      { position: [-17, 34, -80], rate: 1.0 },   // from broken tower top
+   378→      { position: [24, 26, -108], rate: 0.8 },
+   379→      { position: [-67, 26, -46], rate: 0.7 },   // industrial chimney
+   380→      { position: [57, 14, -64],  rate: 0.55 }   // danger zone fire-glow column
+   381→    ]
+   382→  },
+   383→
+   384→  /* ---------------------------------------------- zombie outbreak */
+   385→  zombies: {
+   386→    cap: [8, 11, 15],             // active zombies per quality tier
+   387→    spawnInterval: 5.5,            // seconds between spawns
+   388→    hp: 75,
+   389→    damage: [5, 10],               // per-hit range
+   390→    detectRange: 22,
+   391→    hearingRange: 45,
+   392→    attackRange: 1.9,
+   393→    attackCd: 1.25,
+   394→    chaseMin: 2.0,
+   395→    chaseMax: 3.4,
+   396→    spawnPoints: [
+   397→      // city core + main ave
+   398→      [-4, -30], [4, -30], [0, -48], [-3.2, -42], [5.9, 8], [-5.8, 22],
+   399→      [4.8, 18], [-4.9, -8], [2.5, 30], [-2.8, 14],
+   400→      // cross streets
+   401→      [-20, 18.7], [20, 19], [40, 19], [-40, 19],
+   402→      [-20, -31.7], [20, -31.7], [40, -31.7], [-40, -31.7],
+   403→      // avenues
+   404→      [-39.3, 5], [-39.3, -30], [39.3, -8], [39.3, -30],
+   405→      // alleys
+   406→      [-20.4, -15], [20.4, -15],
+   407→      // yards
+   408→      [-56, 12], [56, 2], [-40, -50], [30, -70], [-20, -60], [0, -70], [0, -82]
+   409→    ]
+   410→  },
+   411→
+   412→  /* ---------------------------------------------- arsenal
+   413→     price = store cost in Warzone Credits (0 = standard issue, everyone owns it).
+   414→     Weapon + upgrade purchases live in the ARMOURY store pane. */
+   415→  weapons: [
+   416→    {
+   417→      file: 'rifle.glb', name: '7.62 BOLT-ACTION', price: 0,
+   418→      auto: false, bolt: true, cooldown: 1.15, magSize: 5, reserve: 45, reserveMax: 90,
+   419→      reloadTime: 2.1, damage: 140, adsFov: 50, scope: true, scopeFov: 14,
+   420→      hipPosition: [0.26, -0.24, -0.5], adsPosition: [0.0, -0.128, -0.34],
+   421→      hipRotation: [0.02, -0.10, 0.02],
+   422→      recoilZ: 0.09, recoilX: 0.035, kickPitch: 0.028, kickYaw: 0.014,
+   423→      flashSize: 0.3, sound: 'gunshot', fitLength: 1.05
+   424→    },
+   425→    {
+   426→      file: 'gun_akm.glb', name: 'AKM 7.62', price: 800,
+   427→      auto: true, bolt: false, cooldown: 0.105, magSize: 30, reserve: 60, reserveMax: 180,
+   428→      reloadTime: 2.4, damage: 40, adsFov: 55,
+   429→      hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.118, -0.32],
+   430→      hipRotation: [0.02, -0.09, 0.02],
+   431→      recoilZ: 0.045, recoilX: 0.02, kickPitch: 0.011, kickYaw: 0.009,
+   432→      flashSize: 0.26, sound: 'rifleAuto', fitLength: 1.0
+   433→    },
+   434→    {
+   435→      file: 'gun_ar15.glb', name: 'AR-15 5.56', price: 1200,
+   436→      auto: true, bolt: false, cooldown: 0.092, magSize: 30, reserve: 90, reserveMax: 210,
+   437→      reloadTime: 2.2, damage: 34, adsFov: 55, adsZ: -0.8,
+   438→      hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.115, -0.32],
+   439→      hipRotation: [0.02, -0.09, 0.02],
+   440→      recoilZ: 0.04, recoilX: 0.018, kickPitch: 0.009, kickYaw: 0.007,
+   441→      flashSize: 0.24, sound: 'rifleAuto', fitLength: 1.0
+   442→    },
+   443→    {
+   444→      file: 'gun_rpg.glb', name: 'RPG-7', price: 2500,
+   445→      auto: false, bolt: false, cooldown: 2.4, magSize: 1, reserve: 3, reserveMax: 8,
+   446→      reloadTime: 3.2, damage: 0, adsFov: 60, projectile: true,
+   447→      hipPosition: [0.22, -0.26, -0.42], adsPosition: [0.0, -0.16, -0.3],
+   448→      hipRotation: [0.02, -0.08, 0.02],
+   449→      recoilZ: 0.12, recoilX: 0.05, kickPitch: 0.04, kickYaw: 0.02,
+   450→      flashSize: 0.5, sound: 'rpgLaunch', fitLength: 0.8, modelAdjust: [1.3, -0.05, 0.1, 0.3], adsZ: -1.1, adsY: -0.03
+   451→    },
+   452→    {
+   453→      proc: 'pistol', file: 'proc:pistol', name: 'M9 PISTOL', price: 400, oneHand: true,
+   454→      auto: false, bolt: false, cooldown: 0.17, magSize: 15, reserve: 60, reserveMax: 150,
+   455→      reloadTime: 1.5, damage: 30, adsFov: 62, spread: 0.006,
+   456→      hipPosition: [0.12, -0.2, -0.46], adsPosition: [0.0, -0.1, -0.34],
+   457→      hipRotation: [0.02, -0.08, 0.02],
+   458→      recoilZ: 0.05, recoilX: 0.022, kickPitch: 0.012, kickYaw: 0.008,
+   459→      flashSize: 0.18, sound: 'pistolShot', fitLength: 0.3, adsZ: -1.0, adsY: -0.07, modelAdjust: [1, 0, 0, 0.3]
+   460→    },
+   461→    {
+   462→      proc: 'smg', file: 'proc:smg', name: 'MP5 SMG', price: 1000,
+   463→      auto: true, bolt: false, cooldown: 0.07, magSize: 32, reserve: 96, reserveMax: 224,
+   464→      reloadTime: 2.0, damage: 22, adsFov: 56, spread: 0.012,
+   465→      hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.112, -0.32],
+   466→      hipRotation: [0.02, -0.09, 0.02],
+   467→      recoilZ: 0.03, recoilX: 0.014, kickPitch: 0.007, kickYaw: 0.006,
+   468→      flashSize: 0.2, sound: 'smgShot', fitLength: 0.72, adsZ: -0.95, adsY: -0.1, modelAdjust: [1, 0, 0, 0.12]
+   469→    },
+   470→    {
+   471→      proc: 'shotgun', file: 'proc:shotgun', name: 'PUMP SHOTGUN', price: 1800,
+   472→      auto: false, bolt: false, cooldown: 0.85, magSize: 6, reserve: 24, reserveMax: 54,
+   473→      reloadTime: 2.6, damage: 26, pellets: 9, spread: 0.055, adsFov: 58,
+   474→      hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.112, -0.32],
+   475→      hipRotation: [0.02, -0.09, 0.02],
+   476→      recoilZ: 0.1, recoilX: 0.04, kickPitch: 0.03, kickYaw: 0.012,
+   477→      flashSize: 0.4, sound: 'shotgunShot', fitLength: 1.0, adsZ: -0.8, adsY: -0.1
+   478→    }
+   479→  ],
+   480→
+   481→  /* ---------------------------------------------- ammo pickups */
+   482→  ammoPickups: {
+   483→    amount: 30,
+   484→    healAmount: 40,
+   485→    respawnDelay: 30,
+   486→    points: [
+   487→      // medkits
+   488→      { x: 1.2,   z: 20.5,  type: 'medkit', size: 0.5 },
+   489→      { x: -4.2,  z: -14.0, type: 'medkit', size: 0.5 },
+   490→      { x: 18,    z: -31.7, type: 'medkit', size: 0.5 },
+   491→      { x: -39.3, z: 4,     type: 'medkit', size: 0.5 },
+   492→      { x: 39.3,  z: -14,   type: 'medkit', size: 0.5 },
+   493→      { x: -52.0, z: 4,     type: 'medkit', size: 0.5 },
+   494→      { x: 4.5,   z: -44,   type: 'medkit', size: 0.5 },
+   495→      { x: 0,     z: -66,   type: 'medkit', size: 0.5 },
+   496→      // city core
+   497→      { x: 3.0,  z: -7.4,  type: 'ammo', size: 0.55 },
+   498→      { x: -3.1, z: 13.1,  type: 'mags', size: 0.42 },
+   499→      { x: 0.6,  z: -21.6, type: 'ammo', size: 0.5 },
+   500→      { x: -0.9, z: 9.2,   type: 'mags', size: 0.42 },
+   501→      // cross streets
+   502→      { x: -20,  z: 18.7,  type: 'ammo', size: 0.5 },
+   503→      { x: 20,   z: 18.7,  type: 'mags', size: 0.42 },
+   504→      // west ave
+   505→      { x: -39.3, z: 20,   type: 'ammo', size: 0.5 },
+   506→      { x: -39.3, z: -14,  type: 'mags', size: 0.42 },
+   507→      // east ave + residential
+   508→      { x: 39.3, z: 20,    type: 'mags', size: 0.42 },
+   509→      { x: 55.0, z: -8,    type: 'ammo', size: 0.5 },
+   510→      // military yard
+   511→      { x: -52.0, z: 10,   type: 'ammo', size: 0.5 },
+   512→      // industrial
+   513→      { x: -39.3, z: -46,  type: 'ammo', size: 0.5 },
+   514→      // danger zone
+   515→      { x: 0,    z: -58,   type: 'ammo', size: 0.55 },
+   516→      { x: 26.0, z: -59.3, type: 'mags', size: 0.42 },
+   517→      { x: -2.0, z: -74,   type: 'mags', size: 0.42 }
+   518→    ]
+   519→  },
+   520→
+   521→  /* ---------------------------------------------- truck */
+   522→  truck: {
+   523→    position: [1.6, 0, 27.0], rotY: 2.79, length: 5.1,   // angled, facing down-street
+   524→    maxFwd: 13, maxRev: 5, accel: 7.5
+   525→  },
+   526→
+   527→  /* ---------------------------------------------- apocalypse dressing */
+   528→  fires: [
+   529→    { pos: [-2.9, 0.1, 6.4],    size: 0.85 },
+   530→    { pos: [3.3, 0.05, -16.3],  size: 0.7 },
+   531→    { pos: [-4.7, 0.05, -22.6], size: 0.6 },
+   532→    // danger zone + districts
+   533→    { pos: [2.8, 0.05, -52.0],  size: 1.0 },
+   534→    { pos: [-3.5, 0.05, -66.0], size: 0.8 },
+   535→    { pos: [28.0, 0.05, -63.0], size: 0.7 },
+   536→    { pos: [-18.0, 0.05, -45.0], size: 0.6 },
+   537→    { pos: [47.8, 0.05, -30.0], size: 0.7 },
+   538→    { pos: [-56.0, 0.05, -30.0], size: 0.6 }
+   539→  ],
+   540→  burntCars: [
+   541→    { pos: [-4.6, 0, 17.0],  rotY: 0.7 },
+   542→    { pos: [4.9, 0, -40.0],  rotY: -0.9 },
+   543→    { pos: [55.0, 0, 20.0],  rotY: 1.2 },   // residential
+   544→    { pos: [20.0, 0, -68.0], rotY: 0.4 },   // danger yard
+   545→    { pos: [-64.0, 0, -40.0], rotY: -0.6 }  // industrial yard
+   546→  ],
+   547→  // quarantine lines + district gates (gaps left for movement)
+   548→  roadblocks: [
+   549→    { pos: [0, 0, -45.5],     rotY: 0.06,    blocks: [[-2.1, 0.15], [-0.4, -0.2], [1.2, 0.1], [2.6, -0.1]] },
+   550→    { pos: [0, 0, -70.0],     rotY: -0.08,   blocks: [[-2.4, 0.1], [-0.6, -0.15], [1.5, 0.12], [2.9, -0.05]] },
+   551→    { pos: [-39.3, 0, -45.5], rotY: 1.5708, blocks: [[-2.1, 0.15], [-0.4, -0.2], [1.2, 0.1], [2.6, -0.1]] },
+   552→    { pos: [39.3, 0, -45.5],  rotY: 1.5708,  blocks: [[-2.1, 0.15], [-0.4, -0.2], [1.2, 0.1], [2.6, -0.1]] },
+   553→    { pos: [12.0, 0, -59.3],  rotY: 1.5708,  blocks: [[-2.4, 0.1], [-0.6, -0.15], [1.5, 0.12], [2.9, -0.05]] },
+   554→    { pos: [-39.3, 0, 28.0],  rotY: 1.5708,  blocks: [[-1.8, 0.1], [0.2, -0.12], [2.2, 0.08]] }  // military gate
+   555→  ],
+   556→
+   557→  // ---------------------------------------------------------- weapon
+   558→  weapon: {
+   559→    file: 'rifle.glb',
+   560→    hipPosition: [0.26, -0.24, -0.5],
+   561→    hipRotation: [0.02, -0.10, 0.02],
+   562→    adsPosition: [0.0, -0.128, -0.34],
+   563→    // FP arms (fingerless gloves), mounted inside the gun group so they
+   564→    // inherit every pose/sway/recoil/bolt motion.
+   565→    armsFile: 'arms.glb',
+   566→    armsRotation: [-1.5708, 0, -0.10], // fingers forward, slight natural cant
+   567→    armsPosition: [0.02, -0.18, 0.10],
+   568→    armsScale: 0.95,
+   569→    armsAdsOffset: [0.02, -0.15, 0.03], // drop arms out of the eye line in ADS
+   570→    adsFov: 50,
+   571→    hipFov: 65,
+   572→    magSize: 5,
+   573→    reserveAmmo: 45,
+   574→    fireCooldown: 1.15,     // bolt-action rhythm
+   575→    reloadTime: 2.1,
+   576→    damageRange: 120
+   577→  },
+   578→
+   579→  // ---------------------------------------------------------- quality
+   580→  quality: {
+   581→    // tier multipliers: [low, med, high]
+   582→    pixelRatioMul: [0.6, 0.8, 1.0],
+   583→    pixelRatioCap: 1.6,
+   584→    shadowMapSize: [512, 1024, 2048],
+   585→    smokeSprites: [10, 16, 22],
+   586→    godRays: [false, false, true],
+   587→    muzzleLight: [false, true, true],
+   588→    grassMul: [0.45, 0.75, 1.0],
+   589→    ivyMul: [0.5, 0.8, 1.0]
+   590→  }
+   591→};
+   592→
+   593→/* ---------------------------------------------- armoury upgrades (store)
+   594→ * Per-weapon DMG+ / MAG+ levels bought with credits. Applied to the live
+   595→ * CONFIG.weapons defs from a stored { [idx]: { dmg, mag } } map — every
+   596→ * reader (weapon sim, loadout cards, co-op payloads) sees the same numbers.
+   597→ * Levels: DMG +12% each, MAG/reserve +25% each, 3 levels max. */
+   598→export const UPGRADE_MAX = 3;
+   599→export const UPGRADE_COSTS = [400, 700, 1100];   // credits per level
+   600→
+   601→export function applyWeaponUpgrades(defs, upg = {}) {
+   602→  for (let i = 0; i < defs.length; i++) {
+   603→    const def = defs[i];
+   604→    if (!def._base) {
+   605→      def._base = {
+   606→        damage: def.damage, magSize: def.magSize,
+   607→        reserve: def.reserve, reserveMax: def.reserveMax
+   608→      };
+   609→    }
+   610→    const u = upg[i] || {};
+   611→    const m = 1 + 0.25 * (u.mag || 0);
+   612→    def.damage = Math.round(def._base.damage * (1 + 0.12 * (u.dmg || 0)));
+   613→    def.magSize = Math.round(def._base.magSize * m);
+   614→    def.reserve = Math.round(def._base.reserve * m);
+   615→    def.reserveMax = Math.round(def._base.reserveMax * m);
+   616→  }
+   617→}
+   618→
