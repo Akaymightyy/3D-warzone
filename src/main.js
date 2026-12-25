@@ -23,6 +23,8 @@ import { buildWorld } from './world/index.js';
 import { Apache } from './world/apache.js';
 import { MLRS } from './world/mlrs.js';
 import { buildEffects } from './world/effects.js';
+import { buildPortFx } from './world/port-fx.js';
+import { GamepadInput } from './player/gamepad.js';
 import { applyControlLayout } from './ui/controls-editor.js';
 import { createSupplies } from './player/supplies.js';
 import { createGrenades } from './player/grenades.js';
@@ -351,7 +353,7 @@ function adoptCloudOps(prof) {
 }
 
 /* ------------------------------------------------------------- boot */
-let fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
+let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, houses, portFx;
 
 (async () => {
   hud.setProgress(0.05, 'growing the overgrown district...');
@@ -383,6 +385,7 @@ let fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   hud.setProgress(0.52, 'burning the wreckage...');
   effects = buildEffects(scene, quality);
   game.obstacles.push(...effects.obstacles);
+  portFx = (CONFIG.portFx && !/[?&]nofx\b/.test(location.search)) ? buildPortFx(scene, quality, CONFIG.portFx) : null;   // Salvage Yard: burning stacks + black smoke
 
   // batch the static world (sky and smoke move, so they stay as they are)
   mergeStatic(scene, scene.children.filter((o) => o !== camera && !o.isLight && !o.userData.dynamic), world.shootables);
@@ -717,6 +720,7 @@ let fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
 
   hud.setProgress(0.88, 'arming operator...');
   controls = new FPControls(camera, renderer.domElement, game.obstacles, hud);
+  pad = new GamepadInput({ controls, game, hud });
   window.__controls = controls;      // E2E/integration test hook (crouch/slide/jump)
   game.playerPos = controls.position;
   game.controls = controls;
@@ -1088,6 +1092,7 @@ let fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.elapsedTime;
+    pad?.update(dt);
 
     // freeze the game while the rotate-your-device screen is up
     const sideways = !portraitPhone.matches;
@@ -1108,6 +1113,7 @@ let fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
         if (k['KeyA'] || k['ArrowLeft']) steer -= 1;
         if (k['KeyD'] || k['ArrowRight']) steer += 1;
         if (controls.joy.active) { throttle += -controls.joy.y; steer += controls.joy.x; }
+        throttle += -controls.pad.y; steer += controls.pad.x;                 // gamepad left stick
         if (hud.driveFwd) throttle += 1;                       // touch pedals
         if (hud.driveBack) throttle -= 1;
         throttle = THREE.MathUtils.clamp(throttle, -1, 1);
@@ -1220,6 +1226,7 @@ let fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, houses;
     burnShared.uTime.value = t;
     world.wreckfx.update(dt, t);
     effects.update(dt, t);
+    portFx?.update(dt, t, camera, renderer);
     world.lights.followPlayer(game.playerPos.x, game.playerPos.z);
     hud.setStats(game.kills, game.survived);
     hud.setDistrict(districtAt(game.playerPos.x, game.playerPos.z));

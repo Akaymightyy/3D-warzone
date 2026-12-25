@@ -40,7 +40,11 @@ export function controlRows(touch) {
   ] : [
     ['WASD', 'Move'], ['MOUSE', 'Look'], ['LMB / RMB', 'Fire / Aim'], ['R', 'Reload'],
     ['Q', 'Lock on zombie'], ['1-4', 'Weapons'], ['E', 'Truck in / out'], ['SHIFT', 'Sprint'],
-    ['H', 'Medkit'], ['G', 'Frag grenade']
+    ['H', 'Medkit'], ['G', 'Frag grenade'],
+    // Xbox / standard gamepad (src/player/gamepad.js)
+    ['PAD STICKS', 'L move · R look'], ['PAD RT / LT', 'Fire / Aim'], ['PAD A / B', 'Jump / Crouch'],
+    ['PAD X / Y', 'Reload / Swap gun'], ['PAD LB / RB', 'Lock on / Grenade'],
+    ['PAD L3 / R3', 'Sprint / Knife'], ['PAD D-UP', 'Truck in / out'], ['PAD START', 'Pause']
   ];
   return rows.map(([k, v]) => `<div class="kr"><b>${k}</b><span>${v}</span></div>`).join('');
 }

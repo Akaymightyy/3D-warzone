@@ -29,6 +29,7 @@ export class FPControls {
     );
     this.velocity = new THREE.Vector3();
     this.keys = {};
+    this.pad = { x: 0, y: 0, sprint: false };   // gamepad: left stick + L3 sprint (src/player/gamepad.js)
     this.enabled = false;
     this.bobPhase = 0;
     this.groundY = 0;              // foot height (stairs/floors/roofs)
@@ -64,7 +65,7 @@ export class FPControls {
       // Ctrl: CoD-style — sprinting+moving first presses trigger the slide,
       // otherwise it toggles crouch. Slide keeps its dedicated C key.
       if (e.code === 'ControlLeft') {
-        const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.hud?.sprintToggle) && Math.hypot(this._in.ix, this._in.iz) > 0.15;
+        const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.hud?.sprintToggle || this.pad.sprint) && Math.hypot(this._in.ix, this._in.iz) > 0.15;
         if (!(sprinting && this.slide())) this.toggleCrouch();
       }
       if (e.code === 'KeyE' && this.onInteract) this.onInteract();
@@ -166,7 +167,7 @@ export class FPControls {
 
   lock() {
     if (this.isTouch) { this.enabled = true; return; }
-    this.dom.requestPointerLock?.();
+    this.dom.requestPointerLock?.()?.catch?.(() => {});   // refused without a mouse click (gamepad resume): fine, the pad does not need it
     this.enabled = true;
   }
 
@@ -222,7 +223,7 @@ export class FPControls {
     this.camera.position.set(this.position.x, this.position.y, this.position.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0);
     this.enabled = true;
-    if (!this.isTouch) this.dom.requestPointerLock?.();
+    if (!this.isTouch) this.dom.requestPointerLock?.()?.catch?.(() => {});
   }
 
   get sliding() { return this.slideT > 0; }
@@ -263,12 +264,13 @@ export class FPControls {
     if (this.keys['KeyA'] || this.keys['ArrowLeft']) ix -= 1;
     if (this.keys['KeyD'] || this.keys['ArrowRight']) ix += 1;
     if (this.joy.active) { ix += this.joy.x; iz += this.joy.y; }
+    ix += this.pad.x; iz += this.pad.y;
     const il = Math.hypot(ix, iz);
     if (il > 1) { ix /= il; iz /= il; }
     this._in.ix = ix; this._in.iz = iz;
     this.slideCd = Math.max(0, this.slideCd - dt);
 
-    const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.hud.sprintToggle) && il > 0.15 && !this.crouched;
+    const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.hud.sprintToggle || this.pad.sprint) && il > 0.15 && !this.crouched;
     const speed = (sprinting ? W.sprintSpeed : W.walkSpeed) * (this.sprintMult || 1)
       * (this.crouched ? W.crouchSpeedMult : 1);
 

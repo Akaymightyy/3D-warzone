@@ -378,6 +378,20 @@ export const LAYOUT = {
     ]
   },
 
+  // burning container stacks: flames + embers + black smoke columns (src/world/port-fx.js).
+  // Each fire sits on the roof of a 3-high stack (top = 7.77 m) — pure dressing, GPU-animated.
+  portFx: {
+    wind: [0.9, 0.35],
+    fires: [
+      { x: -18.2, y: 7.85, z: -64, size: 2.0 },
+      { x: 24.35, y: 7.85, z: -64, size: 2.3 },
+      { x: -12.05, y: 7.85, z: 4, size: 2.0 },
+      { x: -36, y: 7.85, z: -15.4, size: 2.2 },
+      { x: 36, y: 7.85, z: -2.8, size: 2.0 },
+      { x: 12.05, y: 5.25, z: -64, size: 1.8 }
+    ]
+  },
+
   containerStairs: [
     { x: -29.5, z: -42.6, w: 1.8, len: 4.4, rotY: Math.PI,  rise: 2.59 },  // NW: up to RowA west
     { x: 29.5,  z: -42.6, w: 1.8, len: 4.4, rotY: Math.PI,  rise: 2.59 },  // NE: up to RowA east
@@ -394,7 +408,7 @@ export const KEYS = ['mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spaw
   'props', 'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'brokenSlabs', 'fallenLog',
   'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires',
   'burntCars', 'rubbleSpots', 'scatteredBricks', 'ammoPickups', 'zombies', 'containers',
-  'containerStairs', 'portProps'];
+  'containerStairs', 'portProps', 'portFx'];
 
 /* ------------------------------------------------------------ extras */
 

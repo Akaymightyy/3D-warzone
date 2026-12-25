@@ -216,3 +216,12 @@
 .hm-lv .xpb { width: 54px; height: 5px; background: rgba(255,255,255,.15); display: inline-block; }
 .hm-lv .xpb i { display: block; height: 100%; width: 0; background: #ffd36a; }
 @media (max-height: 420px) { .hm-lv em { font-size: 9px; } .hm-lv .xpb { width: 34px; } }
+
+/* INSTALL button (src/pwa.js): floats bottom-right of the home screen, above the zone label */
+.hm-install { position: absolute; z-index: 4; right: calc(18px + env(safe-area-inset-right, 0px)); bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+  background: rgba(255,154,46,.16); border: 1px solid #ff9a2e; color: #ffb866; font: inherit; font-weight: 800;
+  letter-spacing: .1em; font-size: clamp(10px, 2.8vh, 13px); padding: 0 16px; height: clamp(26px, 8vh, 38px); cursor: pointer; white-space: nowrap; }
+.hm-install:hover { background: rgba(255,154,46,.32); color: #fff; }
+.hm-install[hidden] { display: none; }
+.pwa-tip { position: fixed; z-index: 99999; right: 18px; bottom: 90px; max-width: min(340px, 86vw); padding: 12px 14px; background: rgba(12,16,18,.96);
+  border: 1px solid #ff9a2e; color: #fff; font-size: 13px; line-height: 1.4; box-shadow: 0 6px 24px rgba(0,0,0,.6); cursor: pointer; }
