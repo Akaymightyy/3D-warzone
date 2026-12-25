@@ -1,0 +1,699 @@
+     1→/**
+     2→ * ALLIED SOLDIERS — friendly AI squad (Ironcast patrol + campaign).
+     3→ *
+     4→ * Each soldier is the RAIDER operator body (buildSoldier) with the shared
+     5→ * Locomotion rig, so they walk/run like the player's third-person body.
+     6→ * Behaviour: patrol their post, follow the player once assigned (USE near
+     7→ * them), engage zombies with hitscan shots + tracers, take cover behind
+     8→ * obstacle circles when hurt, and react to attackers. The player issues
+     9→ * squad commands (FOLLOW / HOLD / REGROUP) with the G key or the squad chip.
+    10→ *
+    11→ * Perf budget: max 6 soldiers, staggered target scans, distance-based
+    12→ * update throttling, no per-frame allocations in the hot path.
+    13→ */
+    14→import * as THREE from 'three';
+    15→import { CONFIG } from '../config.js';
+    16→import { isWalkable } from '../world/nav.js';
+    17→import { collideBody, insideRect, steerAround } from '../world/collide.js';
+    18→import { buildSoldier } from '../ui/opview.js';
+    19→import { ActorAnim } from './actoranim.js';
+    20→
+    21→const V = THREE.Vector3;
+    22→const STATE = { PATROL: 0, FOLLOW: 1, HOLD: 2, REGROUP: 3, COVER: 4, DEAD: 5 };
+    23→const CMD_TEXT = { follow: 'FOLLOW', hold: 'HOLD POSITION', regroup: 'REGROUP' };
+    24→
+    25→/** shared walk step: wall detour via steerAround + axis slide + escape */
+    26→function walkStep(owner, body, tx, tz, speed, dt, radius) {
+    27→  const dxr = tx - body.pos.x, dzr = tz - body.pos.z;
+    28→  const dr = Math.hypot(dxr, dzr);
+    29→  if (dr < 0.12) return false;
+    30→  const trapped = !isWalkable(body.pos.x, body.pos.z)
+    31→    || insideRect(owner.game.obstacles, body.pos.x, body.pos.z, radius);
+    32→  // pick a via around walls when the direct line is blocked (kept ~0.4 s
+    33→  // so the chosen side sticks — re-picking every frame flip-flops)
+    34→  let gx = tx, gz = tz;
+    35→  if (!trapped) {
+    36→    body._viaT = (body._viaT ?? 0) - dt;
+    37→    if (body._viaT <= 0 || !body._via) {
+    38→      body._viaT = 0.4;
+    39→      body._via = steerAround(owner.game.obstacles, body.pos, { x: tx, z: tz }, radius);
+    40→    }
+    41→    if (body._via) {
+    42→      if (Math.hypot(body._via[0] - body.pos.x, body._via[1] - body.pos.z) < 1.25) body._via = null;
+    43→      else { gx = body._via[0]; gz = body._via[1]; }
+    44→    }
+    45→  }
+    46→  const dx = gx - body.pos.x, dz = gz - body.pos.z;
+    47→  const d = Math.hypot(dx, dz) || 1e-6;
+    48→  const step = Math.min(speed * dt, d);
+    49→  let nx = body.pos.x + (dx / d) * step;
+    50→  let nz = body.pos.z + (dz / d) * step;
+    51→  if (!trapped && !isWalkable(nx, nz)) {      // slide along the blocked axis
+    52→    if (isWalkable(nx, body.pos.z)) { nz = body.pos.z; }
+    53→    else if (isWalkable(body.pos.x, nz)) { nx = body.pos.x; }
+    54→    else return false;
+    55→  }
+    56→  body.pos.x = nx; body.pos.z = nz;
+    57→  collideBody(owner.game.obstacles, body.pos, radius, body.pos.y || 0);   // walls + props are solid
+    58→  body.yaw = Math.atan2(dx, dz);
+    59→  return true;
+    60→}
+    61→
+    62→/* military posts per zone: patrol loops (walkable spots inside the base) */
+    63→const POSTS = {
+    64→  ironcast: [
+    65→    { spot: [18, -16], loop: [[18, -16], [26, -18], [26, -13], [18, -13]] },      // HQ compound
+    66→    { spot: [0, 22],   loop: [[0, 22], [-8, 22], [-8, 30], [0, 30]] },            // gate checkpoint
+    67→    { spot: [-20, -30], loop: [[-20, -30], [-40, -30], [-40, -36], [-20, -36]] }, // motor pool
+    68→    { spot: [-14, -44], loop: [[-14, -44], [-24, -48], [-24, -40]] },             // hangar
+    69→    { spot: [40, -36], loop: [[40, -36], [54, -36], [54, -42], [40, -42]] },      // training yard
+    70→    { spot: [16, 12],  loop: [[16, 12], [22, 12], [22, 6], [16, 6]] }             // armory bunker
+    71→  ]
+    72→};
+    73→
+    74→/* pooled tracer streaks (additive planes stretched along the shot) */
+    75→function buildTracers(scene) {
+    76→  const mat = new THREE.MeshBasicMaterial({
+    77→    color: 0xffd9a0, transparent: true, opacity: 0.85,
+    78→    blending: THREE.AdditiveBlending, depthWrite: false
+    79→  });
+    80→  const pool = [];
+    81→  for (let i = 0; i < 8; i++) {
+    82→    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.035), mat.clone());
+    83→    m.visible = false;
+    84→    scene.add(m);
+    85→    pool.push({ m, life: 0 });
+    86→  }
+    87→  return pool;
+    88→}
+    89→
+    90→export class Soldiers {
+    91→  /** @param ctx { scene, game, audio } */
+    92→  constructor(ctx) {
+    93→    this.scene = ctx.scene;
+    94→    this.game = ctx.game;
+    95→    this.audio = ctx.audio;
+    96→    this.soldiers = [];
+    97→    this.cmd = 'hold';            // squad order for assigned soldiers
+    98→    this.tracers = buildTracers(this.scene);
+    99→    this._v = new V();
+   100→    this._v2 = new V();
+   101→    this._scanT = 0;
+   102→    this.chip = null;
+   103→    this._buildChip();
+   104→  }
+   105→
+   106→  /* --------------------------------------------- squad command chip + button */
+   107→  _buildChip() {
+   108→    const wrap = document.createElement('div');
+   109→    wrap.style.cssText = 'position:fixed;left:calc(14px + env(safe-area-inset-left));top:52px;z-index:30;display:none;flex-direction:column;gap:5px;pointer-events:none';
+   110→    const label = document.createElement('div');
+   111→    label.id = 'squadChip';
+   112→    label.style.cssText = 'background:rgba(8,12,10,.72);border:1px solid rgba(120,200,140,.5);color:#9fe0a8;'
+   113→      + 'font:700 10px/1 system-ui;letter-spacing:.14em;padding:6px 9px;border-radius:3px;width:max-content';
+   114→    const btn = document.createElement('button');
+   115→    btn.id = 'squadCmd';
+   116→    btn.style.cssText = 'background:rgba(8,12,10,.72);border:1px solid rgba(120,200,140,.5);color:#cfe8d2;'
+   117→      + 'font:700 10px/1 system-ui;letter-spacing:.14em;padding:7px 9px;border-radius:3px;width:max-content;pointer-events:auto';
+   118→    btn.textContent = 'SQUAD: HOLD';
+   119→    btn.addEventListener('click', () => this.cycleCommand());
+   120→    wrap.append(label, btn);
+   121→    document.body.appendChild(wrap);
+   122→    this.chip = wrap;
+   123→    this.chipLabel = label;
+   124→    this.chipBtn = btn;
+   125→    addEventListener('keydown', (e) => {
+   126→      if (e.code === 'KeyG' && !e.repeat && this.assignedCount() > 0
+   127→        && !this.game.paused && !this.game.dead && this.game.mode === 'walk') this.cycleCommand();
+   128→    });
+   129→  }
+   130→
+   131→  _updateChip() {
+   132→    const n = this.assignedCount();
+   133→    const alive = this.soldiers.filter((s) => s.state !== STATE.DEAD).length;
+   134→    this.chip.style.display = alive > 0 ? 'flex' : 'none';
+   135→    if (!alive) return;
+   136→    this.chipLabel.textContent = `SQUAD ${n}/${alive} — ${n ? CMD_TEXT[this.cmd] : 'ON POST'}`;
+   137→    this.chipBtn.style.display = n ? 'block' : 'none';
+   138→    this.chipBtn.textContent = `SQUAD: ${CMD_TEXT[this.cmd]}`;
+   139→  }
+   140→
+   141→  cycleCommand() {
+   142→    if (this.assignedCount() === 0) return;
+   143→    this.cmd = this.cmd === 'follow' ? 'hold' : this.cmd === 'hold' ? 'regroup' : 'follow';
+   144→    for (const s of this.soldiers) {
+   145→      if (!s.assigned || s.state === STATE.DEAD) continue;
+   146→      if (this.cmd === 'follow') { s.state = STATE.FOLLOW; s.spot = null; }
+   147→      if (this.cmd === 'hold') { s.state = STATE.HOLD; s.spot = s.pos.clone(); }
+   148→      if (this.cmd === 'regroup') {
+   149→        s.state = STATE.REGROUP;
+   150→        s.spot = this._playerPos().clone();
+   151→      }
+   152→    }
+   153→    this.game.hud?.notify?.(`SQUAD: ${CMD_TEXT[this.cmd]}`);
+   154→    this._updateChip();
+   155→  }
+   156→
+   157→  /* --------------------------------------------------------------- spawn */
+   158→  /** one soldier body (cloned per spawn, model cached inside buildSoldier) */
+   159→  async _makeBody() {
+   160→    const body = await buildSoldier('military', CONFIG.weapons[0]);
+   161→    body.traverse((o) => {
+   162→      if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; }
+   163→    });
+   164→    return body;
+   165→  }
+   166→
+   167→  /** spawn a soldier on a military post (or at an exact spot for missions) */
+   168→  async spawn(x, z, opts = {}) {
+   169→    if (!opts.force && this.soldiers.filter((s) => s.state !== STATE.DEAD).length >= 6) return null;
+   170→    let body = null;
+   171→    try { body = await this._makeBody(); } catch { return null; }
+   172→    const post = opts.post || null;
+   173→    const s = {
+   174→      body,
+   175→      pos: new V(x, 0, z),
+   176→      yaw: 0,
+   177→      hp: opts.hp ?? 140,
+   178→      maxHp: opts.hp ?? 140,
+   179→      state: opts.follow ? STATE.FOLLOW : STATE.PATROL,
+   180→      assigned: !!opts.follow,
+   181→      loop: post ? post.loop.map((p) => new V(p[0], 0, p[1])) : null,
+   182→      li: 0,
+   183→      spot: null,
+   184→      target: null,
+   185→      threat: null,
+   186→      shotCd: 1 + Math.random(),
+   187→      scanCd: Math.random() * 0.4,
+   188→      meleeCd: 0,
+   189→      coverT: 0,
+   190→      hurtT: 0,
+   191→      deadT: 0,
+   192→      mag: 12, reloadT: 0, magFx: -1, vault: null, vaultCd: 0, duckT: 0, duckCd: 0, duckSide: 1,
+   193→      gSpeed: 0,
+   194→      anim: null, _useBaked: false
+   195→    };
+   196→    body.position.set(x, 0, z);
+   197→    body.visible = true;
+   198→    this.scene.add(body);
+   199→    this.soldiers.push(s);
+   200→    // baked clip layer (s_idle/walk/run/sprint/crouch/aim/shoot/reload/hit/
+   201→    // die retargeted onto this operator's rig) REPLACES the procedural
+   202→    // Locomotion rig once loaded; the rig stays as fallback so nothing
+   203→    // breaks if the JSON fetch fails
+   204→    if (body.userData.animRig) {
+   205→      const anim = new ActorAnim(body, body.userData.animRig, 's');
+   206→      anim.ready.then((a) => { if (a && a.ok) s._useBaked = true; });
+   207→      s.anim = anim;
+   208→    }
+   209→    // a green indicator above friendly soldiers (readable in a crowd)
+   210→    const mark = new THREE.Mesh(
+   211→      new THREE.OctahedronGeometry(0.13),
+   212→      new THREE.MeshBasicMaterial({ color: 0x59c46a, transparent: true, opacity: 0.85,
+   213→        blending: THREE.AdditiveBlending, depthWrite: false }));
+   214→    mark.position.y = 2.15;
+   215→    body.add(mark);
+   216→    this._updateChip();
+   217→    return s;
+   218→  }
+   219→
+   220→  /** fill the zone's military posts with patrolling soldiers */
+   221→  async spawnZoneSquad(zoneId) {
+   222→    const posts = POSTS[zoneId] || [];
+   223→    for (const p of posts) await this.spawn(p.spot[0], p.spot[1], { post: p });
+   224→  }
+   225→
+   226→  reset() {
+   227→    for (const s of this.soldiers) this.scene.remove(s.body);
+   228→    this.soldiers.length = 0;
+   229→    this.cmd = 'hold';
+   230→    this._updateChip();
+   231→  }
+   232→
+   233→  /** redeploy: revive the fallen and top everyone up */
+   234→  healAll() {
+   235→    for (const s of this.soldiers) {
+   236→      if (s.state === STATE.DEAD) {
+   237→        s.state = s.assigned ? STATE.FOLLOW : STATE.PATROL;
+   238→        s.deadT = 0;
+   239→        s.body.position.y = 0;
+   240→        if (s._useBaked && s.anim) s.anim.reset();   // drop the death clamp, stand back up
+   241→        else s.body.userData.rig?.setDown(false);
+   242→      }
+   243→      s.hp = s.maxHp;
+   244→    }
+   245→    this._updateChip();
+   246→  }
+   247→
+   248→  /* --------------------------------------------------------- interaction */
+   249→  /** unassigned, alive soldier within USE range of the player */
+   250→  recruitAvail() {
+   251→    const p = this._playerPos();
+   252→    for (const s of this.soldiers) {
+   253→      if (s.state === STATE.DEAD || s.assigned) continue;
+   254→      if (s.pos.distanceTo(p) < 2.6) return s;
+   255→    }
+   256→    return null;
+   257→  }
+   258→
+   259→  doRecruit() {
+   260→    const s = this.recruitAvail();
+   261→    if (!s) return false;
+   262→    s.assigned = true;
+   263→    s.state = this.cmd === 'follow' ? STATE.FOLLOW : STATE.HOLD;
+   264→    s.spot = s.state === STATE.HOLD ? s.pos.clone() : null;
+   265→    this.audio.pickupBlip?.();
+   266→    this.game.hud?.notify?.('SOLDIER ASSIGNED — G TO CHANGE ORDERS');
+   267→    this._updateChip();
+   268→    return true;
+   269→  }
+   270→
+   271→  assignedCount() {
+   272→    return this.soldiers.filter((s) => s.assigned && s.state !== STATE.DEAD).length;
+   273→  }
+   274→
+   275→  _playerPos() {
+   276→    const g = this.game;
+   277→    const drv = (g.mode === 'drive' && (g.driveVeh || g.truck)) || null;
+   278→    return drv ? drv.pos : g.playerPos;
+   279→  }
+   280→
+   281→  /** soldier took a hit: react to the attacker, run for cover when badly hurt */
+   282→  damage(s, amount, src) {
+   283→    if (!s || s.state === STATE.DEAD) return;
+   284→    s.hp -= amount;
+   285→    s.hurtT = 0.5;
+   286→    if (src && s.hp > 0) this.duck(s, { x: src.x - s.pos.x, z: src.z - s.pos.z });
+   287→    if (s._useBaked && s.anim) s.anim.hurt(false);   // flinch (never interrupts shoot/reload/death)
+   288→    if (src && s.state !== STATE.COVER) s.threat = src.clone ? src.clone() : new V(src.x, 0, src.z);
+   289→    if (s.hp <= 0) {
+   290→      s.hp = 0;
+   291→      s.state = STATE.DEAD;
+   292→      s.assigned = false;
+   293→      if (s._useBaked && s.anim) s.anim.die();   // baked fall + clamp, the pose stays
+   294→      else s.body.userData.rig?.setDown(true);
+   295→      this.game.hud?.notify?.('SOLDIER DOWN');
+   296→      this._updateChip();
+   297→    } else if (s.hp < s.maxHp * 0.4 && s.threat) {
+   298→      s.state = STATE.COVER;
+   299→      s.coverT = 5;
+   300→    }
+   301→  }
+   302→
+   303→  /* ------------------------------------------------- reload + mag drop */
+   304→  /** start the baked reload; the spent magazine drops out of the support hand mid-clip */
+   305→  reloadNow(s) {
+   306→    s.mag = 12; s.reloadT = 2.3; s.magFx = 0.45;
+   307→    s.anim?.reload();
+   308→  }
+   309→
+   310→  _handBone(s) {
+   311→    if (s._handL !== undefined) return s._handL;
+   312→    let found = null;
+   313→    s.body.traverse((o) => { if (!found && o.isBone && /(left.?hand|hand.?l\b|hand_l|l.?hand)$/i.test(o.name.replace(/[:.]/g, '_'))) found = o; });
+   314→    return (s._handL = found);
+   315→  }
+   316→
+   317→  _dropMag(s) {
+   318→    if (!this._mags) {
+   319→      this._mags = [];
+   320→      const g = new THREE.BoxGeometry(0.045, 0.17, 0.085);
+   321→      const m = new THREE.MeshStandardMaterial({ color: 0x1b1d1f, roughness: 0.55, metalness: 0.6 });
+   322→      for (let i = 0; i < 14; i++) {
+   323→        const mesh = new THREE.Mesh(g, m); mesh.visible = false; mesh.castShadow = false;
+   324→        this.scene.add(mesh);
+   325→        this._mags.push({ mesh, v: new V(), life: 0, spin: new V() });
+   326→      }
+   327→    }
+   328→    const f = this._mags.find((q) => q.life <= 0) || this._mags[0];
+   329→    const h = this._handBone(s);
+   330→    if (h) h.getWorldPosition(f.mesh.position);
+   331→    else f.mesh.position.set(s.pos.x + Math.sin(s.yaw) * 0.3, 1.0, s.pos.z + Math.cos(s.yaw) * 0.3);
+   332→    f.v.set((Math.random() - 0.5) * 0.7, 0.4, (Math.random() - 0.5) * 0.7);
+   333→    f.spin.set((Math.random() - 0.5) * 9, 0, (Math.random() - 0.5) * 9);
+   334→    f.mesh.rotation.set(0, s.yaw, 0);
+   335→    f.life = 5; f.mesh.visible = true; f.mesh.material.opacity = 1;
+   336→    this.game.audio?.magDrop?.();
+   337→  }
+   338→
+   339→  _tickMags(dt) {
+   340→    if (!this._mags) return;
+   341→    for (const f of this._mags) {
+   342→      if (f.life <= 0) continue;
+   343→      f.life -= dt;
+   344→      f.v.y -= 9.8 * dt;
+   345→      f.mesh.position.addScaledVector(f.v, dt);
+   346→      f.mesh.rotation.x += f.spin.x * dt; f.mesh.rotation.z += f.spin.z * dt;
+   347→      if (f.mesh.position.y < 0.06) {                       // hit the ground: one bounce, then rest
+   348→        f.mesh.position.y = 0.06;
+   349→        if (Math.abs(f.v.y) > 1.2) { f.v.y *= -0.3; f.v.x *= 0.5; f.v.z *= 0.5; f.spin.multiplyScalar(0.4); }
+   350→        else { f.v.set(0, 0, 0); f.spin.set(0, 0, 0); f.mesh.rotation.x = Math.PI / 2; }
+   351→      }
+   352→      if (f.life <= 0) f.mesh.visible = false;
+   353→    }
+   354→  }
+   355→
+   356→  /* -------------------------------------------------------- vault / climb */
+   357→  /** a low prop (sandbags, barricade, log) dead ahead while walking: mantle over it */
+   358→  _tryVault(s) {
+   359→    if (s.vault || s.vaultCd > 0 || !s.anim?.has('climb')) return false;
+   360→    const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
+   361→    for (const o of this.game.obstacles) {
+   362→      if (!o.low || o.rect) continue;
+   363→      const dx = o.x - s.pos.x, dz = o.z - s.pos.z, d = Math.hypot(dx, dz);
+   364→      if (d > o.r + 0.85 || d < 0.01) continue;
+   365→      if ((dx * fx + dz * fz) / d < 0.7) continue;            // must be straight ahead
+   366→      const dist = o.r * 2 + 1.0;                              // land on the far side
+   367→      const tx = s.pos.x + (dx / d) * (d + o.r + 0.55), tz = s.pos.z + (dz / d) * (d + o.r + 0.55);
+   368→      if (!isWalkable(tx, tz) || insideRect(this.game.obstacles, tx, tz, 0.5)) continue;
+   369→      s.vault = { t: 0, dur: 0.95, fx: s.pos.x, fz: s.pos.z, tx, tz };
+   370→      s.vaultCd = 2.5;
+   371→      s.anim.climb(0.63 / 0.95);
+   372→      return true;
+   373→    }
+   374→    return false;
+   375→  }
+   376→
+   377→  /* ------------------------------------------------------ duck / dodge */
+   378→  /** a round just passed close: squat and sidestep out of the line of fire */
+   379→  duck(s, dir) {
+   380→    if (!s || s.state === STATE.DEAD || s.duckCd > 0) return false;
+   381→    s.duckT = 0.9 + Math.random() * 0.5;
+   382→    s.duckCd = 2.2;
+   383→    const side = dir ? Math.sign(dir.x * Math.cos(s.yaw) - dir.z * Math.sin(s.yaw)) || 1 : 1;
+   384→    s.duckSide = Math.random() < 0.25 ? -side : side;
+   385→    return true;
+   386→  }
+   387→
+   388→  /* --------------------------------------------------------------- AI */
+   389→  /** cheap line-of-sight: segment vs obstacle circles (nearest 24) */
+   390→  _losBlocked(a, b) {
+   391→    const obs = this.game.obstacles;
+   392→    const dx = b.x - a.x, dz = b.z - a.z;
+   393→    const len2 = dx * dx + dz * dz || 1e-6;
+   394→    let checked = 0;
+   395→    for (const o of obs) {
+   396→      if (checked++ > 24) break;
+   397→      if (o.rect) continue;
+   398→      const t = Math.max(0, Math.min(1, ((o.x - a.x) * dx + (o.z - a.z) * dz) / len2));
+   399→      const cx = a.x + dx * t - o.x, cz = a.z + dz * t - o.z;
+   400→      if (cx * cx + cz * cz < o.r * o.r) return true;
+   401→    }
+   402→    return false;
+   403→  }
+   404→
+   405→  /** nearest zombie or hostile robot worth shooting (range + LOS), staggered */
+   406→  _findTarget(s) {
+   407→    let best = null, bd = 48, robot = false;
+   408→    const chest = this._v.set(s.pos.x, 1.4, s.pos.z);
+   409→    for (const z of this.game.zombieTargets()) {
+   410→      const d = Math.hypot(z.pos.x - s.pos.x, z.pos.z - s.pos.z);
+   411→      if (d < bd) { best = z; bd = d; robot = false; }
+   412→    }
+   413→    for (const r of this.game.robotTargets?.() || []) {
+   414→      const d = Math.hypot(r.pos.x - s.pos.x, r.pos.z - s.pos.z);
+   415→      if (d < bd) { best = r; bd = d; robot = true; }
+   416→    }
+   417→    if (best) {
+   418→      const zp = this._v2.set(best.pos.x, 1.0, best.pos.z);
+   419→      if (this._losBlocked(chest, zp)) return null;
+   420→    }
+   421→    s.targetIsRobot = robot;
+   422→    return best;
+   423→  }
+   424→
+   425→  /**
+   426→   * World position of the barrel tip of the gun this soldier is actually holding (null until his rig is ready).
+   427→   * The rifle's body is its longest mesh; its long axis (in the mesh's own space) has the stock at one end and the
+   428→   * muzzle at the other, and the muzzle is the end that sits farther from the soldier's body.
+   429→   */
+   430→  _gunMuzzle(s, out) {
+   431→    const gun = s.body?.userData?.gunInfo?.gun;
+   432→    if (!gun) return null;
+   433→    gun.updateWorldMatrix(true, true);
+   434→    let body = gun.userData._body;
+   435→    if (body === undefined) {
+   436→      let best = null, bl = 0;
+   437→      gun.traverse((o) => {
+   438→        if (!o.isMesh || !o.geometry) return;
+   439→        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+   440→        const sz = o.geometry.boundingBox.getSize(new V());
+   441→        const L = Math.max(sz.x, sz.y, sz.z);
+   442→        if (L > bl) { bl = L; best = { mesh: o, axis: sz.x >= sz.y && sz.x >= sz.z ? 0 : sz.y >= sz.z ? 1 : 2 }; }
+   443→      });
+   444→      body = gun.userData._body = best;
+   445→    }
+   446→    if (!body) return null;
+   447→    const bb = body.mesh.geometry.boundingBox;
+   448→    const a = (this._ma ||= new V()).copy(bb.min), b = (this._mb ||= new V()).copy(bb.max);
+   449→    const ca = bb.getCenter(this._mc ||= new V());
+   450→    const A = body.axis === 0 ? 'x' : body.axis === 1 ? 'y' : 'z';
+   451→    a.copy(ca); a[A] = bb.min[A]; b.copy(ca); b[A] = bb.max[A];
+   452→    a.applyMatrix4(body.mesh.matrixWorld); b.applyMatrix4(body.mesh.matrixWorld);
+   453→    const da = Math.hypot(a.x - s.pos.x, a.z - s.pos.z), db = Math.hypot(b.x - s.pos.x, b.z - s.pos.z);
+   454→    return out.copy(da > db ? a : b);
+   455→  }
+   456→
+   457→  _shoot(s, z, dt) {
+   458→    const muzzle = this._gunMuzzle(s, this._v)
+   459→      || this._v.set(s.pos.x + Math.sin(s.yaw) * 0.35, 1.42, s.pos.z + Math.cos(s.yaw) * 0.35);
+   460→    const aim = this._v2.set(z.pos.x, 1.0, z.pos.z);
+   461→    const dir = aim.clone().sub(muzzle);
+   462→    const dist = dir.length();
+   463→    dir.normalize();
+   464→    // slight spread so soldiers are not laser turrets
+   465→    dir.x += (Math.random() - 0.5) * 0.04;
+   466→    dir.z += (Math.random() - 0.5) * 0.04;
+   467→    dir.normalize();
+   468→    this.audio.gunshot?.();
+   469→    this._tracer(muzzle, muzzle.clone().addScaledVector(dir, Math.min(dist, 40)));
+   470→    // hitscan: nearest zombie along the ray within 1.05 m
+   471→    let hit = null, bestT = 42;
+   472→    for (const q of this.game.zombieTargets()) {
+   473→      const vx = q.pos.x - muzzle.x, vz = q.pos.z - muzzle.z;
+   474→      const t = vx * dir.x + vz * dir.z;
+   475→      if (t <= 0.4 || t >= bestT) continue;
+   476→      const perp = Math.hypot(vx - dir.x * t, vz - dir.z * t);
+   477→      if (perp < 1.0) { hit = q; bestT = t; }
+   478→    }
+   479→    if (hit) {
+   480→      const at = new V(muzzle.x + dir.x * bestT, 1.1, muzzle.z + dir.z * bestT);
+   481→      if (s.targetIsRobot) this.game.robotHit(hit, 20, at);
+   482→      else this.game.zombieDamage(hit, 24, at);
+   483→    } else {
+   484→      this.game.zombieMgr?.alert(s.pos);   // gunfire draws attention
+   485→    }
+   486→  }
+   487→
+   488→  _tracer(a, b) {
+   489→    const t = this.tracers.find((x) => x.life <= 0) || this.tracers[0];
+   490→    const len = a.distanceTo(b);
+   491→    if (len < 0.3) return;              // degenerate shot: skip (avoids NaN quaternion)
+   492→    t.m.position.copy(a).add(b).multiplyScalar(0.5);
+   493→    t.m.scale.set(len, 1, 1);
+   494→    t.m.quaternion.setFromUnitVectors(new V(1, 0, 0), b.clone().sub(a).normalize());
+   495→    t.m.visible = true;
+   496→    t.m.material.opacity = 0.85;
+   497→    t.life = 0.07;
+   498→  }
+   499→
+   500→  /**
+   501→   * walk towards tx/tz; returns true when it moved. runs when far.
+   502→   * Bodies buried in a wall (bad cover pick, mission spawn) switch to
+   503→   * escape mode: they walk straight out and let collideBody slide them
+   504→   * through the nearest face instead of freezing forever.
+   505→   */
+   506→  _step(s, tx, tz, speed, dt) {
+   507→    return walkStep(this, s, tx, tz, speed, dt, 0.42);
+   508→  }
+   509→
+   510→  update(dt) {
+   511→    if (!this.soldiers.length) return;
+   512→    const p = this._playerPos();
+   513→    let chipDirty = false;
+   514→
+   515→    // tracers
+   516→    for (const t of this.tracers) {
+   517→      if (t.life > 0) {
+   518→        t.life -= dt;
+   519→        t.m.material.opacity = Math.max(0, t.life / 0.07) * 0.85;
+   520→        if (t.life <= 0) t.m.visible = false;
+   521→      }
+   522→    }
+   523→
+   524→    for (let i = 0; i < this.soldiers.length; i++) {
+   525→      const s = this.soldiers[i];
+   526→      const rig = s.body.userData.rig;
+   527→      const distP = Math.hypot(s.pos.x - p.x, s.pos.z - p.z);
+   528→
+   529→      if (s.stowed) continue;   // riding in the player's vehicle
+   530→
+   531→      // far soldiers tick at half rate (perf)
+   532→      const far = distP > 60;
+   533→      s.scanCd -= far ? dt * 0.5 : dt;
+   534→
+   535→      if (s.state === STATE.DEAD) {
+   536→        s.deadT += dt;
+   537→        s.body.position.y = -Math.min(0.25, Math.max(0, (s.deadT - 3) * 0.12));   // slowly sink after 3 s
+   538→        if (s._useBaked && s.anim) s.anim.update(far ? dt * 0.5 : dt);   // death clip finishes + clamps
+   539→        else rig?.update(far ? dt * 0.5 : dt, 0, 0);
+   540→        continue;
+   541→      }
+   542→
+   543→      // ---- melee pressure: zombies gnawing on the soldier
+   544→      s.meleeCd -= dt;
+   545→      if (s.meleeCd <= 0) {
+   546→        s.meleeCd = 0.9;
+   547→        let attacker = null;
+   548→        for (const z of this.game.zombieTargets()) {
+   549→          if (Math.hypot(z.pos.x - s.pos.x, z.pos.z - s.pos.z) < 1.7) { attacker = z; break; }
+   550→        }
+   551→        if (attacker) {
+   552→          this.damage(s, 9, attacker.pos);
+   553→          if (s.state === STATE.DEAD) { chipDirty = true; continue; }
+   554→        }
+   555→      }
+   556→      s.hurtT = Math.max(0, s.hurtT - dt);
+   557→      s.reloadT = Math.max(0, s.reloadT - dt);
+   558→      s.vaultCd = Math.max(0, s.vaultCd - dt);
+   559→      s.duckT = Math.max(0, s.duckT - dt);
+   560→      s.duckCd = Math.max(0, s.duckCd - dt);
+   561→      if (s.magFx > 0) { s.magFx -= dt; if (s.magFx <= 0) this._dropMag(s); }
+   562→
+   563→      // ---- target scan (staggered)
+   564→      if (s.scanCd <= 0) {
+   565→        s.scanCd = 0.35 + Math.random() * 0.15;
+   566→        s.target = this._findTarget(s);
+   567→      }
+   568→
+   569→      // ---- shooting while a target is live (any state except DEAD)
+   570→      s.shotCd -= dt;
+   571→      if (s.target && s.shotCd <= 0 && distP < 70 && s.reloadT <= 0) {
+   572→        const ty = Math.atan2(s.target.pos.x - s.pos.x, s.target.pos.z - s.pos.z);
+   573→        let dy = ty - s.yaw;
+   574→        dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+   575→        const facing = Math.abs(dy) <= 0.3;
+   576→        if (!facing) {                       // not facing the target yet: turn first, then fire
+   577→          s.yaw += dy * 0.6;
+   578→          s.shotCd = 0.07;
+   579→        } else {
+   580→        s.shotCd = 0.55 + Math.random() * 0.25;
+   581→        s.yaw += dy * 0.55;
+   582→        if (s._useBaked && s.anim) {
+   583→          s.mag -= 1;
+   584→          if (s.mag <= 0) this.reloadNow(s);   // dry: eject the spent mag, seat a fresh one
+   585→          else if (s.gSpeed < 0.35) s.anim.shoot();   // fire from the aimed stance
+   586→        }
+   587→        this._shoot(s, s.target, dt);
+   588→        }
+   589→      }
+   590→
+   591→      // ---- movement by state (a reloading soldier plants his feet)
+   592→      if (s.vault) {                 // mid-vault: carry the body over the prop (hop arc), ignore walking AI
+   593→        const v = s.vault; v.t += dt;
+   594→        const k = Math.min(1, v.t / v.dur), e = k * k * (3 - 2 * k);
+   595→        s.pos.x = v.fx + (v.tx - v.fx) * e; s.pos.z = v.fz + (v.tz - v.fz) * e;
+   596→        s.body.position.set(s.pos.x, Math.sin(Math.PI * k) * 0.28, s.pos.z);
+   597→        s.body.rotation.y = s.yaw + Math.PI;
+   598→        s.anim.update(dt); s.body.userData.aimArms?.();
+   599→        if (k >= 1) { s.vault = null; s.anim._finT = 0; s.anim._loco = ''; }
+   600→        continue;
+   601→      }
+   602→      const reloc = s._useBaked && s.reloadT > 0;
+   603→      let moved = false, speed = 2.7;
+   604→      const ducking = s._useBaked && s.duckT > 0 && !reloc;
+   605→      if (ducking) {   // crouched sidestep across the line of fire
+   606→        const sx = Math.cos(s.yaw) * s.duckSide, sz = -Math.sin(s.yaw) * s.duckSide;
+   607→        const nx = s.pos.x + sx * 1.5 * dt, nz = s.pos.z + sz * 1.5 * dt;
+   608→        if (isWalkable(nx, nz) && !insideRect(this.game.obstacles, nx, nz, 0.5)) { s.pos.x = nx; s.pos.z = nz; moved = true; speed = 1.5; }
+   609→      }
+   610→      if (s.state === STATE.PATROL && s.loop) {
+   611→        const w = s.loop[s.li];
+   612→        if (!reloc && this._step(s, w.x, w.z, 2.2, dt)) { moved = true; speed = 2.2; }
+   613→        else if (Math.hypot(s.pos.x - w.x, s.pos.z - w.z) < 0.7) {
+   614→          s.li = (s.li + 1) % s.loop.length;
+   615→        }
+   616→      } else if (s.state === STATE.FOLLOW) {
+   617→        const d = distP;
+   618→        if (d > 2.4 && !reloc) {
+   619→          speed = d > 9 ? 6.6 : 3.4;
+   620→          moved = this._step(s, p.x, p.z, speed, dt);
+   621→        }
+   622→      } else if (s.state === STATE.REGROUP) {
+   623→        if (distP > 2.2 && !reloc) { moved = this._step(s, s.spot?.x ?? p.x, s.spot?.z ?? p.z, 6.4, dt); }
+   624→        else { s.state = STATE.HOLD; chipDirty = true; }
+   625→      } else if (s.state === STATE.HOLD) {
+   626→        if (s.spot) {
+   627→          const d = Math.hypot(s.pos.x - s.spot.x, s.pos.z - s.spot.z);
+   628→          if (d > 0.5 && !reloc) moved = this._step(s, s.spot.x, s.spot.z, 4.6, dt);
+   629→        }
+   630→      } else if (s.state === STATE.COVER) {
+   631→        s.coverT -= dt;
+   632→        if (!s.coverSpot && s.threat) {
+   633→          // hop behind the nearest obstacle circle away from the threat
+   634→          let best = null, bq = Infinity;
+   635→          for (const o of this.game.obstacles) {
+   636→            if (o.rect || o.r > 3.4) continue;
+   637→            const away = (o.x - s.threat.x) * (o.x - s.pos.x) + (o.z - s.threat.z) * (o.z - s.pos.z);
+   638→            if (away <= 0) continue;
+   639→            const d = Math.hypot(o.x - s.pos.x, o.z - s.pos.z);
+   640→            if (d < 14 && d < bq) { bq = d; best = o; }
+   641→          }
+   642→          if (best) {
+   643→            const dx = best.x - s.threat.x, dz = best.z - s.threat.z;
+   644→            const l = Math.hypot(dx, dz) || 1;
+   645→            const cxx = best.x + (dx / l) * (best.r + 0.7), czz = best.z + (dz / l) * (best.r + 0.7);
+   646→            // only take cover spots that are actually standable
+   647→            if (isWalkable(cxx, czz) && !insideRect(this.game.obstacles, cxx, czz, 0.6)) {
+   648→              s.coverSpot = new V(cxx, 0, czz);
+   649→            } else s.coverSpot = null;
+   650→          } else s.coverSpot = null;
+   651→        }
+   652→        if (s.coverSpot && !reloc) {
+   653→          moved = this._step(s, s.coverSpot.x, s.coverSpot.z, 5.4, dt) || moved;
+   654→        }
+   655→        if (s.coverT <= 0 || !s.threat) {
+   656→          s.coverT = 0; s.coverSpot = null; s.threat = null;
+   657→          s.state = s.assigned ? STATE.FOLLOW : STATE.PATROL;
+   658→          chipDirty = true;
+   659→        }
+   660→      }
+   661→
+   662→      if (moved && s._useBaked && !ducking) this._tryVault(s);
+   663→      // ---- write transform + animation
+   664→      s.body.position.set(s.pos.x, 0, s.pos.z);
+   665→      s.body.rotation.y = s.yaw + Math.PI;   // rig faces -Z; yaw is +Z-forward
+   666→      if (s._useBaked && s.anim) {
+   667→        s.anim.update(far ? dt * 0.5 : dt);
+   668→        if (!s.anim.busy) {
+   669→          const g = moved ? speed : 0;
+   670→          if (g < 0.35 && s.target && distP < 45 && s.reloadT <= 0 && !ducking) {
+   671→            // standing with a live target: hold the rifle up and keep the
+   672→            // muzzle tracking him (play() is a no-op when already aiming)
+   673→            s.anim.play('aim', { fade: 0.16 });
+   674→            const ty = Math.atan2(s.target.pos.x - s.pos.x, s.target.pos.z - s.pos.z);
+   675→            let dy = ty - s.yaw;
+   676→            dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+   677→            s.yaw += dy * Math.min(1, 6 * dt);
+   678→            s.body.rotation.y = s.yaw + Math.PI;
+   679→          } else {
+   680→            s.anim.locomotion(g, {
+   681→              crouch: ducking || (s.state === STATE.COVER && g < 2.5),
+   682→              walkTop: 2.4, runTop: 5.6
+   683→            });
+   684→          }
+   685→        }
+   686→        // the clips animate the whole body but the gun is parented to the
+   687→        // holder: re-seat both hands on the rifle after every frame
+   688→        s.body.userData.aimArms?.();
+   689→      } else {
+   690→        rig?.update(far ? dt * 0.5 : dt, 0, moved ? (speed > 5 ? 6.8 : 3.2) : 0, speed > 5);
+   691→      }
+   692→      s.gSpeed = moved ? speed : 0;
+   693→    }
+   694→
+   695→    this._tickMags(dt);
+   696→    if (chipDirty) this._updateChip();
+   697→  }
+   698→}
+   699→
