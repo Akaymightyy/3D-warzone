@@ -17,8 +17,12 @@ const ownAuthHost = (() => {
     if (/^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname)) return false;
     // own host only where it is needed: the installed home-screen app (a normal browser tab works with the
     // standard Firebase address, which every Firebase project already has registered). ?fbauth=own forces it.
-    if (localStorage.getItem('wz.fbauth') === 'own') return true;
-    return !!(window.matchMedia?.('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone);
+    // ...and only on a phone/tablet: a PC's installed app signs in through the pop-up fine with the standard address,
+    // and our own host is only accepted by Google once its /__/auth/handler URL is listed in the Google Cloud OAuth
+    // client (otherwise: "Error 400: redirect_uri_mismatch").
+    const mobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent || '');
+    const standalone = !!(window.matchMedia?.('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone);
+    return mobile && (standalone || localStorage.getItem('wz.fbauth') === 'own');
   } catch { return false; }
 })();
 
