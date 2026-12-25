@@ -194,6 +194,14 @@ export class Dragon {
     return b ? b.getWorldPosition(out) : out.copy(this.root.position);
   }
 
+  /** lock-on aim point: the HEAD bone centre — head hits deal x2 damage and
+   *  the centre of the skull sphere sits on this bone; the mouth (lip) is the
+   *  lower edge of the head and makes long-range shots graze under. */
+  lockPoint(out) {
+    const b = this.bones.head_022;
+    return b ? b.getWorldPosition(out) : this._mouth(out);
+  }
+
   /* ---------------------------------------------------------------- update */
   update(dt, playerPos, playerAlive) {
     if (!this.loaded) return;

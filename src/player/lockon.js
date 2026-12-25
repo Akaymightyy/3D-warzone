@@ -5,11 +5,17 @@
  * the aim (assist weakens while you steer). Press LOCK again to release.
  * The lock drops when the zombie dies (it then picks the next one), leaves
  * range, or stays hidden behind cover.
+ *
+ * The BLACK DRAGON locks too: it counts as a target while alive, the bracket
+ * tracks its head (head hits deal x2), and it can be acquired from much
+ * further out than street zombies — it enters the arena from ~110 m away.
  */
 import * as THREE from 'three';
 
-const RANGE = 55;          // m, can acquire
-const KEEP_RANGE = 70;     // m, drop beyond this
+const RANGE = 55;          // m, can acquire (zombies)
+const KEEP_RANGE = 70;     // m, drop beyond this (zombies)
+const DRAGON_RANGE = 150;  // m, can acquire the dragon (it enters from ~110 m)
+const DRAGON_KEEP = 170;   // m, drop the dragon beyond this
 const CONE = 0.75;         // rad (~43 deg) half-angle for acquiring
 const RATE = 13;           // how fast the view glides onto the target
 const DEAD = 3;            // ZombieManager STATE.DEAD
@@ -40,7 +46,17 @@ export class LockOn {
     this.toast = null;
   }
 
-  _aimPoint(z, out) { return out.set(z.pos.x, 1.1, z.pos.z); }
+  _aimPoint(z, out) {
+    if (z.isDragon) return z.ref.lockPoint(out);     // the dragon's head centre, world space
+    return out.set(z.pos.x, 1.1, z.pos.z);
+  }
+
+  /** pseudo-target wrapper so the dragon rides the same lock/update/marker
+   *  path as zombies; hp/maxHp stay live via getters (the boss bleeds down). */
+  _dragonTarget(dr) {
+    return { isDragon: true, ref: dr, active: true, state: 1,
+      get hp() { return dr.hp; }, get maxHp() { return dr.maxHp; } };
+  }
 
   _visible(z, dist) {
     this._aimPoint(z, this._aim);
@@ -71,9 +87,26 @@ export class LockOn {
       if (ang > cone) continue;
       list.push({ z, dist, score: ang + dist * 0.004 });
     }
+    const dr = this._dragonCandidate(cone);
+    if (dr) list.push(dr);
     list.sort((a, b) => a.score - b.score);
     for (const c of list.slice(0, 4)) if (this._visible(c.z, c.dist)) return c.z;
     return null;
+  }
+
+  /** the BLACK DRAGON counts too — it orbits at ~36 m and dives in from
+   *  ~110 m, so it gets its own (much longer) acquire range, and beats the
+   *  street crowd when both are in the cone (score bonus). */
+  _dragonCandidate(cone) {
+    const dr = this.game.dragon;
+    if (!dr || !dr.alive || dr.dying || !dr.loaded) return null;
+    this._aimPoint(this._dragonTarget(dr), this._aim);
+    const d = this._v.copy(this._aim).sub(this._eye);
+    const dist = d.length();
+    if (dist > DRAGON_RANGE || dist < 0.5) return null;
+    const ang = Math.acos(THREE.MathUtils.clamp(d.normalize().dot(this._fwd), -1, 1));
+    if (ang > cone) return null;
+    return { z: this._dragonTarget(dr), dist, score: ang + dist * 0.004 - 0.35 };
   }
 
   toggle() {
@@ -107,7 +140,8 @@ export class LockOn {
     if (!z) return;
 
     this.camera.getWorldPosition(this._eye);
-    if (!z.active || z.state === DEAD) {          // killed: roll onto the next one
+    const gone = z.isDragon ? (!z.ref.alive || z.ref.dying) : (!z.active || z.state === DEAD);
+    if (gone) {                                   // killed: roll onto the next one
       const next = this._acquire(1.0);
       if (!next) { this.clear(); return; }
       this.target = z = next; this.blockT = 0;
@@ -115,7 +149,7 @@ export class LockOn {
     this._aimPoint(z, this._aim);
     const to = this._v.copy(this._aim).sub(this._eye);
     const dist = to.length();
-    if (dist > KEEP_RANGE) { this.clear(); return; }
+    if (dist > (z.isDragon ? DRAGON_KEEP : KEEP_RANGE)) { this.clear(); return; }
 
     this.losT -= dt;
     if (this.losT <= 0) {
