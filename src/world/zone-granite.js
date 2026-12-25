@@ -220,9 +220,9 @@ export const LAYOUT = {
   },
 
   zombies: {
-    capOverride: [15, 22, 28],
-    waveScale: 1.6,
-    horde: { every: 3, size: 14 },
+    capOverride: [11, 16, 21],
+    waveScale: 1.35,
+    horde: { every: 4, size: 12 },
     spawnPoints: [
       // streets
       [0, 32], [-3, 8], [3, -4], [0, -30], [-3, -66], [3, -86],

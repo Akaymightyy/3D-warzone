@@ -237,9 +237,9 @@ export const LAYOUT = {
   // ------------------------------------------------- zombie outbreak
   zombies: {
     // the base runs bigger hordes than the city zones
-    capOverride: [14, 20, 26],
-    waveScale: 1.5,
-    horde: { every: 3, size: 12 },
+    capOverride: [10, 15, 20],
+    waveScale: 1.3,
+    horde: { every: 4, size: 10 },
     spawnPoints: [
       // gate + artery
       [0, 32], [-4, 12], [4, 2], [0, -18], [-3, -60], [4, -84],

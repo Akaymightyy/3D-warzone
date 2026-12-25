@@ -36,8 +36,8 @@ export const CONFIG = {
   // ------------------------------------------------------------ play area
   world: {
     eyeHeight: 1.7,
-    walkSpeed: 4.6,
-    sprintSpeed: 7.2,
+    walkSpeed: 5.4,
+    sprintSpeed: 8.8,
     crouchSpeedMult: 0.45,   // crouch move speed = walkSpeed * this
     crouchDrop: 0.62         // eye-height drop while crouched (slide drops 0.95)
   },
@@ -383,16 +383,16 @@ export const CONFIG = {
 
   /* ---------------------------------------------- zombie outbreak */
   zombies: {
-    cap: [8, 11, 15],             // active zombies per quality tier
-    spawnInterval: 5.5,            // seconds between spawns
-    hp: 75,
-    damage: [5, 10],               // per-hit range
+    cap: [6, 9, 13],              // active zombies per quality tier
+    spawnInterval: 7.0,            // seconds between spawns
+    hp: 62,
+    damage: [3, 7],                // per-hit range
     detectRange: 22,
     hearingRange: 45,
     attackRange: 1.9,
-    attackCd: 1.25,
+    attackCd: 1.6,
     chaseMin: 2.0,
-    chaseMax: 3.4,
+    chaseMax: 3.0,
     spawnPoints: [
       // city core + main ave
       [-4, -30], [4, -30], [0, -48], [-3.2, -42], [5.9, 8], [-5.8, 22],

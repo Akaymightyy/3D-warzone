@@ -39,7 +39,9 @@ export function controlRows(touch) {
     ['SWAP', 'Switch weapon'], ['USE', 'Truck in / out'], ['NADE', 'Frag grenade']
   ] : [
     ['WASD', 'Move'], ['MOUSE', 'Look'], ['LMB / RMB', 'Fire / Aim'], ['R', 'Reload'],
-    ['Q', 'Lock on zombie'], ['1-4', 'Weapons'], ['E', 'Truck in / out'], ['SHIFT', 'Sprint'],
+    ['Q', 'Lock on zombie'], ['1-4', 'Weapons'], ['E', 'Truck in / out'],
+    ['SHIFT', 'RUN on/off (dodges attacks)'],
+    ['CTRL', 'Crouch'], ['C', 'Slide (big dodge)'], ['SPACE', 'Jump'],
     ['H', 'Medkit'], ['G', 'Frag grenade'],
     // Xbox / standard gamepad (src/player/gamepad.js)
     ['PAD STICKS', 'L move · R look'], ['PAD RT / LT', 'Fire / Aim'], ['PAD A / B', 'Jump / Crouch'],

@@ -211,9 +211,9 @@ export const LAYOUT = {
   },
 
   zombies: {
-    capOverride: [16, 22, 28],
-    waveScale: 1.7,
-    horde: { every: 2, size: 16 },   // the death zone hordes HARD
+    capOverride: [12, 17, 22],
+    waveScale: 1.45,
+    horde: { every: 3, size: 13 },   // still the death zone, but fair
     spawnPoints: [
       // lanes
       [0, 32], [-4, 4], [4, -12], [-4, -34], [4, -60], [0, -84],

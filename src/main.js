@@ -205,8 +205,21 @@ const game = {
     const rc = new THREE.Raycaster(new THREE.Vector3(x, y, z), dir, 0.05, len - 0.25);
     return rc.intersectObjects(weapon._solidTargets(), false).length === 0;
   },
+  /** sprint / slide = DODGE: a moving target is hard to claw. Zombies ask
+   *  this right before their strike lands; 'slide' evades more than 'sprint'. */
+  dodgeState() {
+    const ms = controls?.moveState;
+    if (!ms) return null;
+    if (ms.sliding) return 'slide';
+    if (ms.sprinting) return 'sprint';
+    return null;
+  },
+  onDodge() {
+    hud.notify('DODGED');
+  },
   damagePlayer(dmg, src) {
     if (this.dead || this.mode === 'drive' || this.mode === 'heli') return;
+    this._lastHurtT = this.survived;             // regen clock restarts
     // kevlar plate: soaks 60% of every hit while the vest holds
     const soak = Math.min(this.armor || 0, dmg * 0.6);
     if (soak > 0) {
@@ -1106,6 +1119,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
         game.survived += dt;
       } else if (game.mode === 'drive') {
         // driving input from keys/joystick (truck or HMMWV)
+        hud.setRun({});                          // no sprint chip behind the wheel
         const k = controls.keys;
         let throttle = 0, steer = 0;
         if (k['KeyW'] || k['ArrowUp']) throttle += 1;
@@ -1137,7 +1151,18 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
         weapon.update(dt, controls.moveState);
         tps.update(dt, camera, controls, weapon);
         fpbody?.update(camera, controls, weapon, tps.active || game._vmHidden || weapon.scoped || game.dead);
+        hud.setRun(controls.moveState);
         game.survived += dt;
+      }
+
+      // passive out-of-combat healing: 4 hp/s after 6 s without taking a hit
+      // (runs are long; a breather should get you back on your feet)
+      if (!game.dead && game.mode !== 'heli'
+          && game.survived - (game._lastHurtT ?? -99) > 6
+          && game.health > 0 && game.health < game.maxHealth) {
+        const nh = Math.min(game.maxHealth, game.health + 4 * dt);
+        if (Math.floor(nh) !== Math.floor(game.health)) hud.setHealth(nh);
+        game.health = nh;
       }
 
       zombieMgr.update(dt, game.playerPos, !game.dead);

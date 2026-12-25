@@ -87,6 +87,7 @@ export class HUD {
             <div class="abar" id="armorbar" hidden><div class="afill" id="armorfill"></div></div>
             <div class="hbar"><div class="hfill" id="hpFill"></div></div>
           </div>
+          <div class="runchip" id="runchip" hidden>RUN</div>
         </div>
         <div class="stats">
           <div class="stat kills">KILLS <b id="killCount">0</b></div>
@@ -149,6 +150,7 @@ export class HUD {
     this.wnameEl = document.getElementById('wname');
     this.hpNum = document.getElementById('hpNum');
     this.hpFill = document.getElementById('hpFill');
+    this.runChipEl = document.getElementById('runchip');
     this.armorBarEl = document.getElementById('armorbar');
     this.armorFillEl = document.getElementById('armorfill');
     this.killCountEl = document.getElementById('killCount');
@@ -346,6 +348,15 @@ export class HUD {
     const a = Math.max(0, Math.min(100, Math.round(v)));
     this.armorBarEl.hidden = a <= 0;
     this.armorFillEl.style.width = `${a}%`;
+  }
+
+  /** RUN indicator chip: armed (toggle on) or actively sprinting.
+   *  ms = controls.moveState; hidden while neither. */
+  setRun(ms) {
+    if (!this.runChipEl || !ms) return;
+    const on = !!(ms.runArmed || ms.sprinting);
+    this.runChipEl.hidden = !on;
+    this.runChipEl.classList.toggle('active', !!ms.sprinting);
   }
 
   setStats(kills, seconds) {

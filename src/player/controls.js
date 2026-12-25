@@ -29,6 +29,7 @@ export class FPControls {
     );
     this.velocity = new THREE.Vector3();
     this.keys = {};
+    this.sprintKey = false;        // SHIFT toggles run on PC (press once = run while moving)
     this.pad = { x: 0, y: 0, sprint: false };   // gamepad: left stick + L3 sprint (src/player/gamepad.js)
     this.enabled = false;
     this.bobPhase = 0;
@@ -58,6 +59,12 @@ export class FPControls {
     // ---------------- keyboard
     window.addEventListener('keydown', (e) => {
       this.keys[e.code] = true;
+      // SHIFT = run toggle on PC: one press arms the run, the next disarms it
+      // (no need to hold). Holding still works — a held key just arms once.
+      if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) {
+        this.sprintKey = !this.sprintKey;
+        this.onRunToggle && this.onRunToggle(this.sprintKey);
+      }
       if (e.code === 'KeyR' && this.onReload) this.onReload();
       if (e.code === 'Space') { this.jump(); e.preventDefault(); }
       if (e.code === 'KeyF' && this.onMelee) this.onMelee();
@@ -65,7 +72,7 @@ export class FPControls {
       // Ctrl: CoD-style — sprinting+moving first presses trigger the slide,
       // otherwise it toggles crouch. Slide keeps its dedicated C key.
       if (e.code === 'ControlLeft') {
-        const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.hud?.sprintToggle || this.pad.sprint) && Math.hypot(this._in.ix, this._in.iz) > 0.15;
+        const sprinting = (this.sprintKey || this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.hud?.sprintToggle || this.pad.sprint) && Math.hypot(this._in.ix, this._in.iz) > 0.15;
         if (!(sprinting && this.slide())) this.toggleCrouch();
       }
       if (e.code === 'KeyE' && this.onInteract) this.onInteract();
@@ -270,7 +277,7 @@ export class FPControls {
     this._in.ix = ix; this._in.iz = iz;
     this.slideCd = Math.max(0, this.slideCd - dt);
 
-    const sprinting = (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.hud.sprintToggle || this.pad.sprint) && il > 0.15 && !this.crouched;
+    const sprinting = (this.sprintKey || this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.hud.sprintToggle || this.pad.sprint) && il > 0.15 && !this.crouched;
     const speed = (sprinting ? W.sprintSpeed : W.walkSpeed) * (this.sprintMult || 1)
       * (this.crouched ? W.crouchSpeedMult : 1);
 
@@ -367,6 +374,7 @@ export class FPControls {
 
     this.moveState.moving = moving;
     this.moveState.sprinting = sprinting && this.slideT <= 0;
+    this.moveState.runArmed = !!(this.sprintKey || this.hud.sprintToggle || this.pad.sprint);
     this.moveState.sliding = this.slideT > 0;
     this.moveState.crouched = this.crouched;
     this.moveState.bobPhase = this.bobPhase;

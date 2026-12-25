@@ -619,11 +619,11 @@ export class ZombieManager {
     // new zones are brutal, but not on wave 1: the zone multiplier ramps in over the first 6 waves
     const ramp = Math.min(1, (w - 1) / 6);
     const scale = 1 + ((cfg.waveScale || 1) - 1) * ramp;
-    this.toSpawn = Math.round((6 + 3 * w) * scale);
+    this.toSpawn = Math.round((5 + 2.4 * w) * scale);
     // ...and fewer zombies on the field at once in the early waves (full cap from wave 5)
-    this.liveCap = Math.max(6, Math.round(this.cap * Math.min(1, 0.45 + 0.15 * w)));
-    this.tanksLeft = w % 3 === 0 ? 1 + Math.floor(w / 6) : 0;
-    this.supersLeft = w >= 3 ? (w >= 6 ? 2 : 1) : 0;   // brutes join from wave 3
+    this.liveCap = Math.max(5, Math.round(this.cap * Math.min(1, 0.4 + 0.12 * w)));
+    this.tanksLeft = w % 4 === 0 ? 1 + Math.floor(w / 8) : 0;
+    this.supersLeft = w >= 4 ? (w >= 7 ? 2 : 1) : 0;   // brutes join from wave 4
     this._horde = !!(cfg.horde && w >= 4 && w % cfg.horde.every === 0);
     if (this._horde) {
       this.toSpawn += cfg.horde.size || 10;
@@ -643,7 +643,7 @@ export class ZombieManager {
 
   _endWave() {
     this.wState = 'rest';
-    this.restT = 9;
+    this.restT = 12;      // longer breather between waves
     this.game.onWave?.({ type: 'clear', wave: this.wave });
   }
 
@@ -912,10 +912,18 @@ export class ZombieManager {
     return best;
   }
 
-  /** a strike lands: the local player takes it locally, a remote one via the server */
+  /** a strike lands: the local player takes it locally, a remote one via the server.
+   *  Sprint / slide DODGES: a fast-moving target slips the claw — slides evade
+   *  75% of strikes, full sprint 50% (checked at impact time, so running away
+   *  from a swing actually makes it miss). */
   _hurt(z, T, dmg) {
     if (!T) return;
-    if (!T.uid) this.game.damagePlayer(dmg, z.pos);
+    if (!T.uid) {
+      const dodge = this.game.dodgeState?.();
+      const chance = dodge === 'slide' ? 0.75 : dodge === 'sprint' ? 0.5 : 0;
+      if (chance > 0 && Math.random() < chance) { this.game.onDodge?.(z.pos); return; }
+      this.game.damagePlayer(dmg, z.pos);
+    }
     else this.game.zdmgTo?.(T.uid, Math.round(dmg));
   }
 

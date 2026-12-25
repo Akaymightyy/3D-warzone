@@ -173,6 +173,19 @@ canvas { touch-action: none; }
 }
 .hfill.critical { background: linear-gradient(90deg, #b04a32, #d97050); }
 .hstack { display: flex; flex-direction: column; gap: 3px; }
+/* RUN indicator: armed (dim) / actively sprinting (bright) */
+.runchip {
+  font-size: 11px; font-weight: 800; letter-spacing: 2px;
+  padding: 2px 8px; border-radius: 4px;
+  color: #cfe3b8; background: rgba(30, 46, 22, 0.72);
+  border: 1px solid rgba(169, 204, 127, 0.55);
+  align-self: center;
+}
+.runchip.active {
+  color: #eaffd2; background: rgba(90, 128, 52, 0.85);
+  border-color: rgba(214, 240, 168, 0.9);
+  box-shadow: 0 0 10px rgba(140, 190, 90, 0.45);
+}
 .abar {
   width: 170px; height: 5px; border-radius: 3px;
   background: rgba(10,12,14,0.55); border: 1px solid rgba(150,190,210,0.35);
