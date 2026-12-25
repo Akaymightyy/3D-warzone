@@ -7,10 +7,11 @@ export class WaveUI {
     this._t = 0;
   }
   event(e) {
+    const L = e.soldier ? 'SQUAD' : 'WAVE';     // soldier combat reuses the same banner
     if (e.type === 'start') {
-      this.show(`WAVE ${e.wave}`, `${e.total} ZOMBIES${e.tanks ? ' · TANK INCOMING' : ''}`);
+      this.show(`${L} ${e.wave}`, e.text || `${e.total} ZOMBIES${e.tanks ? ' · TANK INCOMING' : ''}`);
     } else if (e.type === 'clear') {
-      this.show(`WAVE ${e.wave} CLEARED`, '+AMMO  +HEALTH · NEXT WAVE IN 9s');
+      this.show(`${L} ${e.wave} CLEARED`, e.text || '+AMMO  +HEALTH · NEXT WAVE IN 9s');
     }
   }
   show(a, b) {
@@ -19,8 +20,10 @@ export class WaveUI {
     clearTimeout(this._t);
     this._t = setTimeout(() => this.banner.classList.remove('show'), 3200);
   }
-  setCount(wave, left, state) {
-    this.count.textContent = wave ? (state === 'rest' && left === 0 ? `WAVE ${wave} CLEARED` : `WAVE ${wave} · ${left} LEFT`) : '';
+  setCount(wave, left, state, soldier) {
+    const L = soldier ? 'SQUAD' : 'WAVE';
+    this.count.textContent = wave ? (state === 'rest' && left === 0 ? `${L} ${wave} CLEARED`
+      : `${L} ${wave} · ${left} ${soldier ? 'HOSTILES' : 'LEFT'}`) : '';
   }
   reset() { this.banner.classList.remove('show'); this.count.textContent = ''; }
 }

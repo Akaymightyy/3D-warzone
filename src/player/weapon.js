@@ -9,8 +9,9 @@
  */
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
-import { loadArms, applyArmSkin } from './arms.js';
+import { loadArms, applyArmSkin, ARM_SKINS } from './arms.js';
 import { loadOpState, OP_EVENT } from '../ui/opview.js';
+import { armSkinId, SOLDIER_EVENT, SOLDIER_ARM_SKINS } from '../ui/soldierdefs.js';
 import { buildPoses } from './animations.js';
 import { buildGun } from './procguns.js';
 import { flashTexture, dustTexture, bulletHoleTexture } from '../world/textures.js';
@@ -157,9 +158,11 @@ export class Weapon {
       this.knifeObj = knife;
       this.gun.add(knife);
     } catch { this.knifeObj = null; }
-    // first-person hands wear the equipped operator's skin (live when the operator changes)
-    const dress = () => { try { applyArmSkin(this.arms, loadOpState().equipped); } catch { /* keep default hands */ } };
-    dress(); addEventListener(OP_EVENT, dress);
+    // first-person hands wear the equipped soldier's uniform (soldier roster) or
+    // the operator's skin; re-dresses live when either selection changes
+    Object.assign(ARM_SKINS, SOLDIER_ARM_SKINS);   // roster colours join the arm-skin table
+    const dress = () => { try { applyArmSkin(this.arms, armSkinId()); } catch { /* keep default hands */ } };
+    dress(); addEventListener(OP_EVENT, dress); addEventListener(SOLDIER_EVENT, dress);
 
     this.gun.scale.setScalar(0.8);
     this.gun.traverse((o) => { o.frustumCulled = false; });
@@ -433,20 +436,38 @@ export class Weapon {
       if (d > 0.3 && d < dDist) { dDist = d; dHead = t.head; }
     }
 
-    if (dDist < Infinity && dDist < hitDist && dDist < zDist && dDist < rDist && dDist < pDist) {
+    // enemy soldiers (SOLDIER COMBAT): same torso/head spheres as the players
+    let hHit = null, hDist = Infinity, hHead = false;
+    for (const h of this.game.hostileTargets?.() || []) {
+      const fy = h.footY ?? (h.pos.y || 0);
+      const tb = sphere(h.pos, fy + 0.95, 0.5);
+      const th = sphere(h.pos, fy + 1.58, 0.26);
+      if (tb > 0.3 && tb < hDist) { hDist = tb; hHit = h; hHead = false; }
+      if (th > 0.3 && th < hDist) { hDist = th; hHit = h; hHead = true; }
+    }
+
+    if (dDist < Infinity && dDist < hitDist && dDist < zDist && dDist < rDist && dDist < pDist && dDist < hDist) {
       const p = origin.clone().addScaledVector(dir, dDist);
       const killed = this.game.dragonHit(def.damage * (dHead ? 2 : 1), dHead);
       this._spawnTracer(origin, dir, dDist, p);
       this.hud.hitMarker(killed || dHead);
       this.audio.hitFlesh();
       if (dHead) this.audio.headshot();
-    } else if (pHit && pDist < rDist && pDist < zDist && pDist < hitDist) {
+    } else if (pHit && pDist < rDist && pDist < zDist && pDist < hitDist && pDist < hDist) {
       const p = origin.clone().addScaledVector(dir, pDist);
       this.game.playerHit(pHit.uid, def.damage * (pHead ? 2 : 1), pHead);
       this._spawnTracer(origin, dir, pDist, p);
       this.hud.hitMarker(pHead);
       this.audio.hitFlesh();
       if (pHead) this.audio.headshot();
+    } else if (hHit && hDist < rDist && hDist < zDist && hDist < hitDist) {
+      const p = origin.clone().addScaledVector(dir, hDist);
+      const killed = this.game.hitHostile(hHit, def.damage * (hHead ? 2 : 1), p, hHead);
+      this._spawnTracer(origin, dir, hDist, p);
+      this.hud.hitMarker(killed || hHead);
+      this.audio.hitFlesh();
+      if (hHead) this.audio.headshot();
+      if (killed) this.hud.notify('HOSTILE DOWN');
     } else if (rHit && rDist < zDist && rDist < hitDist) {
       const p = origin.clone().addScaledVector(dir, rDist);
       const killed = this.game.robotHit(rHit, def.damage * (rHead ? 2 : 1), p, rHead);
@@ -507,6 +528,14 @@ export class Weapon {
       if (d < radius) {
         const hit = Math.round(dmg * (1 - d / radius) + dmg * 0.18);
         this.game.zombieDamage(z, hit, z.pos.clone().setY(1));
+      }
+    }
+    // AoE on enemy squads (SOLDIER COMBAT)
+    for (const h of this.game.hostileTargets?.() || []) {
+      const d = h.pos.distanceTo(point);
+      if (d < radius) {
+        const hit = Math.round(dmg * (1 - d / radius) + dmg * 0.18);
+        this.game.hitHostile(h, hit, h.pos.clone().setY(1));
       }
     }
     // scorch puffs

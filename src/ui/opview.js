@@ -288,7 +288,31 @@ export function createOpView(canvas, msgEl, opts = {}) {
 
   const say = (t) => { if (msgEl) { msgEl.textContent = t || ''; msgEl.hidden = !t; } };
 
-  async function show(o, gunDef) {
+  /* drag-to-inspect: hold the canvas and rotate the soldier by hand
+     (soldier selection / operator shop). While the pointer is down the
+     turntable spin pauses, so the angle stays where the player left it. */
+  let dragging = false, dragX = 0;
+  if (opts.drag && canvas) {
+    canvas.style.touchAction = 'none';
+    canvas.addEventListener('pointerdown', (e) => {
+      dragging = true; dragX = e.clientX;
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* ok */ }
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      face -= (e.clientX - dragX) * 0.012;
+      dragX = e.clientX;
+      if (cur) cur.rotation.y = face;
+    });
+    const up = () => { dragging = false; };
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('pointerleave', up);
+  }
+
+  /** `post` (optional): applied to the cloned model before it enters the scene
+      (the soldier roster re-dresses the cached body per selection) */
+  async function show(o, gunDef, post) {
     const my = ++token;
     if (cur) scene.remove(cur);
     cur = null; mixer = null;
@@ -299,6 +323,7 @@ export function createOpView(canvas, msgEl, opts = {}) {
       const gun = gunDef ? await loadGun(gunDef).catch(() => null) : null;
       if (!alive || my !== token) return;
       cur = cloneSkinned(m.holder);            // each view gets its own copy
+      if (post) post(cur);
       cur.rotation.y = 0; scene.add(cur); cur.updateMatrixWorld(true);
       let posed = null;
       if (gun) posed = poseWithGun(cur, cloneSkinned(gun), (gunDef.fitLength ?? 1) * 1.0)?.yaw ?? null;
@@ -323,7 +348,7 @@ export function createOpView(canvas, msgEl, opts = {}) {
     const dt = Math.min(clock.getDelta(), 0.1);
     if (mixer) mixer.update(dt);
     T += dt;
-    if (cur && spin) cur.rotation.y += dt * spin;
+    if (cur && spin && !dragging) cur.rotation.y += dt * spin;
     if (cur && sway) cur.rotation.y = face + Math.sin(T * 0.6) * sway;
     renderer.render(scene, cam);
   }

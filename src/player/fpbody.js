@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { buildFpArms, loadOpState, OP_EVENT } from '../ui/opview.js';
+import { bodyOpId, SOLDIER_EVENT } from '../ui/soldierdefs.js';
 
 const V = THREE.Vector3;
 const FP_SCALE = 1.2;   // viewmodel arms are drawn a bit large so they reach the gun like the classic ones
@@ -17,6 +18,7 @@ export class FpBody {
     this.view = view; this.yawFix = null; this.fp = null; this.id = ''; this.loading = false; this.failed = new Set();
     try { this.enabled = localStorage.getItem('wz.fparms') !== 'classic'; } catch { this.enabled = true; }
     addEventListener(OP_EVENT, () => { this.id = ''; });   // re-dress on the next frame
+    addEventListener(SOLDIER_EVENT, () => { this.id = ''; });   // soldier roster change re-dresses too
   }
 
   async _load(id, weapon) {
@@ -37,7 +39,7 @@ export class FpBody {
   /** call every frame after weapon.update() and the camera are final */
   update(camera, controls, weapon, hideAll) {
     const arms = weapon.arms;
-    const op = loadOpState().equipped;
+    const op = bodyOpId();     // equipped soldier's field body (operator skins fall back through it)
     if (this.enabled && op !== this.id && !this.loading) this._load(op, weapon);
     const active = this.enabled && this.fp && !hideAll && arms && weapon.gun && weapon.gun.visible;
     if (this.fp) this.fp.root.visible = !!active;

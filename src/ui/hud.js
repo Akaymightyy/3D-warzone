@@ -196,6 +196,7 @@ export class HUD {
       if (this.menus.s.quality) this.setQuality(this.menus.s.quality);
       this.onLoadoutPick && this.onLoadoutPick(this.menus.s.weapon);
       this.onStart && this.onStart();
+      this._deployFlash();              // "entering the match" loading curtain
       // best effort: fullscreen + landscape lock (not every browser allows it)
       if (this.isTouch) {
         document.documentElement.requestFullscreen?.()
@@ -223,6 +224,17 @@ export class HUD {
       if (this.el.touch) this.el.touch.classList.add('hidden');
       this.onMainMenu && this.onMainMenu();
     });
+  }
+
+  /** brief "entering the match" curtain with the selected game mode */
+  _deployFlash() {
+    const mode = this.menus.s.gamemode === 'soldier' ? 'SOLDIER COMBAT' : 'ZOMBIE MODE';
+    const ov = document.createElement('div');
+    ov.className = 'deploypv';
+    ov.innerHTML = `<b>DEPLOYING</b><i>${mode}</i><span>GOOD LUCK OUT THERE</span>`;
+    document.body.appendChild(ov);
+    setTimeout(() => ov.classList.add('out'), 850);
+    setTimeout(() => ov.remove(), 1750);
   }
 
   _bindTouch() {

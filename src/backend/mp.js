@@ -108,8 +108,9 @@ export async function gcPublicRooms() {
   return stale.length;
 }
 
-/** Create a room; the creator becomes host. zone: map id, isPublic: listing. */
-export async function createRoom({ name, zone = 'sector-7', isPublic = true, maxPlayers = 4, mode = 'coop' }) {
+/** Create a room; the creator becomes host. zone: map id, isPublic: listing.
+ *  op/sld: equipped operator + soldier roster pick — other clients render it. */
+export async function createRoom({ name, zone = 'sector-7', isPublic = true, maxPlayers = 4, mode = 'coop', op = null, sld = null }) {
   const db = await getRtdbAsync();
   if (!db || !state.uid) return { ok: false, error: 'OFFLINE' };
   if (mpUid().startsWith('loc-')) {
@@ -127,7 +128,9 @@ export async function createRoom({ name, zone = 'sector-7', isPublic = true, max
     isPublic: !!isPublic, createdAt: joinedAt, wave: 0
   };
   me = { name: (name || 'OPERATOR').slice(0, 16), ready: false, team: 0,
-    weapon: 0, hp: 100, alive: true, kills: 0, joinedAt };
+    weapon: 0, hp: 100, alive: true, kills: 0, joinedAt,
+    ...(op ? { op: String(op).slice(0, 16) } : {}),
+    ...(sld ? { sld: String(sld).slice(0, 16) } : {}) };
   const okM = await rtSet(`rooms/${code}/meta`, m);
   const okP = await rtSet(`rooms/${code}/players/${mpUid()}`, me);
   if (!okM || !okP) return { ok: false, error: 'RULES DENIED — publish database.rules.json (see BACKEND_SETUP.md)' };
@@ -146,8 +149,8 @@ export async function createRoom({ name, zone = 'sector-7', isPublic = true, max
   return { ok: true, code };
 }
 
-/** Join an existing room by its 6-character code. */
-export async function joinRoom(code, name) {
+/** Join an existing room by its 6-character code. op/sld: appearance picks. */
+export async function joinRoom(code, name, op = null, sld = null) {
   const db = await getRtdbAsync();
   const clean = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   if (!db || !state.uid) return { ok: false, error: 'OFFLINE' };
@@ -168,7 +171,9 @@ export async function joinRoom(code, name) {
   joinedAt = now();
   joinedUid = mpUid();
   me = { name: (name || 'OPERATOR').slice(0, 16), ready: false, team: 0,
-    weapon: 0, hp: 100, alive: true, kills: 0, joinedAt };
+    weapon: 0, hp: 100, alive: true, kills: 0, joinedAt,
+    ...(op ? { op: String(op).slice(0, 16) } : {}),
+    ...(sld ? { sld: String(sld).slice(0, 16) } : {}) };
   const ok = await rtSet(`rooms/${clean}/players/${mpUid()}`, me);
   if (!ok) return { ok: false, error: 'Join refused — room full or rules unpublished' };
   meta = m;
@@ -513,6 +518,8 @@ export async function setSelf(patch) {
   if (patch.kills != null) p.kills = clampN(patch.kills, 0, 100000);
   if (patch.weapon != null) p.weapon = clampN(patch.weapon, 0, 9);
   if (patch.ready != null) p.ready = !!patch.ready;
+  if (patch.op != null) p.op = String(patch.op).slice(0, 16);      // operator skin id
+  if (patch.sld != null) p.sld = String(patch.sld).slice(0, 16);   // soldier roster id
   if (!Object.keys(p).length) return;
   me = { ...me, ...p };
   await rtUpdate(`rooms/${room}/players/${mpUid()}`, p);

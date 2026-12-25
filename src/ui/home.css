@@ -9,19 +9,18 @@
 
 /* ---- top bar */
 .hm-top { position: absolute; z-index: 3; left: 0; right: 0; top: 0; height: clamp(34px, 11vh, 46px);
-  display: flex; align-items: center; justify-content: center;
+  display: flex; align-items: center; justify-content: flex-start;
   padding: 0 calc(12px + env(safe-area-inset-right, 0px)) 0 calc(12px + env(safe-area-inset-left, 0px));
   background: linear-gradient(180deg, rgba(0,0,0,.65), transparent); }
-.hm-tabs { overflow-x: auto; scrollbar-width: none; flex: 1 1 auto; min-width: 0; }
+.hm-tabs { overflow-x: auto; scrollbar-width: none; flex: 1 1 auto; min-width: 0; display: flex; gap: clamp(2px, .8vw, 8px); align-items: center; }
 .hm-tabs::-webkit-scrollbar { display: none; }
-.hm-tabs [hidden-x] { display: flex; gap: clamp(2px, .8vw, 8px); }
 .hm-tabs button { background: none; border: 0; color: #cfd6d6; font: inherit; font-weight: 700;
-  font-size: clamp(10px, 3vh, 14px); letter-spacing: .1em; padding: .55em 1.1em; cursor: pointer; white-space: nowrap;
+  font-size: clamp(9px, 2.6vh, 12px); letter-spacing: .09em; padding: .55em .8em; cursor: pointer; white-space: nowrap;
   text-shadow: 0 1px 3px #000; }
 .hm-tabs button.on { background: #f2f4f4; color: #0b0f10; text-shadow: none; }
 .hm-tabs button:not(.on):active { background: rgba(255,255,255,.15); }
-.hm-cur { position: absolute; right: calc(12px + env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%);
-  display: flex; align-items: center; gap: 8px; }
+.hm-cur { position: relative; right: auto; top: auto; transform: none; flex: 0 0 auto; margin-left: 6px;
+  display: flex; align-items: center; gap: 8px; background: linear-gradient(90deg, transparent, rgba(0,0,0,.55) 22%); }
 .hm-chip { display: flex; align-items: center; gap: 6px; padding: 3px 10px; font-size: clamp(11px, 3.2vh, 15px);
   color: #fff; background: rgba(0,0,0,.5); border: 1px solid var(--cardl); }
 .hm-chip .coin { width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffe27a, #c28a10); display: inline-block; }
@@ -45,7 +44,7 @@
 .hm-left, .hm-right { position: absolute; z-index: 2; top: clamp(42px, 14vh, 58px); width: min(30vw, 250px); display: flex; flex-direction: column; gap: clamp(3px, 1.2vh, 6px); }
 .hm-left { left: calc(12px + env(safe-area-inset-left, 0px)); }
 .hm-right { right: calc(12px + env(safe-area-inset-right, 0px)); }
-.hm-quick { position: relative; height: clamp(74px, 28vh, 120px); display: flex; flex-direction: column; justify-content: flex-end;
+.hm-quick { position: relative; height: auto; min-height: clamp(74px, 28vh, 120px); display: flex; flex-direction: column; justify-content: flex-end;
   background: linear-gradient(0deg, rgba(0,0,0,.75), rgba(0,0,0,.05) 70%), url('/ui/menu_bg.jpg') center/cover;
   border: 1px solid var(--cardl); }
 .hm-qt { padding: 6px 10px; text-shadow: 0 2px 6px #000; }
@@ -213,7 +212,7 @@
 
 .hm-lv { gap: 8px; }
 .hm-lv em { font-style: normal; font-weight: 800; letter-spacing: .06em; color: #ffd36a; }
-.hm-lv .xpb { width: 54px; height: 5px; background: rgba(255,255,255,.15); display: inline-block; }
+.hm-lv .xpb { width: 40px; height: 5px; background: rgba(255,255,255,.15); display: inline-block; }
 .hm-lv .xpb i { display: block; height: 100%; width: 0; background: #ffd36a; }
 @media (max-height: 420px) { .hm-lv em { font-size: 9px; } .hm-lv .xpb { width: 34px; } }
 
@@ -225,3 +224,34 @@
 .hm-install[hidden] { display: none; }
 .pwa-tip { position: fixed; z-index: 99999; right: 18px; bottom: 90px; max-width: min(340px, 86vw); padding: 12px 14px; background: rgba(12,16,18,.96);
   border: 1px solid #ff9a2e; color: #fff; font-size: 13px; line-height: 1.4; box-shadow: 0 6px 24px rgba(0,0,0,.6); cursor: pointer; }
+
+/* ---- GAME MODE select: quick chips on the home screen + the full pane */
+.hm-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.hm-mchip { font: inherit; text-align: left; cursor: pointer; padding: 7px 10px;
+  background: rgba(8,14,18,.55); border: 1px solid rgba(255,255,255,.16); color: #cfd6cf; }
+.hm-mchip b { display: block; font-size: clamp(9px, 1.7vh, 12px); letter-spacing: .1em; font-style: italic; }
+.hm-mchip span { display: block; font-size: clamp(7px, 1.4vh, 10px); opacity: .65; letter-spacing: .08em; text-transform: uppercase; }
+.hm-mchip.on { border-color: #4be37a; background: rgba(75,227,122,.12); color: #fff; }
+.hm-mchip.on b { color: #4be37a; }
+.hm-mchip:hover { border-color: rgba(255,255,255,.45); }
+
+.md-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 4px; }
+.md-card { font: inherit; text-align: left; cursor: pointer; padding: 16px; min-height: 150px;
+  background: rgba(6,10,14,.72); border: 1px solid rgba(255,255,255,.18); color: #dfe6df; position: relative; }
+.md-card b { display: block; font-size: clamp(16px, 3.4vh, 24px); font-style: italic; letter-spacing: .06em; color: #fff; }
+.md-card .md-tag { display: inline-block; margin: 6px 0 8px; padding: 3px 8px; font-size: 9px; letter-spacing: .22em;
+  background: rgba(255,154,46,.14); border: 1px solid #ff9a2e; color: #ffb866; }
+.md-card p { font-size: clamp(10px, 1.9vh, 13px); line-height: 1.5; opacity: .8; margin: 0 0 10px; }
+.md-card i { position: absolute; right: 14px; bottom: 12px; font-style: normal; font-weight: 800; font-size: 11px; letter-spacing: .16em; color: #7fae8c; }
+.md-card.on { border-color: #4be37a; background: rgba(75,227,122,.08); }
+.md-card.on i { color: #4be37a; }
+.md-card:hover { border-color: rgba(255,255,255,.5); }
+
+.md-diffs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 14px; }
+.md-diff { font: inherit; text-align: left; cursor: pointer; padding: 9px 10px;
+  background: rgba(6,10,14,.6); border: 1px solid rgba(255,255,255,.16); color: #cfd6cf; }
+.md-diff b { display: block; font-size: clamp(10px, 1.9vh, 13px); letter-spacing: .1em; }
+.md-diff span { display: block; font-size: clamp(8px, 1.5vh, 10px); opacity: .6; line-height: 1.35; margin-top: 3px; }
+.md-diff.on { border-color: #ffd36a; color: #fff; background: rgba(255,211,106,.08); }
+.md-diff.on b { color: #ffd36a; }
+@media (max-width: 640px) { .md-diffs { grid-template-columns: repeat(2, 1fr); } }

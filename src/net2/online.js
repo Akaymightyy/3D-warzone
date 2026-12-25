@@ -158,7 +158,7 @@ export function mountOnline(ctx) {
   menus.main.querySelector('.mm-panel').parentElement.appendChild(pane);
   const tabs = menus.main.querySelector('.hm-tabs');
   const tab = document.createElement('button');
-  tab.textContent = 'ONLINE MULTIPLAYER'; tab.dataset.tab = 'online';
+  tab.textContent = 'MULTIPLAYER'; tab.dataset.tab = 'online';
   tabs.insertBefore(tab, tabs.querySelector('[data-proxy]'));
   const side = menus.main.querySelector('.hm-left');
   const card = document.createElement('button');

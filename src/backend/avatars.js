@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OPERATORS, BAKED_RIG, buildSoldier } from '../ui/opview.js';
+import { SOLDIER_BY_ID, tintBody } from '../ui/soldierdefs.js';
 import { ActorAnim } from '../player/actoranim.js';
 import { CONFIG } from '../config.js';
 
@@ -87,7 +88,19 @@ export class RemoteAvatars {
       a.root.userData.missing = 0;
       // the player's equipped operator skin (only skins with baked clips are drawn; recruit falls back to a baked soldier)
       const gi = p.weapon || 0;
-      if (p.op && BAKED_RIG[p.op] && a.opId !== p.op && !a._sw && a.rig) { a.opId = p.op; a._gunIdx = -2; this._swapGun(a, gi); }
+      // soldier roster pick: when it changes, re-dress the whole body through
+      // the same holster/draw swap the weapon change uses
+      const sdef = p.sld && SOLDIER_BY_ID[p.sld] ? SOLDIER_BY_ID[p.sld] : null;
+      if (sdef && a.sldId !== p.sld) {
+        a.sldId = p.sld; a._sldDef = sdef;
+        if (a.rig && !a._sw && !a._human) {
+          a.opId = sdef.base;
+          a._gunIdx = -2;                  // force the swap even if the weapon didn't change
+          this._swapGun(a, gi);            // rebuilds the body with the soldier's uniform
+        }
+        // no rig yet: the initial build below already uses the soldier
+      }
+      else if (p.op && BAKED_RIG[p.op] && a.opId !== p.op && !a._sw && a.rig && !a._sldDef) { a.opId = p.op; a._gunIdx = -2; this._swapGun(a, gi); }
       // weapon swap (equipped weapon changed mid-match) — exact model per slot
       if (a._gunIdx !== gi) this._swapGun(a, gi);
       // downed pose
@@ -123,13 +136,18 @@ export class RemoteAvatars {
       body: null, gun: null, _gunIdx: -1, _down: false, _bodyY: 0
     };
 
-    // soldier body: one of the operators (picked from the id), with real walk/run/strafe legs
+    // soldier body: the player's selected roster soldier (its own uniform), or one of the
+    // operators (picked from the id), with real walk/run/strafe legs
     // (the Trooper file is only a torso and pants, so remote players use the two full soldiers)
     // only operators with baked clips: a remote player on an un-baked skin (recruit) would have no jump/crouch/slash/reload clips
+    const sdef = p.sld && SOLDIER_BY_ID[p.sld] ? SOLDIER_BY_ID[p.sld] : null;
     const SOLDIERS = OPERATORS.filter((o) => o.id !== 'trooper' && BAKED_RIG[o.id]);
-    a.opId = BAKED_RIG[p.op] ? p.op : SOLDIERS[hashHue(p.uid) % SOLDIERS.length].id;
+    a.sldId = sdef ? p.sld : null;
+    a._sldDef = sdef;
+    a.opId = sdef ? sdef.base : (BAKED_RIG[p.op] ? p.op : SOLDIERS[hashHue(p.uid) % SOLDIERS.length].id);
     buildSoldier(a.opId, CONFIG.weapons[p.weapon || 0]).then((body) => {
       if (!this.map.get(p.uid) || a._disposed) return;
+      if (sdef) tintBody(body, sdef);          // the roster uniform travels across the network
       a.body = body; a.rig = body.userData.rig; a._bodyY = 0; a._gunIdx = p.weapon || 0;
       this._attachAnim(a, body);
       root.add(body);
@@ -274,7 +292,10 @@ export class RemoteAvatars {
       if (a._sw) { a._sw.queue = i; return; }
       a._gunIdx = i;
       const sw = (a._sw = { phase: 'down', t: 0, body: null, queue: -1 });
-      buildSoldier(a.opId, CONFIG.weapons[i] || CONFIG.weapons[0]).then((body) => { sw.body = body; }).catch(() => { a._sw = null; });
+      buildSoldier(a.opId, CONFIG.weapons[i] || CONFIG.weapons[0]).then((body) => {
+        if (a._sldDef) tintBody(body, a._sldDef);   // keep the roster uniform on swapped bodies
+        sw.body = body;
+      }).catch(() => { a._sw = null; });
       return;
     }
     a._gunIdx = i;

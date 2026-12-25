@@ -1,7 +1,8 @@
 /** CoD-style over-the-shoulder camera with the full equipped soldier (toggle: CAM button / V). */
 import * as THREE from 'three';
 import { isWalkable, circleRectOverlap } from '../world/nav.js';
-import { loadOpState, buildSoldier } from '../ui/opview.js';
+import { buildSoldier } from '../ui/opview.js';
+import { bodyOpId, equippedSoldier, tintBody } from '../ui/soldierdefs.js';
 import { RemoteAvatars } from '../backend/avatars.js';
 
 // the same baked-clip driver the other players use (it only reads the avatar-like object it is given)
@@ -29,7 +30,9 @@ export class ThirdPerson {
   async _rebuild(weapon, key) {
     this.loading = true; this.key = key;
     try {
-      const body = await buildSoldier(loadOpState().equipped, weapon.def);
+      const sld = equippedSoldier();
+      const body = await buildSoldier(bodyOpId(), weapon.def);
+      if (sld) tintBody(body, sld);   // the roster's uniform re-dress (materials cloned per body)
       if (this.body) this.root.remove(this.body);
       this.body = body; this.root.add(body);
       // full-body clip state machine for your own body too (jump / crouch / slide / sprint / reload / knife / hit)
@@ -51,7 +54,7 @@ export class ThirdPerson {
       return;
     }
     if (weapon.gun) { weapon.gun.visible = false; this._hid = true; }   // first-person hands go away
-    const key = loadOpState().equipped + '|' + (weapon.def.file || weapon.def.proc);
+    const key = bodyOpId() + '|' + equippedSoldier().id + '|' + (weapon.def.file || weapon.def.proc);
     if (key !== this.key && !this.loading) this._rebuild(weapon, key);
 
     const ms = controls.moveState;

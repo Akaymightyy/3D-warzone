@@ -22,8 +22,9 @@ const V = THREE.Vector3;
 const STATE = { PATROL: 0, FOLLOW: 1, HOLD: 2, REGROUP: 3, COVER: 4, DEAD: 5 };
 const CMD_TEXT = { follow: 'FOLLOW', hold: 'HOLD POSITION', regroup: 'REGROUP' };
 
-/** shared walk step: wall detour via steerAround + axis slide + escape */
-function walkStep(owner, body, tx, tz, speed, dt, radius) {
+/** shared walk step: wall detour via steerAround + axis slide + escape
+ *  (also drives the hostile squads in src/player/hostiles.js) */
+export function walkStep(owner, body, tx, tz, speed, dt, radius) {
   const dxr = tx - body.pos.x, dzr = tz - body.pos.z;
   const dr = Math.hypot(dxr, dzr);
   if (dr < 0.12) return false;
@@ -402,23 +403,29 @@ export class Soldiers {
     return false;
   }
 
-  /** nearest zombie or hostile robot worth shooting (range + LOS), staggered */
+  /** nearest zombie, hostile robot or enemy soldier worth shooting (range + LOS), staggered */
   _findTarget(s) {
-    let best = null, bd = 48, robot = false;
+    let best = null, bd = 48, robot = false, hostile = false;
     const chest = this._v.set(s.pos.x, 1.4, s.pos.z);
     for (const z of this.game.zombieTargets()) {
       const d = Math.hypot(z.pos.x - s.pos.x, z.pos.z - s.pos.z);
-      if (d < bd) { best = z; bd = d; robot = false; }
+      if (d < bd) { best = z; bd = d; robot = false; hostile = false; }
     }
     for (const r of this.game.robotTargets?.() || []) {
       const d = Math.hypot(r.pos.x - s.pos.x, r.pos.z - s.pos.z);
-      if (d < bd) { best = r; bd = d; robot = true; }
+      if (d < bd) { best = r; bd = d; robot = true; hostile = false; }
+    }
+    // enemy squads (SOLDIER COMBAT): the patrol fights back against them
+    for (const h of this.game.hostileTargets?.() || []) {
+      const d = Math.hypot(h.pos.x - s.pos.x, h.pos.z - s.pos.z);
+      if (d < bd) { best = h; bd = d; robot = false; hostile = true; }
     }
     if (best) {
       const zp = this._v2.set(best.pos.x, 1.0, best.pos.z);
       if (this._losBlocked(chest, zp)) return null;
     }
     s.targetIsRobot = robot;
+    s.targetIsHostile = hostile;
     return best;
   }
 
@@ -457,7 +464,7 @@ export class Soldiers {
   _shoot(s, z, dt) {
     const muzzle = this._gunMuzzle(s, this._v)
       || this._v.set(s.pos.x + Math.sin(s.yaw) * 0.35, 1.42, s.pos.z + Math.cos(s.yaw) * 0.35);
-    const aim = this._v2.set(z.pos.x, 1.0, z.pos.z);
+    const aim = this._v2.set(z.pos.x, s.targetIsHostile ? 1.3 : 1.0, z.pos.z);
     const dir = aim.clone().sub(muzzle);
     const dist = dir.length();
     dir.normalize();
@@ -467,21 +474,30 @@ export class Soldiers {
     dir.normalize();
     this.audio.gunshot?.();
     this._tracer(muzzle, muzzle.clone().addScaledVector(dir, Math.min(dist, 40)));
-    // hitscan: nearest zombie along the ray within 1.05 m
-    let hit = null, bestT = 42;
+    // hitscan: nearest target along the ray within 1.05 m
+    let hit = null, bestT = 42, hitHostile = false;
     for (const q of this.game.zombieTargets()) {
       const vx = q.pos.x - muzzle.x, vz = q.pos.z - muzzle.z;
       const t = vx * dir.x + vz * dir.z;
       if (t <= 0.4 || t >= bestT) continue;
       const perp = Math.hypot(vx - dir.x * t, vz - dir.z * t);
-      if (perp < 1.0) { hit = q; bestT = t; }
+      if (perp < 1.0) { hit = q; bestT = t; hitHostile = false; }
+    }
+    for (const q of this.game.hostileTargets?.() || []) {
+      const vx = q.pos.x - muzzle.x, vz = q.pos.z - muzzle.z;
+      const t = vx * dir.x + vz * dir.z;
+      if (t <= 0.4 || t >= bestT) continue;
+      const perp = Math.hypot(vx - dir.x * t, vz - dir.z * t);
+      if (perp < 0.9) { hit = q; bestT = t; hitHostile = true; }
     }
     if (hit) {
       const at = new V(muzzle.x + dir.x * bestT, 1.1, muzzle.z + dir.z * bestT);
-      if (s.targetIsRobot) this.game.robotHit(hit, 20, at);
+      if (hitHostile) this.game.hitHostile(hit, 20, at);
+      else if (s.targetIsRobot) this.game.robotHit(hit, 20, at);
       else this.game.zombieDamage(hit, 24, at);
     } else {
       this.game.zombieMgr?.alert(s.pos);   // gunfire draws attention
+      this.game.hostiles?.alert?.(s.pos, 30);
     }
   }
 

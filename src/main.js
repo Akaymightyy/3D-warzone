@@ -29,7 +29,9 @@ import { applyControlLayout } from './ui/controls-editor.js';
 import { createSupplies } from './player/supplies.js';
 import { createGrenades } from './player/grenades.js';
 import { createOperators } from './ui/operators.js';
+import { createSoldierSelect } from './ui/soldiers-ui.js';
 import { operatorPerks, loadOpState, saveOpState, OPERATORS, OP_EVENT } from './ui/opview.js';
+import { loadSoldierState, saveSoldierState, SOLDIERS, SOLDIER_EVENT } from './ui/soldierdefs.js';
 import { Missions } from './missions/missions.js';
 import { mergeStatic } from './world/merge.js';
 import { FPControls } from './player/controls.js';
@@ -40,6 +42,8 @@ import { Dragon } from './player/dragon.js';
 const DRAGON_TEST = /[?&]dragon\b/.test(location.search);
 import { ZombieManager } from './player/zombies.js';
 import { Soldiers } from './player/soldiers.js';
+import { Hostiles } from './player/hostiles.js';
+import { Combat } from './player/combat.js';
 import { Robots } from './player/robots.js';
 import { AmmoPickups } from './world/pickups.js';
 import { Truck } from './player/truck.js';
@@ -117,10 +121,22 @@ const game = {
   onGunshot() {
     this.zombieMgr?.alert(this.playerPos);
     this.robots?.alert(this.playerPos);
+    this.hostiles?.alert?.(this.playerPos);   // enemy squads hear it too
     this._lastShotAt = performance.now();
   },
   robotTargets() { return this.robots?.targets() || []; },
   robotHit(r, amount, point, head) { return this.robots ? this.robots.damage(r, amount, point, head) : false; },
+  /** enemy squads (SOLDIER COMBAT): same target contracts as zombies/robots */
+  hostileTargets() { return this.hostiles?.targets() || []; },
+  hitHostile(h, amount, point, head) {
+    if (!h) return false;
+    // co-op client: forward the shot — the host's squad sim decides (mirrors hitZombie)
+    if (MP.inRoom() && !MP.amHost() && this.combat?.active) {
+      MP.sendEvent('sshot', { t: h.id, d: Math.round(Math.min(200, amount)) }).catch(() => { /* room gone */ });
+      return false;
+    }
+    return this.hostiles ? this.hostiles.damage(h, amount, point, head) : false;
+  },
   /** densest zombie cluster within ~80 m of the player (MLRS fire missions) */
   mlrsTarget() {
     const zs = this.zombieTargets();
@@ -313,6 +329,9 @@ function respawnPlayer() {
   audio.engineStop();
   // online co-op: the host must NOT reset the shared zombie sim on redeploy
   if (!window.__online?.running?.()) zombieMgr.reset();
+  // soldier combat keeps its fight across a redeploy: squads stay, zombie
+  // waves stay frozen while the mode is active
+  if (game.combatMode) game.combat?.freezeZombies(true);
   game.supplies.reset();
   game.soldiers?.healAll();   // the squad redeploys with the operator
   game.robots?.reset();       // hostile units power back up
@@ -363,6 +382,17 @@ function adoptCloudOps(prof) {
   st.owned = [...new Set([...(st.owned || []), ...((co.owned || []).filter((id) => ids.includes(id)))])];
   if (ids.includes(co.equipped)) st.equipped = co.equipped;
   saveOpState(st);
+}
+
+/** merge the cloud soldier roster (players/{uid}.soldier) into this device */
+function adoptCloudSoldier(prof) {
+  const cs = prof?.soldier;
+  if (!cs || typeof cs !== 'object') return;
+  const ids = SOLDIERS.map((s) => s.id);
+  const st = loadSoldierState();
+  st.owned = [...new Set([...(st.owned || []), ...((cs.owned || []).filter((id) => ids.includes(id)))])];
+  if (ids.includes(cs.equipped)) st.equipped = cs.equipped;
+  saveSoldierState(st);
 }
 
 /* ------------------------------------------------------------- boot */
@@ -428,10 +458,16 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
     hud.setArmor(game.armor);
   };
   game.operators = createOperators({ game, audio, menus: hud.menus });
+  // soldier roster pane (SOLDIER COMBAT identities) — same shop pattern
+  game.soldierSelect = createSoldierSelect({ game, audio, menus: hud.menus });
   // operator bought/equipped -> mirror into the cloud profile immediately
   addEventListener(OP_EVENT, () => {
     applyOperatorPerks();                            // perks go live on the next deploy
     Save.saveProfile({ ops: loadOpState() }, true);
+  });
+  // soldier bought/equipped -> mirror too, so rooms + other devices see the pick
+  addEventListener(SOLDIER_EVENT, () => {
+    Save.saveProfile({ soldier: loadSoldierState() }, true);
   });
   hud.menus.addCredits = (n) => game.supplies?.earn(Math.round(n * (gameCfg?.creditsMult || 1) * (game.perks?.credits || 1)));   // battle pass + daily payouts + operator perk
   hud.menus.spendCredits = (n) => !!game.supplies?.spend(n);   // store: weapons + upgrades
@@ -474,7 +510,8 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
         uid: p.uid, name: p.name, x: p.state.x, z: p.state.z,
         y: (p.state.y ?? 1.7) - 1.7,          // storey foot height for vertical maps
         ry: p.state.yaw, hp: p.hp, kills: p.kills, weapon: p.weapon,
-        alive: p.alive, mode: p.state.anim || 'walk'
+        alive: p.alive, mode: p.state.anim || 'walk',
+        op: p.op, sld: p.sld                  // soldier identity travels with the player record
       })));
     }
   });
@@ -564,6 +601,14 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
         if (killed) MP.hostCreditKill(e.uid);
       }
     }
+    // SOLDIER COMBAT stream: host fields squads, clients mirror + forward hits
+    if (e.type === 'sstate' && e.uid !== selfUid && !MP.amHost()) {
+      game.combat?.applyNet(e);
+    }
+    if (e.type === 'sshot' && e.uid !== selfUid && MP.amHost()) {
+      const killed = game.combat?.netShot(e.t, e.d);
+      if (killed) MP.hostCreditKill(e.uid);
+    }
     if (isDM()) {
       if (e.type === 'hit' && e.target === selfUid && e.uid !== selfUid && !game.dead) {
         const sp = window.__mp.snapshot().players.find((p) => p.uid === e.uid)?.state;
@@ -643,7 +688,11 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   let prevWs = null;
   setInterval(() => {
     // "left co-op": must ignore ONLINE-tab matches — they are not Firebase rooms
-    if (!MP.inRoom() && !window.__online?.active() && zombieMgr.remote) zombieMgr.setRemote(false);
+    if (!MP.inRoom() && !window.__online?.active()) {
+      if (zombieMgr.remote) zombieMgr.setRemote(false);
+      // adopted a soldier-combat match from a room that is now gone: end it
+      if (game.combat?.active && game.combat.netAdopted) game.combat.stop();
+    }
     if (window.__online?.active()) return;   // the ONLINE tab owns squad panel + waves
     const snap = MP.inRoom() ? window.__mp.snapshot() : null;
     if (snap?.meta.mode === 'dm' && snap.meta.state === 'playing') { hud.setCoopBar?.({ code: snap.code, ping: MP.ping() }); return; }
@@ -715,9 +764,14 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   game.soldiers = new Soldiers({ scene, game, audio });
   game.soldiers.spawnZoneSquad(zoneId);   // patrol the military posts (ironcast)
 
-  // hostile robots + the ROBOT COMMANDER (ironcast sectors)
+  // hostile killbots + the ROBOT COMMANDER (ironcast sectors)
   game.robots = new Robots({ scene, game, audio });
   game.robots.load(loader).then(() => { if (isIroncast) game.robots.spawnZonePatrol(); });
+
+  // SOLDIER COMBAT: enemy military squads + the match director that fields
+  // them wave by wave (mode selected on the GAME MODE screen)
+  game.hostiles = new Hostiles({ scene, game, audio });
+  game.combat = new Combat({ game, hud, audio, hostiles: game.hostiles, waveUI });
 
   // AH-64D air support: patrols the base, answers support calls, does
   // extraction flights (loaded async; patrols start when it's ready)
@@ -798,18 +852,20 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
     if (fwd.lengthSq() < 1e-4) return;
     fwd.normalize();
     const p = controls.position;
-    let best = null, bd = 1e9, isRobot = false;
-    const consider = (o, robot) => {
+    let best = null, bd = 1e9, kind = 'z';
+    const consider = (o, k) => {
       const dx = o.pos.x - p.x, dz = o.pos.z - p.z, d = Math.hypot(dx, dz);
       if (d > 2.4 || d < 1e-3 || (dx * fwd.x + dz * fwd.z) / d < 0.5) return;      // ~60 deg cone
-      if (d < bd) { bd = d; best = o; isRobot = robot; }
+      if (d < bd) { bd = d; best = o; kind = k; }
     };
-    for (const z of zombieMgr?.zombies || []) if (z.active && z.hp > 0 && z.variant !== 'NPC') consider(z, false);
-    for (const r of game.robots?.robots || []) if (r.hp > 0 && !r.dead) consider(r, true);
+    for (const z of zombieMgr?.zombies || []) if (z.active && z.hp > 0 && z.variant !== 'NPC') consider(z, 'z');
+    for (const r of game.robots?.robots || []) if (r.hp > 0 && !r.dead) consider(r, 'r');
+    for (const h of game.hostiles?.squads || []) if (h.hp > 0 && h.state !== 5) consider(h, 'h');
     if (!best) return;
     audio.meleeHit();
     const pt = new THREE.Vector3(best.pos.x, p.y - 0.5, best.pos.z);
-    if (isRobot) game.robotHit(best, 22, pt, false);
+    if (kind === 'r') game.robotHit(best, 22, pt, false);
+    else if (kind === 'h') game.hitHostile(best, 55, pt);
     else {
       game.hitZombie(best, 55, pt);
       if (best.hp > 0 && best.pos) { best.pos.x += fwd.x * 0.7; best.pos.z += fwd.z * 0.7; }   // shove back
@@ -897,8 +953,17 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
     const mission = hud.missionToStart;
     hud.missionToStart = null;
     controls.lock();
+    // GAME MODE screen: 'soldier' deploys against enemy military squads.
+    // Campaign operations are zombie ops; in co-op rooms the host fields the
+    // shared squads and clients adopt them from the room stream.
+    const mode = mission ? 'zombie' : hud.menus.s.gamemode;
+    if (mode === 'soldier' && (!MP.inRoom() || MP.amHost())) {
+      game.combat?.start(hud.menus.s.cdiff);
+    } else if (game.combat?.active && !game.combat.netAdopted) {
+      game.combat.stop();   // switching back to zombie mode
+    }
     if (mission) missions.start(mission);   // campaign deploy (free roam = no mission)
-    else restoreRun();
+    else if (mode !== 'soldier') restoreRun();
   };
   hud.onResume = () => { game.paused = false; audio.ctx?.resume?.(); controls.lock(); };
   hud.onFire = () => { if (!game.paused) fireAction(); };
@@ -952,6 +1017,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   const cloudProfile = () => ({
     name: hud.menus.s.name || '',
     ops: loadOpState(),   // operator purchases + selection follow the account
+    soldier: loadSoldierState(),   // soldier roster purchases + selection
     bestKills: hud.menus.s.bestKills || 0,
     bestTime: hud.menus.s.bestTime || 0,
     lifeKills: hud.menus.s.lifeKills || 0,
@@ -983,6 +1049,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
       const prof = await Save.loadProfile();
       hud.menus.syncFromCloud(prof);
       adoptCloudOps(prof);
+      adoptCloudSoldier(prof);
       game.supplies?.adoptCloud?.(prof?.credits);   // admin coin edits land on sign-in
       Save.saveProfile(cloudProfile(), true);
       if (netJoined) { leaveNet(); joinNet(hud.menus.s.name); }
@@ -1173,6 +1240,8 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
       // hostile killbots are single-player content: frozen during a dm match
       // (their damage is local-only and would desync the server-owned hp)
       if (!window.__online?.dmActive?.()) game.robots?.update(dt);
+      game.hostiles?.update(dt);
+      game.combat?.update(dt);
       game.supplies.update(dt);
       game.grenades?.update(dt);
       game.soldiers?.update(dt);

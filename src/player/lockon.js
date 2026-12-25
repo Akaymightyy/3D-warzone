@@ -19,6 +19,7 @@ const DRAGON_KEEP = 170;   // m, drop the dragon beyond this
 const CONE = 0.75;         // rad (~43 deg) half-angle for acquiring
 const RATE = 13;           // how fast the view glides onto the target
 const DEAD = 3;            // ZombieManager STATE.DEAD
+const HOSTILE_DEAD = 5;    // Hostiles STATE.DEAD
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -48,6 +49,8 @@ export class LockOn {
 
   _aimPoint(z, out) {
     if (z.isDragon) return z.ref.lockPoint(out);     // the dragon's head centre, world space
+    // enemy soldiers ride the same path: aim at the chest (pos.y is foot level)
+    if (z.rank) return out.set(z.pos.x, z.pos.y + 1.35, z.pos.z);
     return out.set(z.pos.x, 1.1, z.pos.z);
   }
 
@@ -86,6 +89,18 @@ export class LockOn {
       const ang = Math.acos(THREE.MathUtils.clamp(d.normalize().dot(this._fwd), -1, 1));
       if (ang > cone) continue;
       list.push({ z, dist, score: ang + dist * 0.004 });
+    }
+    // enemy soldiers lock like zombies (SOLDIER COMBAT) — aiming assist
+    // glides onto the chest so the shots connect
+    for (const h of this.game.hostileTargets?.() || []) {
+      if (h.state === HOSTILE_DEAD) continue;
+      this._aimPoint(h, this._aim);
+      const d = this._v.copy(this._aim).sub(this._eye);
+      const dist = d.length();
+      if (dist > RANGE || dist < 0.5) continue;
+      const ang = Math.acos(THREE.MathUtils.clamp(d.normalize().dot(this._fwd), -1, 1));
+      if (ang > cone) continue;
+      list.push({ z: h, dist, score: ang + dist * 0.004 - 0.1 });   // slight priority: they shoot back
     }
     const dr = this._dragonCandidate(cone);
     if (dr) list.push(dr);
@@ -140,7 +155,9 @@ export class LockOn {
     if (!z) return;
 
     this.camera.getWorldPosition(this._eye);
-    const gone = z.isDragon ? (!z.ref.alive || z.ref.dying) : (!z.active || z.state === DEAD);
+    const gone = z.isDragon ? (!z.ref.alive || z.ref.dying)
+      : z.rank ? (z.state === HOSTILE_DEAD)
+      : (!z.active || z.state === DEAD);
     if (gone) {                                   // killed: roll onto the next one
       const next = this._acquire(1.0);
       if (!next) { this.clear(); return; }

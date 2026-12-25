@@ -57,6 +57,8 @@ export class Menus {
     this.s = Object.assign({
       weapon: 0, sound: true, quality: 0, bestKills: 0, bestTime: 0,
       zone: 'sector-7',   // item 7: last selected deploy zone (persisted)
+      gamemode: 'zombie', // 'zombie' | 'soldier' — mode select screen choice
+      cdiff: 'regular',   // soldier combat difficulty: recruit|regular|veteran|elite
       lifeKills: 0, chal: null, bp: { claimed: [] }
     }, load());
     // gun store: which weapons this operator owns (indices into CONFIG.weapons).
@@ -130,13 +132,18 @@ export class Menus {
 
         <aside class="hm-left">
           <div class="hm-quick">
-            <div class="hm-qt"><b>QUICK PLAY</b><span>Free roam &middot; endless waves</span></div>
+            <div class="hm-qt"><b>QUICK PLAY</b><span id="mmsub">Free roam &middot; endless waves</span></div>
+            <div class="hm-modes">
+              <button class="hm-mchip on" data-modesel="zombie"><b>ZOMBIE MODE</b><span>Waves &middot; survive</span></button>
+              <button class="hm-mchip" data-modesel="soldier"><b>SOLDIER COMBAT</b><span>Squads &middot; firefights</span></button>
+            </div>
             <div class="hm-qbar">
               <button id="deploybtn" class="hm-play"><i>&#9654;</i> PLAY</button>
               <button class="hm-filter" data-tab="loadout"><i>&#9881;</i> LOADOUT</button>
             </div>
           </div>
           <button class="hm-card" data-tab="campaign"><b>CAMPAIGN</b><span>Operations by zone</span></button>
+          <button class="hm-card" data-tab="modes"><b>GAME MODE</b><span id="mmmode">ZOMBIE MODE</span></button>
           <button class="hm-card" data-tab="loadout"><b>PRIMARY</b><span id="mmeq">&mdash;</span></button>
           <button class="hm-card" data-tab="zones"><b>DEPLOY ZONE</b><span id="mmzone">&mdash;</span></button>
           <button class="hm-card" data-tab="ranks"><b>ZONE RANKS</b><span>Global leaderboard</span></button>
@@ -167,6 +174,7 @@ export class Menus {
             <div class="hints" id="hints"></div>
           </div>
           <div class="mm-panel" data-pane="campaign" hidden></div>
+          <div class="mm-panel" data-pane="modes" hidden></div>
           <div class="mm-panel" data-pane="battlepass" hidden></div>
           <div class="mm-panel" data-pane="barracks" hidden>
             <h3 class="mm-h">BARRACKS</h3>
@@ -210,7 +218,76 @@ export class Menus {
     this._renderLoadout();
     this._renderCampaign();
     this._renderSettings(o.querySelector('[data-pane="settings"]'));
+    // mode chips on the home screen (quick mode switching without the pane)
+    o.querySelectorAll('[data-modesel]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.s.gamemode = b.dataset.modesel;
+        this.persist(); this._paintMode();
+        this.hud.notify?.(`${this.s.gamemode === 'soldier' ? 'SOLDIER COMBAT' : 'ZOMBIE MODE'} SELECTED`);
+      }));
     this.refresh();
+  }
+
+  /* ------------------------------------------------------- game modes */
+  /** paint every mode indicator on the home screen from s.gamemode */
+  _paintMode() {
+    const sol = this.s.gamemode === 'soldier';
+    this.main.querySelectorAll('[data-modesel]').forEach((b) =>
+      b.classList.toggle('on', b.dataset.modesel === this.s.gamemode));
+    const sub = this.main.querySelector('#mmsub');
+    if (sub) sub.textContent = sol ? 'Enemy squads · tactical firefights' : 'Free roam · endless waves';
+    const chip = this.main.querySelector('#mmmode');
+    if (chip) chip.textContent = sol ? 'SOLDIER COMBAT' : 'ZOMBIE MODE';
+  }
+
+  /** GAME MODE pane: the two experiences + soldier-combat difficulty */
+  _renderModes() {
+    const pane = this.main.querySelector('[data-pane="modes"]');
+    if (!pane) return;
+    const sol = this.s.gamemode === 'soldier';
+    const DIFFS = [
+      ['recruit', 'RECRUIT', 'Small squads, shaky aim. Learn the fight.'],
+      ['regular', 'REGULAR', 'Standard army squads. Cover, suppress, flank.'],
+      ['veteran', 'VETERAN', 'Sharp shooters, aggressive flanks, more armour.'],
+      ['elite', 'ELITE', 'Commander squads. No mercy, no mistakes.']
+    ];
+    pane.innerHTML = `
+      <h3 class="mm-h">GAME MODE</h3>
+      <p class="mm-p">Two separate warzone experiences. Your soldier, loadout and zone stay the same — the battlefield changes.</p>
+      <div class="md-grid">
+        <button class="md-card ${!sol ? 'on' : ''}" data-md="zombie">
+          <b>ZOMBIE MODE</b>
+          <span class="md-tag">SURVIVAL HORROR</span>
+          <p>Endless undead waves, hordes, the Black Dragon. Free roam, campaign operations, trucks and squadmates.</p>
+          <i>${!sol ? '&#10003; SELECTED' : 'SELECT'}</i>
+        </button>
+        <button class="md-card ${sol ? 'on' : ''}" data-md="soldier">
+          <b>SOLDIER COMBAT</b>
+          <span class="md-tag">TACTICAL FPS</span>
+          <p>Enemy military squads with real training: cover, suppression, flanks, reloads. Elimination and survival objectives.</p>
+          <i>${sol ? '&#10003; SELECTED' : 'SELECT'}</i>
+        </button>
+      </div>
+      <h4 class="mp-sub">SOLDIER COMBAT DIFFICULTY</h4>
+      <div class="md-diffs">${DIFFS.map(([id, name, desc]) => `
+        <button class="md-diff ${this.s.cdiff === id ? 'on' : ''}" data-cdiff="${id}">
+          <b>${name}</b><span>${desc}</span>
+        </button>`).join('')}</div>
+      <button class="lo-btn main" id="md-deploy">&#9654; DEPLOY INTO ${sol ? 'SOLDIER COMBAT' : 'ZOMBIE MODE'}</button>`;
+    pane.querySelectorAll('[data-md]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.s.gamemode = b.dataset.md;
+        this.persist(); this._paintMode(); this._renderModes();
+      }));
+    pane.querySelectorAll('[data-cdiff]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.s.cdiff = b.dataset.cdiff;
+        this.persist(); this._renderModes();
+      }));
+    pane.querySelector('#md-deploy').addEventListener('click', () => {
+      this._tab(null);
+      this.hud.deploy?.();
+    });
   }
 
   /** zone select pane (item 7): preview card per zone, saved last choice. */
@@ -364,6 +441,7 @@ export class Menus {
     if (!name) this._renderChal();     // back to PLAY: refresh challenge progress
     if (name === 'ranks') this._loadRanks();
     if (name === 'zones') this._renderZones();
+    if (name === 'modes') this._renderModes();
     if (name === 'account') this._renderAccount();
     if (name === 'battlepass') this._renderBattlepass();
   }
@@ -396,6 +474,7 @@ export class Menus {
 
   refresh() {
     this._paintLevel();
+    this._paintMode();
     this.main.querySelector('#mmeq').textContent = this.defs[this.s.weapon].name;
     if (this._heroGun !== this.s.weapon) { this._heroGun = this.s.weapon; this._heroApply?.(); }
     const zn = this.main.querySelector('#mmzone');
