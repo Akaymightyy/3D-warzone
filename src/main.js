@@ -106,6 +106,8 @@ const game = {
   survived: 0,                  // seconds
   dead: false,
   paused: false,
+  _lastShotAt: 0,               // last loud noise (bullets AND grenade blasts) — AI ears
+  _firedAt: 0,                  // last real bullet — drives the body's shot clip (tps.js)
   playerPos: controls_pos(),
   obstacles: [],                // world obstacles + effects (shared with AI)
   shootables: [],               // set by buildWorld
@@ -119,11 +121,14 @@ const game = {
       ? this.zombieMgr.zombies.filter((z) => z.active && z.state !== 3)
       : [];
   },
-  onGunshot() {
+  onGunshot(bullet = false) {
     this.zombieMgr?.alert(this.playerPos);
     this.robots?.alert(this.playerPos);
     this.hostiles?.alert?.(this.playerPos);   // enemy squads hear it too
     this._lastShotAt = performance.now();
+    // only a real bullet drives the body's shot animation — a grenade blast
+    // also calls onGunshot (noise) and must not replay the rifle pose (tps.js)
+    if (bullet) this._firedAt = this._lastShotAt;
   },
   robotTargets() { return this.robots?.targets() || []; },
   robotHit(r, amount, point, head) { return this.robots ? this.robots.damage(r, amount, point, head) : false; },

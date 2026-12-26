@@ -38,7 +38,7 @@ export class ThirdPerson {
       // full-body clip state machine for your own body too (jump / crouch / slide / sprint / reload / knife / hit)
       this.av = { body, anim: null, _baked: false, _down: false, _vel: 0, tag: null };
       ATTACH.call(null, this.av, body, true);   // draw=true: pistol-class bodies play the draw clip on switch
-      this._ls = this.game._lastShotAt;
+      this._ls = this.game._firedAt || 0;       // bullets only: blasts (grenades) set _lastShotAt, not _firedAt
     } catch { /* keep the old body */ }
     this.loading = false;
   }
@@ -83,8 +83,8 @@ export class ThirdPerson {
       // when moving (strafe / crouch-walk with the weapon shouldered)
       const aiming = w.adsLerp > 0.55 && !ms.sprinting && !ms.sliding && !ms.crouched
         && mode !== 'reload' && mode !== 'melee' && mode !== 'nade' && !controls.jumping;
-      if (g._lastShotAt !== this._ls) {                     // a shot: recoil kick + shot clip
-        this._ls = g._lastShotAt;
+      if (g._firedAt !== this._ls) {                        // a shot: recoil kick + shot clip
+        this._ls = g._firedAt;
         const gs = this.body.userData.gunState; if (gs) gs.kick = 1;
         const prof = this.body.userData.weaponProfile;
         if (!av.anim.busy && mode !== 'reload' && mode !== 'melee' && mode !== 'nade') {

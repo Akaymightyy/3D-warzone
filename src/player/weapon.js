@@ -326,7 +326,7 @@ export class Weapon {
     this.audio[def.sound]();
     this.hud.setAmmo(st.mag, st.reserve);
     this.hud.flashCrosshair();
-    this.game.onGunshot();                      // zombies hear it
+    this.game.onGunshot(true);                  // zombies hear it (true = real bullet: drives the body's shot clip)
 
     // co-op: everyone else sees this shot (tracer from my gun, muffled by distance)
     if (window.__online?.running?.()) {
