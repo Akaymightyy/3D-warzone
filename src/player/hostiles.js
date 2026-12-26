@@ -672,7 +672,7 @@ export class Hostiles {
             s.anim.locomotion(g, { crouch: crouched, walkTop: 2.4, runTop: 5.8 });
           }
         }
-        s.body.userData.aimArms?.();
+        s.body.userData.aimArms?.(s.anim.armIKW);   // hands follow the clip while it owns the arms
       } else {
         rig?.update(dt, 0, moved ? (speed > 3.4 ? 6.8 : 3.2) : 0, speed > 3.4);
       }

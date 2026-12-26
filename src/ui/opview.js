@@ -51,8 +51,13 @@ export function operatorPerks(id) {
  *  (tools/bake) — these field bodies get the full animation state machine; the
  *  rest keep the procedural Locomotion rig as fallback */
 export const BAKED_RIG = {
+  recruit: 'army_lowpoly',      // RECRUIT — the default skin, baked from the _Pelvis_NN rig
+  // trooper: the army_uniform file has stray 20k-unit transforms that explode
+  // the auto-rig skin weights — it keeps its static rigid-bob fallback
   frank: 'army_frank',
   military: 'military_male_03',
+  scifi: 'scifi_soldier',       // STRIKER-9 — auto-rigged at runtime
+  robot: 'robot_soldier',       // WARDEN-X — auto-rigged at runtime
   business: 'business_male_01'
 };
 
@@ -98,7 +103,15 @@ async function loadModel(o) {
   if (cache.has(o.id)) return cache.get(o.id);
   const g = await loader.loadAsync(o.file);
   let root = g.scene;
-  if (o.auto) root = autoRig(root);   // solid-mesh skins (STRIKER-9, WARDEN-X) get a walking rig
+  // meshes the game hides (the Trooper's second, armoured torso placed far off
+  // to the side) must be REMOVED before autoRig — a solid-mesh rig bakes every
+  // mesh into the figure, and a far-off mesh would wreck the landmarks
+  if (o.hide) {
+    const drop = [];
+    root.traverse((m) => { if (m.isMesh && o.hide.test(m.name)) drop.push(m); });
+    for (const m of drop) m.parent.remove(m);
+  }
+  if (o.auto) root = autoRig(root);   // solid-mesh skins (STRIKER-9, WARDEN-X, TROOPER) get a walking rig
   if (o.fix) root.rotation.set(...o.fix);
   // size + centre by the real rendered vertices: the Biped bind-pose boxes are
   // garbage (±65k units), and Box3.setFromObject ignores skinning entirely
@@ -229,7 +242,14 @@ function poseWithGun(holder, gunObj, gunLen, ready = false, prof = null) {
   const gun = { drop: 0, kick: 0 };
   const gunQ0 = gunObj.quaternion.clone(), qA = new Q(), AX = new V(1, 0, 0);
   const gunG0 = gunP0.clone();
-  const refresh = () => {
+  // arm blend for the baked-clip layer: refresh(w) with w < 1 lets an arms-owning
+  // one-shot (reload / knife slash / pistol draw / grenade throw / hit flinch)
+  // drive the hands through the clip; the solved IK seats are slerped against
+  // the animated pose by w, so the hands glide back onto the grips as w returns
+  // to 1 after the one-shot ends. Callers pass anim.armIKW (1 = pure IK).
+  const armBones = () => [B.rUp, B.rFo, B.lUp, B.lFo];
+  const preQ = armBones().map(() => new Q());
+  const refresh = (w = 1) => {
     holder.updateWorldMatrix(true, false);
     const hq = holder.getWorldQuaternion(new Q());
     if (chest) { chest.updateWorldMatrix(true, false); tmpD.copy(holder.worldToLocal(wp(chest))).sub(chestL0); } else tmpD.set(0, 0, 0);
@@ -243,8 +263,15 @@ function poseWithGun(holder, gunObj, gunLen, ready = false, prof = null) {
     gunObj.position.copy(gunP0).add(tmpD);
     holder.updateWorldMatrix(true, true);
     const rot = (T) => (pose ? T.clone().sub(gunG0).applyQuaternion(qA).add(gunG0) : T.clone()).add(tmpD).applyMatrix4(holder.matrixWorld);
+    const blend = w < 0.999;
+    if (blend) { const bs = armBones(); for (let i = 0; i < bs.length; i++) preQ[i].copy(bs[i].quaternion); }
     solveArm(B.rUp, B.rFo, B.rHa, rot(rHand), rPole.clone().applyQuaternion(hq));
     if (sup !== 'none') solveArm(B.lUp, B.lFo, B.lHa, rot(lHand), lPole.clone().applyQuaternion(hq));
+    if (blend) {
+      const bs = armBones();
+      for (let i = 0; i < bs.length; i++) bs[i].quaternion.copy(preQ[i].slerp(bs[i].quaternion, w));
+      holder.updateMatrixWorld(true);
+    }
   };
   return { yaw: -Math.atan2(fwd.x, fwd.z), refresh, gun: gunObj, hand: B.rHa, chest, state: gun };
 }
@@ -375,8 +402,18 @@ export async function buildSoldier(opId, gunDef) {
   wrap.traverse((x) => { x.frustumCulled = false; });
   // size by the real skinned height (the bounding box ignores the skeleton and was ~60% too tall)
   const sb = skinnedBounds(cur);
-  if (sb && sb.max > sb.min) cur.scale.setScalar(1.8 / (sb.max - sb.min));
-  else cur.scale.setScalar(1 / (o.zoom || 1));      // no skeleton: only undo the lobby zoom
+  if (sb && sb.max > sb.min) {
+    cur.scale.setScalar(1.8 / (sb.max - sb.min));
+    cur.updateMatrixWorld(true);
+    const sb2 = skinnedBounds(cur);
+    // anchor the SOLE onto the body origin. Rotated exports (the RECRUIT ships
+    // lying on its back and is stood up by o.fix) rest their lowest vertex far
+    // below y=0; the procedural Locomotion plant silently compensated for that
+    // offset every frame, but baked clips apply their hips tracks relative to
+    // the skeleton and would leave the soldier sunk. Re-basing here is a no-op
+    // for correctly-anchored rigs (SGT. FRANK sits at -0.002).
+    if (sb2) cur.position.y -= sb2.min;
+  } else cur.scale.setScalar(1 / (o.zoom || 1));      // no skeleton: only undo the lobby zoom
   cur.updateMatrixWorld(true);
   // walking / running / strafing, driven by update(dt, right m/s, forward m/s, sprint)
   wrap.userData.rig = new Locomotion(cur, posed?.refresh);

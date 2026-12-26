@@ -516,7 +516,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
       // sending camera.y raw would make every slide/crouch camera dip sink
       // the remote avatar into the floor — posture travels via `anim` instead
       return { x: c.x, y: controls.groundY + CONFIG.world.eyeHeight, z: c.z, yaw: c.ry, weapon: (weapon && Number.isInteger(weapon.cur) ? weapon.cur : 0),
-        anim: game.dead ? 'down' : controls.jumping ? 'jump' : controls.sliding ? 'slide' : (weapon?.meleeT >= 0 ? 'melee' : weapon?.state?.reloading ? 'reload' : controls.crouched ? (ms.moving ? 'cwalk' : 'crouch') : ms.moving ? (ms.sprinting ? 'sprint' : 'run') : 'idle') }; } })).catch((e) => console.warn('online tab', e));
+        anim: animState() }; } })).catch((e) => console.warn('online tab', e));
   window.__mp = MP;                  // E2E/integration test hook
   window.__game = game;              // E2E/integration test hook
 
@@ -1039,6 +1039,23 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
       wave: zombieMgr.wave, hp: game.health, kills: game.kills
     };
   };
+  /** my animation state for the network feeds (net2 getPose + MP.mpTick):
+   *  one source of truth so remote players always render the same pose the
+   *  local third-person body plays (see avatars.js _driveBaked). */
+  const animState = () => {
+    const ms = controls.moveState;
+    const nading = performance.now() - (game._lastNadeAt || 0) < 950;
+    return game.dead ? 'down'
+      : nading ? 'nade'
+      : controls.jumping ? 'jump'
+      : controls.sliding ? 'slide'
+      : (weapon?.meleeT >= 0 ? 'melee' : '')
+      || (weapon?.state?.reloading ? 'reload' : '')
+      || (controls.crouched ? (ms.moving ? 'cwalk' : 'crouch') : '')
+      || (ms.moving ? (ms.sprinting ? 'sprint' : 'run') : '')
+      || ((weapon?.adsLerp > 0.55 && !ms.sprinting) ? 'aim' : '')
+      || 'idle';
+  };
   const cloudProfile = () => ({
     name: hud.menus.s.name || '',
     ops: loadOpState(),   // operator purchases + selection follow the account
@@ -1336,7 +1353,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
       const ms = controls.moveState;
       MP.mpTick({
         x: coop.x, y: camera.position.y, z: coop.z, yaw: coop.ry,
-        anim: game.dead ? 'down' : ms.moving ? (ms.sprinting ? 'sprint' : 'run') : 'idle',
+        anim: animState(),   // full pose set: down/nade/jump/slide/melee/reload/cwalk/crouch/sprint/run/aim/idle
         sh: Math.round(game.shield?.ep ?? 100)   // shield % travels with the state feed (display-only)
       });
     }

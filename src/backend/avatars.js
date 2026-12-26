@@ -271,6 +271,8 @@ export class RemoteAvatars {
     if (a._air) { a._air = false; an.land(); }
     // reload on the clip (once per request)
     if (mode === 'reload') { if (!a._rl) { a._rl = true; an.reload(); } } else a._rl = false;
+    // grenade throw (G): the baked throw clip plays once, arms follow the clip
+    if (mode === 'nade') { if (!a._nd) { a._nd = true; an.nade(); } } else a._nd = false;
     // knife swipe (F): the baked slash clip plays once, rifle slung low while it does
     const mgs = a.body?.userData?.gunState;
     if (mode === 'melee') {
@@ -293,11 +295,20 @@ export class RemoteAvatars {
     }
     a._lean = (a._lean || 0) + ((sliding ? -0.5 : 0) - (a._lean || 0)) * Math.min(1, dt * 12);
     a.body.rotation.x = a._lean; a.body.position.y = sliding ? -0.12 : 0;
-    if (!an.busy) {
-      an.locomotion(sliding ? Math.max(speed * 0.35, 0.5) : speed, {
-        crouch: sliding || crouched, walkTop: 2.4, runTop: 5.6,
-        vf: sliding || crouched || mode === 'sprint' ? undefined : vf, vr: vr
-      });
+    // held ADS: standing holds the full aim stance; moving layers the aim clip
+    // over the legs (strafe / crouch-walk with the weapon shouldered)
+    const aiming = mode === 'aim';
+    if (aiming && speed < 0.5) {
+      an.aimHold(false);
+      if (!an.busy) an.play('aim', { fade: 0.16 });
+    } else {
+      an.aimHold(aiming);
+      if (!an.busy) {
+        an.locomotion(sliding ? Math.max(speed * 0.35, 0.5) : speed, {
+          crouch: sliding || crouched, walkTop: 2.4, runTop: 5.6,
+          vf: sliding || crouched || mode === 'sprint' ? undefined : vf, vr: vr
+        });
+      }
     }
   }
 
@@ -476,7 +487,7 @@ export class RemoteAvatars {
         if (a._sw) this._tickSwitch(a, dt);
         if (a._baked && a.anim?.ok) {
           this._driveBaked(a, p, dt, vr, vf);
-          a.body.userData.aimArms?.();                      // clips animate the whole body; re-seat both hands on the rifle
+          a.body.userData.aimArms?.(a.anim.armIKW);         // clips animate the body; re-seat hands unless a clip owns them
           continue;
         }
         a.rig.update(dt, vr, vf, p.mode === 'sprint', crouched);

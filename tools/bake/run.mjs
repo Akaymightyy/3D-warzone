@@ -1,5 +1,5 @@
 // usage: node tools/bake/run.mjs   (needs `npx vite --port 5199` running from the repo root)
-import pw from '/opt/npm-tools/node_modules/playwright/index.js';
+import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
 import fs from 'fs';
 const KQ = '/assets-src/animation-packs/KinemIQ_CC0/FBX/', HS = '/assets-src/animation-packs/HumanSoldier_FREE/Animations_Male/';
 const H = (p) => HS + p;
@@ -24,7 +24,11 @@ const SET = {
   // weapon-profile clips (MotionSmith): s_<profile>_<state> wins over the shared rifle clip in ActorAnim._name
   s_pistol_idle:   [MS+'pistol_idle_low_take5_Looped.fbx','quatn',1,0], s_pistol_aim: [MS+'pistol_aim_lower_take2.glb','quat',1,0],
   s_pistol_reload: [MS+'pistol_reload_take2.glb','quat',0,0], s_pistol_draw: [MS+'pistol_draw_take1.glb','quat',0,0],
+  s_pistol_shoot:  [H('Combat/Gun/HumanM@Gun_Aim01_Shoot01.fbx'),'human',0,0],   // one-handed pistol shot (Human Soldier Gun pack)
   s_shotgun_aim:   [MS+'shotgun_aim_take1.fbx','quatn',1,0],
+  s_rpg_aim:   [H('Combat/Bazooka/HumanM@Bazooka_Aim01.fbx'),'human',1,0],        // shouldered launcher (Human Soldier Bazooka pack)
+  s_rpg_shoot: [H('Combat/Bazooka/HumanM@Bazooka_Aim01_Shoot01.fbx'),'human',0,0],
+  s_rpg_reload:[H('Combat/Bazooka/HumanM@Bazooka_Reload01.fbx'),'human',0,0],
   s_knife_slash: [MS+'knife_slash_take1.glb','quat',0,0],
   s_runl:  [H('Movement/Run/HumanM@Run01_Left.fbx'),'human',1,4.0], s_runr: [H('Movement/Run/HumanM@Run01_Right.fbx'),'human',1,4.0], s_runb: [H('Movement/Run/HumanM@Run01_Backward.fbx'),'human',1,4.0],
   s_walkl: [H('Movement/Walk/HumanM@Walk01_Left.fbx'),'human',1,1.5], s_walkr: [H('Movement/Walk/HumanM@Walk01_Right.fbx'),'human',1,1.5], s_walkb: [H('Movement/Walk/HumanM@Walk01_Backward.fbx'),'human',1,1.5]
@@ -32,7 +36,11 @@ const SET = {
 const RIGS = {
   zombie_a: ['/models/zombie_a.glb', 'z'], zombie_b: ['/models/zombie_b.glb', 'z'], zombie_c: ['/models/zombie_c.glb', 'z'],
   army_frank: ['/models/skins/army_frank.glb', 's'], military_male_03: ['/models/skins/military_male_03.glb', 's'],
-  business_male_01: ['/models/skins/business_male_01.glb', 's']
+  business_male_01: ['/models/skins/business_male_01.glb', 's'],
+  army_lowpoly: ['/models/skins/army_lowpoly.glb', 's'],                       // RECRUIT (default skin) — _Pelvis_NN rig
+  scifi_soldier: ['/models/skins/scifi_soldier.glb', 's', 1],                  // STRIKER-9 — static mesh -> runtime autoRig (1)
+  robot_soldier: ['/models/skins/robot_soldier.glb', 's', 1],                  // WARDEN-X — static mesh -> runtime autoRig (1)
+  army_uniform: ['/models/skins/army_uniform.glb', 's', 2]                     // TROOPER — static meshes, drop the far-off armoured torso (2)
 };
 const only = process.argv[2];
 const b = await pw.chromium.launch(); const p = await b.newPage();
@@ -41,14 +49,24 @@ await p.goto('http://localhost:5199/tools/bake/index.html'); await p.waitForFunc
 fs.mkdirSync('public/anims', { recursive: true });
 for (const rig in RIGS) {
   if (only && only !== rig) continue;
-  const [glb, kind] = RIGS[rig];
+  const [glb, kind, auto] = RIGS[rig];
   const names = Object.keys(SET).filter((n) => n.startsWith(kind + '_'));
-  const res = await p.evaluate(async ({ glb, names, SET, rig }) => {
+  const res = await p.evaluate(async ({ glb, names, SET, rig, auto }) => {
     const { THREE, FBXLoader, GLTFLoader, MeshoptDecoder } = window.api;
     const { makeRetargeter, rigType } = await import('/tools/bake/retarget.js');
     const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), fbx = new FBXLoader();
     const g = await gl.loadAsync(glb);
-    const dst = g.scene; const bn = []; dst.traverse((o) => { if (o.isBone) bn.push(o.name); });
+    let dst = g.scene;
+    if (auto) {
+      if (auto === 2) {   // the Trooper ships a second, armoured torso far off to the side — the game hides it; drop it before rigging
+        const drop = [];
+        dst.traverse((m) => { if (m.isMesh && /armou?red/i.test(m.name)) drop.push(m); });
+        for (const m of drop) m.parent.remove(m);
+      }
+      const { autoRig } = await import('/src/player/autorig.js');   // same rig the game builds at runtime
+      dst = autoRig(dst);
+    }
+    const bn = []; dst.traverse((o) => { if (o.isBone) bn.push(o.name); });
     const dtype = rigType(bn);
     const out = { rig, type: dtype, fps: 20, clips: {}, notes: [] };
     const srcCache = {};
@@ -96,7 +114,7 @@ for (const rig in RIGS) {
       } catch (e) { out.notes.push(n + ': ' + e.message); }
     }
     return out;
-  }, { glb, names, SET, rig });
+  }, { glb, names, SET, rig, auto });
   fs.writeFileSync(`public/anims/${rig}.json`, JSON.stringify(res));
   console.log(rig, res.type, 'clips', Object.keys(res.clips).length, 'missing', res.missing?.join(','), 'ratio', res.hRatio?.toFixed(2), 'KB', (fs.statSync(`public/anims/${rig}.json`).size / 1024) | 0, res.notes.join(' | '));
 }

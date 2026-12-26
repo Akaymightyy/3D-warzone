@@ -57,6 +57,12 @@ function table(type) {
       add('clav'+S,'bip01'+s+'clavicle'); add('uarm'+S,s+'upperarm'); add('farm'+S,s+'forearm'); add('hand'+S,s+'hand');
       add('thigh'+S,s+'thigh'); add('calf'+S,s+'calf'); add('foot'+S,s+'foot'); add('toe'+S,s+'toe0');
     }
+  } else if (type === 'autorig') {   // runtime autoRig (src/player/autorig.js): Bip01/Pelvis/Spine/'L Thigh' names, identity local rotations
+    add('hips','pelvis'); add('s1','spine'); add('neck','neck'); add('head','head');
+    for (const [S, s] of [['L','l'],['R','r']]) {
+      add('uarm'+S, s+'upperarm1'); add('farm'+S, s+'forearm'); add('hand'+S, s+'hand1');
+      add('thigh'+S, s+'thigh'); add('calf'+S, s+'calf'); add('foot'+S, s+'foot'); add('toe'+S, s+'toe');
+    }
   } else if (type === 'zombiea') {
     add('hips','basehumanpelvis'); add('s1','basehumanspine1'); add('s2','basehumanspine2'); add('s3','basehumanribcage');
     add('neck','basehumanneck'); add('head','basehumanhead');
@@ -70,6 +76,7 @@ function table(type) {
 export function rigType(names) {
   const j = names.join(' ');
   if (/mixamorig/.test(j)) return 'mixamo';
+  if (/Bip01 Pelvis/.test(j) && /UpperArm1/.test(j)) return 'autorig';
   if (/Bip01_Spine/.test(j) && !/_Pelvis_0/.test(j)) return 'bip01';
   if (/Base_Human/.test(j)) return 'zombiea';
   if (/_Pelvis_0/.test(j)) return 'lowpoly';

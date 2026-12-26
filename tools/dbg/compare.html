@@ -1,0 +1,33 @@
+<!doctype html><body style="margin:0;background:#3a4438">
+<script type="module">
+import * as THREE from 'three';
+import { buildSoldier } from '/src/ui/opview.js';
+const r = new THREE.WebGLRenderer({ antialias: true });
+r.setSize(760, 560);
+document.body.appendChild(r.domElement);
+const s = new THREE.Scene();
+s.background = new THREE.Color(0x3a4438);
+s.add(new THREE.HemisphereLight(0xffffff, 0x333333, 2.4));
+const dl = new THREE.DirectionalLight(0xffffff, 2.2);
+dl.position.set(2.5, 4, 3);
+s.add(dl);
+const grid = new THREE.GridHelper(6, 12, 0x668866, 0x445544);
+s.add(grid);
+const cam = new THREE.PerspectiveCamera(34, 760 / 560, 0.1, 60);
+cam.position.set(3.6, 2.1, 6.2);
+cam.lookAt(0, 0.9, 0);
+const { CONFIG } = await import('/src/config.js');
+const ops = [['recruit', -1.4], ['frank', 0], ['military', 1.4]];
+for (const [op, x] of ops) {
+  const b = await buildSoldier(op, CONFIG.weapons[0]);
+  b.position.x = x;
+  b.rotation.y = Math.PI;   // face the camera like the field does
+  s.add(b);
+}
+body: window.body = s;
+window.seek = () => {
+  r.render(s, cam);
+};
+window.status = 'ok';
+window.seek();
+</script></body>

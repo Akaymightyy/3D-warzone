@@ -1,0 +1,78 @@
+<!doctype html><body style="margin:0;background:#3a4438">
+<!-- Clip-level QC: builds the REAL game body (buildSoldier), attaches the baked
+     ActorAnim and seeks a clip to arbitrary times. Probe scripts screenshot it. -->
+<script type="module">
+import * as THREE from 'three';
+import { buildSoldier } from '/src/ui/opview.js';
+import { ActorAnim } from '/src/player/actoranim.js';
+
+const q = new URLSearchParams(location.search);
+const op = q.get('op') || 'recruit';
+const wIdx = +(q.get('w') || 0);
+const r = new THREE.WebGLRenderer({ antialias: true });
+r.setSize(460, 600);
+document.body.appendChild(r.domElement);
+const s = new THREE.Scene();
+s.background = new THREE.Color(0x3a4438);
+s.add(new THREE.HemisphereLight(0xffffff, 0x333333, 2.4));
+const dl = new THREE.DirectionalLight(0xffffff, 2.2);
+dl.position.set(2.5, 4, 3);
+s.add(dl);
+const cam = new THREE.PerspectiveCamera(34, 460 / 600, 0.1, 50);
+cam.position.set(1.9, 1.55, 4.3);
+cam.lookAt(0, 1.0, 0);
+
+const { CONFIG } = await import('/src/config.js');
+window.status = 'building';
+const body = await buildSoldier(op, CONFIG.weapons[wIdx]);
+body.rotation.y = Math.PI + (+(q.get('rot') || 0));   // face the camera
+s.add(body);
+body.updateMatrixWorld(true);
+const anim = new ActorAnim(body, body.userData.animRig, 's');
+await anim.ready;
+window.info = { rig: body.userData.animRig || null, op, cls: body.userData.weaponClass };
+if (!anim.ok) { window.status = 'no-baked-rig:' + (body.userData.animRig || 'none'); }
+else {
+  const cls = q.get('cls');
+  if (cls) anim.setClass(cls);
+  const clip = q.get('clip') || 'idle';
+  if (!anim.has(clip)) { window.status = 'missing:' + anim._name(clip); }
+  else {
+    const name = anim._name(clip);
+    const loop = !!anim.meta[name]?.loop;
+    anim.play(clip, { fade: 0 });
+    const dur = anim.meta[name]?.dur || anim.clips[name].duration;
+    window.info.clip = name; window.info.dur = dur; window.info.loop = loop;
+    window.seek = (t) => {
+      const a = anim.cur;
+      if (!a) return;
+      a.time = Math.min(dur - 0.001, Math.max(0, t));
+      anim.mixer.update(0);
+      if (anim.uMixer) anim.uMixer.update(0);
+      body.userData.aimArms?.(anim.armIKW);
+      body.updateMatrixWorld(true);
+      r.render(s, cam);
+    };
+    // deterministic state-machine harness for QC (no raf loop on this page)
+    window.__A = anim;
+    window.__tick = (dt, n = 1) => {
+      for (let i = 0; i < n; i++) anim.update(dt);
+      body.userData.aimArms?.(anim.armIKW);
+      body.updateMatrixWorld(true);
+      return { cur: anim.curName, ikw: +anim.armIKW.toFixed(2), busy: anim.busy, upper: !!anim.uAction };
+    };
+    window.__handQ = () => {
+      let h = null;
+      body.traverse((o) => {
+        if (h || !o.isBone) return;
+        const c = o.name.replace(/[^a-z0-9]/gi, '').toLowerCase();
+        if (/righthand$|bip01rhand$/.test(c)) h = o;
+      });
+      if (!h) return null;
+      const qh = h.getWorldQuaternion(new (window.api.THREE.Quaternion)());
+      return [qh.x, qh.y, qh.z, qh.w].map((v) => +v.toFixed(3));
+    };
+    window.status = 'ok';
+  }
+}
+</script></body>

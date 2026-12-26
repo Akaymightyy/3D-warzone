@@ -37,7 +37,7 @@ export class ThirdPerson {
       this.body = body; this.root.add(body);
       // full-body clip state machine for your own body too (jump / crouch / slide / sprint / reload / knife / hit)
       this.av = { body, anim: null, _baked: false, _down: false, _vel: 0, tag: null };
-      ATTACH.call(null, this.av, body);
+      ATTACH.call(null, this.av, body, true);   // draw=true: pistol-class bodies play the draw clip on switch
       this._ls = this.game._lastShotAt;
     } catch { /* keep the old body */ }
     this.loading = false;
@@ -73,16 +73,29 @@ export class ThirdPerson {
     const av = this.av;
     if (av && av.body === this.body && av._baked) {
       const w = weapon;
-      const mode = controls.jumping ? 'jump' : ms.sliding ? 'slide' : w.meleeT >= 0 ? 'melee'
+      const nading = performance.now() - (g._lastNadeAt || 0) < 950;
+      const mode = nading ? 'nade' : controls.jumping ? 'jump' : ms.sliding ? 'slide' : w.meleeT >= 0 ? 'melee'
         : w.state?.reloading ? 'reload' : ms.crouched ? 'crouch' : ms.sprinting ? 'sprint' : ms.moving ? 'run' : 'idle';
       av._vel = Math.hypot(vr, vf);
-      if (g._lastShotAt !== this._ls) {                     // a shot: recoil kick + upper-body shot layered over the legs
+      const standing = av._vel < 0.5;
+      // held ADS (not while sprinting / sliding / reloading): the driver holds
+      // the full aim stance when standing and layers the aim over the legs
+      // when moving (strafe / crouch-walk with the weapon shouldered)
+      const aiming = w.adsLerp > 0.55 && !ms.sprinting && !ms.sliding && !ms.crouched
+        && mode !== 'reload' && mode !== 'melee' && mode !== 'nade' && !controls.jumping;
+      if (g._lastShotAt !== this._ls) {                     // a shot: recoil kick + shot clip
         this._ls = g._lastShotAt;
         const gs = this.body.userData.gunState; if (gs) gs.kick = 1;
-        if (!av.anim.busy && mode !== 'reload' && mode !== 'melee') av.anim.shootMove?.(this.body.userData.weaponProfile?.shootTs || 1.2);
+        const prof = this.body.userData.weaponProfile;
+        if (!av.anim.busy && mode !== 'reload' && mode !== 'melee' && mode !== 'nade') {
+          if (prof?.upperShot === false) {
+            if (standing && !ms.crouched) av.anim.shoot();  // RPG: full-body launcher pose, standing only
+          } else if (aiming && standing) av.anim.shoot();   // the aim-pose shot clip IS the stance + recoil
+          else av.anim.shootMove?.(prof?.shootTs || 1.2);   // moving: layered over the legs
+        }
       }
-      DRIVE.call(null, av, { mode }, dt, vr, vf);
-      this.body.userData.aimArms?.();
+      DRIVE.call(null, av, { mode: aiming ? 'aim' : mode }, dt, vr, vf);
+      this.body.userData.aimArms?.(av.anim.armIKW);
     } else this.body?.userData.rig?.update(dt, vr, vf, ms.sprinting, ms.crouched, controls.jumping, controls.sliding);
     this.root.position.set(bx, controls.groundY || 0, bz);   // follows stairs, floors and roofs
     this.root.rotation.y = controls.yaw;

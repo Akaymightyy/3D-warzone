@@ -10,5 +10,12 @@ Runtime: `src/player/animlib.js` (clips) + `src/player/animctl.js` (state machin
 * `retarget.js` – bone name tables per rig type, world-delta retarget for torso/head, aim-retarget for limbs (A-pose vs T-pose safe).
 * Add a rig: add its GLB to `RIGS` in run.mjs and a name table in `retarget.js` (`table()` + `rigType()`).
 * Add a clip: add a line to `SET` in run.mjs (`z_*` clips go to zombie rigs, `s_*` to soldier rigs).
-* `army_lowpoly` is NOT baked yet: its thigh/hip bones report a 136 deg facing, needs a manual frame fix.
+* `army_lowpoly` (RECRUIT) bakes on the `lowpoly` table — the old "136 deg thigh
+  facing" report was actually the rotated export: the file ships lying on its
+  back and the game stands it up with `OPERATORS.recruit.fix`; buildSoldier
+  re-bases the sole onto the body origin so the baked hips tracks land right.
+* `scifi_soldier` / `robot_soldier` bake on the new `autorig` table (the runtime
+  autoRig names: Bip01/Pelvis/Spine/'L Thigh'...). `army_uniform` (TROOPER)
+  can NOT be baked: stray ~20k-unit transforms explode the auto-rig skin
+  weights — needs a cleaned file export first.
 * FBXLoaderPatched.js = three r170 FBXLoader + null guard (Human Soldier pack crashes the stock loader).

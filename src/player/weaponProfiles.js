@@ -54,13 +54,13 @@ export const PROFILES = {
   smg: { support: 'fore', upperShot: true, shootTs: 1.3, reloadClip: true,
     missing: ['MP5 low-ready carry clip (rifle carry reused — hands sit slightly wide on the short body)'] },
   pistol: { support: 'cup', upperShot: true, shootTs: 1.4, reloadClip: true,
-    missing: ['pistol walk / run / sprint carry clips (rifle clips reused)', 'pistol one-handed shoot clip (rifle two-hand shot reused)'] },   // have (MotionSmith): idle, aim, reload, draw
+    missing: ['pistol walk / run / sprint carry clips (rifle clips reused)'] },   // have (baked): idle, aim, reload, draw, one-handed shoot
   shotgun: { support: 'fore', upperShot: true, shootTs: 0.85, reloadClip: true,
     missing: ['pump-action rack clip (rifle shot reused)', 'shell-by-shell shotgun reload clip (rifle mag reload reused)', 'shotgun walk / run carry clips'] },   // have (MotionSmith): shouldered aim (used as the standing carry)
-  rpg: { support: 'none', upperShot: false, shootTs: 1, reloadClip: false,
-    missing: ['RPG shouldered aim + fire clip (low-ready carry reused)', 'RPG reload clip (reload state plays no body clip)'] },
+  rpg: { support: 'none', upperShot: false, shootTs: 1, reloadClip: true,
+    missing: ['RPG walk / run carry clips (rifle clips reused)'] },   // have (Human Soldier Bazooka pack): shouldered aim, fire, reload (baked)
   knife: { support: 'none', gunCarry: false, upperShot: false, shootTs: 1, reloadClip: false,
-    missing: ['knife draw / idle carry clip', 'body-level knife slash clip (the swipe lives on the first-person viewmodel only)'] }
+    missing: ['knife draw / idle carry clip'] }   // have (MotionSmith): slash — plays on the body for melee (F key)
 };
 
 /** profile for a weapon def (always resolves; falls back to rifle) */

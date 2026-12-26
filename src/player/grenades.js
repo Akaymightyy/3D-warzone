@@ -75,6 +75,7 @@ export function createGrenades({ game, camera, controls, audio, hud, weapon, sup
     g.active = true;
     g.obj.visible = true;
     audio.dryClick();           // pin-off click
+    game._lastNadeAt = performance.now();   // the body plays the baked throw clip (tps.js)
   }
 
   function detonate(g) {

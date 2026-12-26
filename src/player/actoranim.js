@@ -22,13 +22,20 @@ import { loadRigClips } from './animlib.js';
  *  soldiers can run and shoot at the same time without their legs freezing) */
 const UPPER_RX = /clavicle|upperarm|forearm|hand|spine|neck|head/i;
 
+/** one-shot states that OWN the arms: while one plays, the per-frame hand
+ *  re-seater (aimArms) must stand down, or it cancels the clip's hand motion
+ *  (the reload hand would never reach the pouch, the knife arm never swings).
+ *  The caller blends the hands back onto the weapon when the weight returns. */
+const ARMS_OWN = new Set(['reload', 'pistol_reload', 'draw', 'pistol_draw',
+  'knife_slash', 'throw', 'hit', 'hit2', 'die', 'die2', 'die3', 'climb', 'roll']);
+
 /** upper-body variant of a baked clip: only the spine/arm/head tracks */
 function upperClip(clip) {
   const tracks = clip.tracks.filter((t) => UPPER_RX.test(t.name));
   return new THREE.AnimationClip(clip.name + '|up', clip.duration, tracks);
 }
 
-const CLASS_ALIAS = { shotgun: { idle: 'aim' } };
+const CLASS_ALIAS = { shotgun: { idle: 'aim' }, rpg: { idle: 'aim' } };
 
 export class ActorAnim {
   /**
@@ -56,6 +63,11 @@ export class ActorAnim {
     this.uAction = null;
     this._uClips = null;
     this._uT = 0;
+    this._uHold = false;
+    // 1 = hands may be re-seated on the weapon every frame (default);
+    // 0 = an arms-owning one-shot is playing, the clip owns the hands.
+    // Ramp in fast, out slower so the hands glide back onto the grips.
+    this.armIKW = 1;
     this.ready = loadRigClips(rig).then((lib) => {
       if (!lib || !Object.keys(lib.clips).length) return null;
       this.mixer = new THREE.AnimationMixer(root);
@@ -93,6 +105,7 @@ export class ActorAnim {
     this._finT = 0;
     this._finCb = null;
     this.stopUpper();
+    this.armIKW = 1;
     this.play('idle', { fade: 0 });
   }
 
@@ -100,6 +113,7 @@ export class ActorAnim {
   stopUpper() {
     if (this.uAction) { this.uAction.stop(); this.uAction = null; }
     this._uT = 0;
+    this._uHold = false;
   }
 
   /**
@@ -214,6 +228,7 @@ export class ActorAnim {
       this.uMixer = new THREE.AnimationMixer(this.root);
       this._uClips = new Map();
     }
+    this._uHold = false;                     // a one-shot replaces a held aim layer
     let c = this._uClips.get('shoot');
     if (!c) { c = upperClip(this.clips[this._name('shoot')]); this._uClips.set('shoot', c); }
     if (this.uAction) this.uAction.stop();
@@ -225,6 +240,37 @@ export class ActorAnim {
     this.uAction.play();
     this._uT = c.duration / timeScale + 0.06;
     return true;
+  }
+
+  /**
+   * held ADS stance: while `on`, the weapon-class aim clip plays on the UPPER
+   * body (spine + arms + head) over the current locomotion — the soldier can
+   * strafe / crouch-walk while keeping the weapon shouldered. Off releases
+   * the layer back to the main mixer. Standing aim uses the full-body clip
+   * through the state machine instead (the caller plays 'aim').
+   */
+  aimHold(on) {
+    if (!this.mixer || !this.has('aim')) return false;
+    if (!on) { this._uHold = false; if (this.uAction) { this.stopUpper(); } return true; }
+    if (this._uHold && this.uAction) return true;
+    if (!this.uMixer) { this.uMixer = new THREE.AnimationMixer(this.root); this._uClips = new Map(); }
+    let c = this._uClips.get('aim');
+    if (!c) { c = upperClip(this.clips[this._name('aim')]); this._uClips.set('aim', c); }
+    if (this.uAction) this.uAction.stop();
+    this.uAction = this.uMixer.clipAction(c);
+    this.uAction.reset();
+    this.uAction.setLoop(THREE.LoopRepeat, Infinity);
+    this.uAction.timeScale = 1;
+    this.uAction.play();
+    this._uT = Infinity;
+    this._uHold = true;
+    return true;
+  }
+
+  /** grenade throw: full-body one-shot (s_throw, retargeted from the pack) */
+  nade() {
+    if (!this.has('throw')) return false;
+    return this.play('throw', { once: true, fade: 0.12, timeScale: 1.6 });
   }
 
   /** jump: take-off one-shot, then the airborne loop until land() */
@@ -308,11 +354,22 @@ export class ActorAnim {
       this.mixer.update(dt);
     }
     if (this.uMixer) {
-      if (this._uT > 0) {
+      if (this._uT > 0 && !this._uHold) {
         this._uT -= dt;
         if (this._uT <= 0) this.stopUpper();
       }
       this.uMixer.update(dt);
+    }
+    // hand-IK weight: hands follow the clip while it owns the arms, then
+    // glide back onto the weapon when locomotion resumes (callers read
+    // anim.armIKW and pass it into body.userData.aimArms(w))
+    // curName is the full clip name (s_reload / s_pistol_reload / z_hit...) —
+    // strip the s_/z_ rig prefix before matching the state list
+    const raw = this.curName.replace(/^[sz]_/, '');
+    const target = ARMS_OWN.has(raw) ? 0 : 1;
+    if (this.armIKW !== target) {
+      this.armIKW += (target - this.armIKW) * Math.min(1, dt * (target === 0 ? 13 : 8));
+      if (Math.abs(this.armIKW - target) < 0.02) this.armIKW = target;
     }
   }
 }

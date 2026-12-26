@@ -611,7 +611,7 @@ export class Soldiers {
         s.pos.x = v.fx + (v.tx - v.fx) * e; s.pos.z = v.fz + (v.tz - v.fz) * e;
         s.body.position.set(s.pos.x, Math.sin(Math.PI * k) * 0.28, s.pos.z);
         s.body.rotation.y = s.yaw + Math.PI;
-        s.anim.update(dt); s.body.userData.aimArms?.();
+        s.anim.update(dt); s.body.userData.aimArms?.(s.anim.armIKW);
         if (k >= 1) { s.vault = null; s.anim._finT = 0; s.anim._loco = ''; }
         continue;
       }
@@ -700,8 +700,9 @@ export class Soldiers {
           }
         }
         // the clips animate the whole body but the gun is parented to the
-        // holder: re-seat both hands on the rifle after every frame
-        s.body.userData.aimArms?.();
+        // holder: re-seat both hands on the rifle after every frame — unless
+        // an arms-owning one-shot (reload / hit / death) is driving them
+        s.body.userData.aimArms?.(s.anim.armIKW);
       } else {
         rig?.update(far ? dt * 0.5 : dt, 0, moved ? (speed > 5 ? 6.8 : 3.2) : 0, speed > 5);
       }
