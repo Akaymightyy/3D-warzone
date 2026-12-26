@@ -290,7 +290,13 @@ export class Hostiles {
       if (dy > 1.15) return false;                       // ~132° cone
     }
     if (this._losBlocked(this._v.set(s.pos.x, 1.4, s.pos.z), this._v2.set(p.x, 1.5, p.z))) return false;
-    return true;
+    // real line of sight (walls, buildings, containers), refreshed ~3x a second per soldier
+    s._losT = (s._losT ?? 0) - 1 / 60;
+    if (s._losT <= 0 || s._losOk === undefined) {
+      s._losT = 0.33;
+      s._losOk = this.game.canReach ? this.game.canReach(s.pos.x, 1.5, s.pos.z, this._v2.set(p.x, 1.5, p.z)) : true;
+    }
+    return s._losOk;
   }
 
   /** pick the closest visible allied soldier (targets when the player is hidden) */
@@ -346,9 +352,10 @@ export class Hostiles {
     const dir = aim.clone().sub(muzzle);
     const dist = dir.length();
     dir.normalize();
-    dir.x += (Math.random() - 0.5) * rank.acc;
-    dir.y += (Math.random() - 0.5) * rank.acc * 0.6;
-    dir.z += (Math.random() - 0.5) * rank.acc;
+    const spread = rank.acc * 1.3;                 // a little wilder than before: you can win a firefight
+    dir.x += (Math.random() - 0.5) * spread;
+    dir.y += (Math.random() - 0.5) * spread * 0.6;
+    dir.z += (Math.random() - 0.5) * spread;
     dir.normalize();
     this.audio.gunshot?.();
     this._tracer(muzzle, muzzle.clone().addScaledVector(dir, Math.min(dist + 6, 60)));
@@ -356,14 +363,15 @@ export class Hostiles {
       // ray-vs-player: perpendicular distance of the player from the ray
       const vx = p.x - muzzle.x, vy = aimY - muzzle.y, vz = p.z - muzzle.z;
       const t = vx * dir.x + vy * dir.y + vz * dir.z;
-      if (t > 0.3 && t < 90 && this.game.canReach(muzzle.x, muzzle.y, muzzle.z, aim)) {
+      // the round must clear the wall at the soldier's body AND at his muzzle (a muzzle poking through a wall must not shoot through it)
+      if (t > 0.3 && t < 90 && this.game.canReach(muzzle.x, muzzle.y, muzzle.z, aim) && this.game.canReach(s.pos.x, 1.5, s.pos.z, aim)) {
         const perp = Math.hypot(vx - dir.x * t, vz - dir.z * t);
         if (perp < 0.62) {                              // soldiers are smaller than zombies
           // sprinting / sliding makes you a hard target (bullets: a bit lower odds than zombie claws)
           const dd = this.game.dodgeState?.();
           if (dd && Math.random() < (dd === 'slide' ? 0.65 : 0.45)) { this.game.onDodge?.(); }
           else {
-            const dmg = Math.round(rank.dmg * this.dmgMult * (0.85 + Math.random() * 0.3));
+            const dmg = Math.max(1, Math.round(rank.dmg * this.dmgMult * 0.65 * (0.85 + Math.random() * 0.3)));   // 0.65: enemy rounds were out-damaging yours
             this.game.damagePlayer(dmg, s.pos);
           }
         } else if (perp < 1.3 && Math.random() < 0.3) {

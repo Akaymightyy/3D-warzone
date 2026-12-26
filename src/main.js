@@ -219,21 +219,36 @@ const game = {
     const len = dir.length();
     if (len < 0.8) return true;
     dir.divideScalar(len);
+    // buildings / big containers are 2D obstacle rectangles too, and not every prop is a raycast target:
+    // a segment through one of those (unless an end sits inside it) is blocked
+    const obs = game.obstacles;
+    if (obs) {
+      for (const o of obs) {
+        const r = o.rect;
+        if (!r || (r[2] - r[0]) * (r[3] - r[1]) < 6) continue;
+        const inA = x > r[0] && x < r[2] && z > r[1] && z < r[3];
+        const inB = to.x > r[0] && to.x < r[2] && to.z > r[1] && to.z < r[3];
+        if (inA || inB) continue;
+        let t0 = 0, t1 = 1;
+        const dx = to.x - x, dz = to.z - z;
+        for (const [p, q, lo, hi] of [[dx, x, r[0], r[2]], [dz, z, r[1], r[3]]]) {
+          if (Math.abs(p) < 1e-9) { if (q < lo || q > hi) { t0 = 2; break; } continue; }
+          let a = (lo - q) / p, b = (hi - q) / p;
+          if (a > b) [a, b] = [b, a];
+          t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+          if (t0 > t1) break;
+        }
+        if (t0 <= t1) return false;
+      }
+    }
     const rc = new THREE.Raycaster(new THREE.Vector3(x, y, z), dir, 0.05, len - 0.25);
     return rc.intersectObjects(weapon._solidTargets(), false).length === 0;
   },
   /** sprint / slide = DODGE: a moving target is hard to claw. Zombies ask
    *  this right before their strike lands; 'slide' evades more than 'sprint'. */
-  dodgeState() {
-    const ms = controls?.moveState;
-    if (!ms) return null;
-    if (ms.sliding) return 'slide';
-    if (ms.sprinting) return 'sprint';
-    return null;
-  },
-  onDodge() {
-    hud.notify('DODGED');
-  },
+  // the dodge mechanic was removed: running no longer dodges anything and nothing shows "DODGED"
+  dodgeState() { return null; },
+  onDodge() {},
   damagePlayer(dmg, src, kind = 'bullet') {
     if (this.dead || this.mode === 'drive' || this.mode === 'heli') return;
     this._lastHurtT = this.survived;             // shield + health regen clocks restart
