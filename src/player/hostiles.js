@@ -61,6 +61,7 @@ function buildTracers(scene) {
 export class Hostiles {
   /** @param ctx { scene, game, audio } */
   constructor(ctx) {
+    this.calmT = 0;      // GET-READY grace: >0 = squads hold fire until you shoot
     this.scene = ctx.scene;
     this.game = ctx.game;
     this.audio = ctx.audio;
@@ -75,10 +76,23 @@ export class Hostiles {
     this.onKilled = null;        // combat manager hook (objectives + rewards)
   }
 
+  static _markTex() {
+    if (Hostiles._mt) return Hostiles._mt;
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d');
+    g.beginPath(); g.moveTo(32, 3); g.lineTo(60, 32); g.lineTo(32, 61); g.lineTo(4, 32); g.closePath();
+    g.fillStyle = '#ff2a1c'; g.fill();
+    g.lineWidth = 6; g.strokeStyle = '#ffffff'; g.stroke();
+    g.fillStyle = '#fff'; g.fillRect(29, 16, 6, 20); g.fillRect(29, 41, 6, 6);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    return (Hostiles._mt = tex);
+  }
+
   /* --------------------------------------------------------------- spawn */
   _makeBody(rank) {
     // enemy kit: the two full-rig bodies only, dressed in dark combat uniform
-    return buildSoldier(rank === 'boss' ? 'frank' : (Math.random() < 0.5 ? 'military' : 'frank'), CONFIG.weapons[0]);
+    return buildSoldier(rank === 'boss' ? 'frank' : (Math.random() < 0.5 ? 'military' : 'frank'),
+      CONFIG.weapons.find((w) => w.file === 'gun_akm.glb') || CONFIG.weapons[0]);   // AK in every enemy hand
   }
 
   /** spawn one hostile; opts: { rank, hpMult } */
@@ -94,7 +108,12 @@ export class Hostiles {
       if (!o.isMesh || !o.material) return;
       const dye = (m) => {
         const c = m.clone();
-        c.color?.multiply(new THREE.Color(0x52545a));   // dark gunmetal fatigues
+        c.color?.multiply(new THREE.Color(0xc9a77c));   // tan-brown fatigues: reads against grey/green ground
+        // self-lit so they never sink into shadow (no real lights in this game)
+        if (c.emissive) {
+          c.emissive.setRGB(0.42, 0.34, 0.24);
+          if (c.map && !c.emissiveMap) c.emissiveMap = c.map;
+        }
         return c;
       };
       // keep single materials single (an array without geometry groups renders nothing)
@@ -136,13 +155,17 @@ export class Hostiles {
     body.visible = true;
     this.scene.add(body);
     this.squads.push(s);
-    // red contact marker above the head: enemy at a glance
-    const mark = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.13),
-      new THREE.MeshBasicMaterial({ color: 0xff4433, transparent: true, opacity: 0.9,
-        blending: THREE.AdditiveBlending, depthWrite: false }));
-    mark.position.y = 2.15;
+    // red contact marker above the head: constant screen size, visible through
+    // cover edges and at any range
+    const mark = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: Hostiles._markTex(), transparent: true, depthTest: false, depthWrite: false, fog: false }));
+    mark.scale.set(0.05, 0.05, 1);
+    mark.material.sizeAttenuation = false;
+    mark.renderOrder = 999;
+    mark.position.y = 2.3;
+    mark.frustumCulled = false;
     body.add(mark);
+    body.userData.mark = mark;
     // baked clip layer (same retargeted pack as the allies) replaces the
     // procedural rig once ready; the rig stays as fallback
     if (body.userData.animRig) {
@@ -202,6 +225,7 @@ export class Hostiles {
       s.state = STATE.DEAD;
       s.deadT = 0;
       s.flanker = false;
+      if (s.body.userData.mark) s.body.userData.mark.visible = false;
       if (s._useBaked && s.anim) s.anim.die();          // baked fall + clamp
       else s.body.userData.rig?.setDown(true);
       this.audio.deathGrunt?.();
@@ -335,8 +359,13 @@ export class Hostiles {
       if (t > 0.3 && t < 90 && this.game.canReach(muzzle.x, muzzle.y, muzzle.z, aim)) {
         const perp = Math.hypot(vx - dir.x * t, vz - dir.z * t);
         if (perp < 0.62) {                              // soldiers are smaller than zombies
-          const dmg = Math.round(rank.dmg * this.dmgMult * (0.85 + Math.random() * 0.3));
-          this.game.damagePlayer(dmg, s.pos);
+          // sprinting / sliding makes you a hard target (bullets: a bit lower odds than zombie claws)
+          const dd = this.game.dodgeState?.();
+          if (dd && Math.random() < (dd === 'slide' ? 0.65 : 0.45)) { this.game.onDodge?.(); }
+          else {
+            const dmg = Math.round(rank.dmg * this.dmgMult * (0.85 + Math.random() * 0.3));
+            this.game.damagePlayer(dmg, s.pos);
+          }
         } else if (perp < 1.3 && Math.random() < 0.3) {
           this.game.hud?.notify?.('CLOSE ONE');          // round cracked past the ear
         }
@@ -458,6 +487,7 @@ export class Hostiles {
 
   /* ----------------------------------------------------------- main loop */
   update(dt) {
+    if (this.calmT > 0) this.calmT -= dt;
     const list = this.squads;
     if (!list.length) return;
     const p = this.game.playerPos;
@@ -510,7 +540,9 @@ export class Hostiles {
       s.scanCd -= dt;
       if (s.scanCd <= 0) {
         s.scanCd = 0.4 + Math.random() * 0.2;
-        if (this._spotPlayer(s, rank)) {
+        // GET-READY grace: they haven't seen you yet — unless you open fire (alert())
+        if (this.calmT > 0 && s.alertT <= 0 && !s.threat) { s.target = null; }
+        else if (this._spotPlayer(s, rank)) {
           if (s.state === STATE.HOLD) s.state = STATE.COMBAT;
           if (s.state !== STATE.COVER) s.threat = new V(p.x, 0, p.z);
           s.target = 'player';
@@ -553,6 +585,7 @@ export class Hostiles {
         } else {
           // hunting doctrine: the squad is the attacking force — sweep toward
           // the player's sector until contact (never camps forever)
+          if (this.calmT > 0) { s._huntCd = Math.max(s._huntCd ?? 0, 2); } // no sweeping during grace
           s._huntCd = (s._huntCd ?? 2.5 + Math.random() * 3) - dt;
           if (s._huntCd <= 0) {
             s._huntCd = 5 + Math.random() * 4;

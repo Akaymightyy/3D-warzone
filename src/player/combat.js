@@ -65,7 +65,9 @@ export class Combat {
     this.wave = 0;
     this.won = false;
     this.objective = { kind: 'rest', t: 0, total: 0 };   // update() counts restT to the first squad
-    this.restT = 5;
+    this.restT = 25;                                       // GET READY: time to find cover
+    this.hostiles.calmT = 0;
+    this._readyShown = 0;
     this.game.combatMode = true;
     this.hostiles.diffMult = d.hp;
     this.hostiles.dmgMult = d.dmg;
@@ -81,7 +83,7 @@ export class Combat {
       }
     }
     this.hud.notify('SOLDIER COMBAT — ENEMY SQUADS IN THE SECTOR');
-    this.hud.banner('warning', 'SOLDIER COMBAT', `DIFFICULTY ${d.label} — HOLD YOUR GROUND`);
+    this.hud.banner('warning', 'SOLDIER COMBAT', `DIFFICULTY ${d.label} — GET READY, FIND COVER (25s)`);
   }
 
   /** back to zombie mode / leaving the sector */
@@ -123,6 +125,7 @@ export class Combat {
       if (tries === 13) { sx = x; sz = z; }      // last try: walkStep slides along walls anyway
     }
     const boss = this.objective?.kind === 'boss';
+    this.hostiles.calmT = this.wave <= 1 ? 12 : 8;   // they take a moment to spot you: breathe, move, hide
     const squad = await this.hostiles.spawnSquad(n, sx, sz, this._rankFor(), { leader: this.wave >= 4 });
     if (boss) {
       const c = await this.hostiles.spawn(sx, sz, { rank: 'boss', force: true });
@@ -216,6 +219,10 @@ export class Combat {
     const kind = this.objective?.kind;
     if (kind === 'rest') {
       this.restT -= dt;
+      if (this.wave === 0 && this.restT > 0 && this.restT < 11 && this._readyShown !== Math.ceil(this.restT)) {
+        this._readyShown = Math.ceil(this.restT);
+        if (this._readyShown === 10 || this._readyShown <= 5) this.hud.notify(`FIRST SQUAD IN ${this._readyShown}s — TAKE COVER`);
+      }
       this._setCount(this.wave, 0, 'rest');
       if (this.restT <= 0) this._nextObjective();
     } else if (kind === 'survive') {

@@ -110,7 +110,7 @@ const run = await page.evaluate(async () => {
     const s = hs.squads[0];
     out.n = hs.aliveCount();
     out.rank = s?.rank;
-    out.marker = !!s?.body?.children?.some((c) => c.material?.color?.getHex?.() === 0xff4433);
+    out.marker = !!s?.body?.userData?.mark?.visible;
     out.baked = !!s?.anim;
     out.dist = s ? Math.hypot(s.pos.x - g.playerPos.x, s.pos.z - g.playerPos.z) : -1;
     // 16 sim seconds of AI: hunt sweeps close the distance, detection,
@@ -118,7 +118,7 @@ const run = await page.evaluate(async () => {
     const states = {};
     let shotsHeard = 0, playerHpBefore = g.health;
     g.hostiles._shoot = ((orig) => function (a, b) { shotsHeard++; return orig.call(this, a, b); })(g.hostiles._shoot);
-    for (let i = 0; i < 320; i++) {
+    for (let i = 0; i < 700; i++) {   // 35 s: 12 s GET-READY grace, then contact
       g.combat.update(0.05);
       g.hostiles.update(0.05);
       g.soldiers.update(0.05);
