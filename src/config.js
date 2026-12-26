@@ -520,7 +520,10 @@ export const CONFIG = {
 
   /* ---------------------------------------------- truck */
   truck: {
-    position: [1.6, 0, 27.0], rotY: 2.79, length: 5.1,   // angled, facing down-street
+    // parked 7.6 m NE of the deploy point: the old spot (1.6, 27) put the
+    // canvas body directly over the spawn, so every bullet hit the player's
+    // own truck ~1 m out and enemies read as invincible until you stepped away
+    position: [5.2, 0, 31.5], rotY: 2.79, length: 5.1,   // angled, facing down-street
     maxFwd: 13, maxRev: 5, accel: 7.5
   },
 
