@@ -528,6 +528,7 @@ export const CONFIG = {
   },
 
   /* ---------------------------------------------- apocalypse dressing */
+  portFires: [],   // big container-stack fires (zone data; see world/portfire.js)
   fires: [
     { pos: [-2.9, 0.1, 6.4],    size: 0.85 },
     { pos: [3.3, 0.05, -16.3],  size: 0.7 },

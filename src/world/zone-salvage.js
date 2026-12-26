@@ -218,6 +218,17 @@ export const LAYOUT = {
     { pos: [48, 0.05, -68],    size: 0.8 },    // north-east approach
     { pos: [-46, 0.05, -44],   size: 0.65 }    // west yard
   ],
+  // big fires on container roofs (STACK = 5.18, CAP = 7.77) and in the lanes; each one throws a tall black smoke column
+  portFires: [
+    { x: -18.2, y: 5.18, z: -64, s: 1.3 },
+    { x: 12.05, y: 5.18, z: -64, s: 1.1 },
+    { x: -36, y: 5.18, z: -60.9, s: 1.0 },
+    { x: 36, y: 7.77, z: -2.8, s: 1.2 },
+    { x: -23.2, y: 5.18, z: -46, s: 0.9 },
+    { x: 23.2, y: 5.18, z: -46, s: 1.0 },
+    { x: -36, y: 7.77, z: -15.4, s: 1.1 },
+    { x: 0, y: 3.2, z: -37.6, s: 1.5 }
+  ],
   burntCars: [
     { pos: [20, 0, 22],    rotY: 0.7 },
     { pos: [-52, 0, -30],  rotY: -0.9 },
@@ -406,7 +417,7 @@ export const LAYOUT = {
  */
 export const KEYS = ['mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
   'props', 'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'brokenSlabs', 'fallenLog',
-  'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires',
+  'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires', 'portFires',
   'burntCars', 'rubbleSpots', 'scatteredBricks', 'ammoPickups', 'zombies', 'containers',
   'containerStairs', 'portProps', 'portFx'];
 

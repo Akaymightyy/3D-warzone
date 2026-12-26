@@ -1319,6 +1319,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
     world.smoke.update(dt, t);
     burnShared.uTime.value = t;
     world.wreckfx.update(dt, t);
+    world.portfire?.update(dt, t);
     effects.update(dt, t);
     portFx?.update(dt, t, camera, renderer);
     world.lights.followPlayer(game.playerPos.x, game.playerPos.z);

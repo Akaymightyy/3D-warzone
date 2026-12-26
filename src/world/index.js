@@ -14,6 +14,7 @@ import { buildBuildings } from './buildings.js';
 import { buildVegetation } from './vegetation.js';
 import { makeBurnMaterial, battleDamage, burnShared } from './burn.js';
 import { buildWreckFx } from './wreckfx.js';
+import { buildPortFire } from './portfire.js';
 import { buildVehicles } from './vehicles.js';
 import { buildProps } from './props.js';
 import { buildPowerLines } from './powerlines.js';
@@ -417,5 +418,6 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
   // rocks and plants last, so they avoid everything already placed
   await buildNature(ctx, loader, shootables, obstacles);
 
-  return { shootables, obstacles, sky, smoke, lights, wreckfx };
+  const portfire = tag(() => buildPortFire(scene, quality, CONFIG.portFires));
+  return { shootables, obstacles, sky, smoke, lights, wreckfx, portfire };
 }
