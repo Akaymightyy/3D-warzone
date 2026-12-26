@@ -583,3 +583,24 @@ body.ctl-edit .btn.ctl-sel { outline: 2px solid #ffb43c; background: rgba(255,18
 
 .btn.shieldbtn { white-space: pre-line; text-align: center; line-height: 1.15; }
 @media (pointer: coarse) { .slbl { display: none; } }   /* touch: the SHIELD button itself shows the %, no label over the weapon readout */
+
+/* ===== CALL OF DUTY MOBILE-STYLE TOUCH LAYOUT (landscape) =====
+   Right thumb: FIRE in the corner, JUMP above it, AIM and RELOAD in an arc to its left, MELEE / USE one ring out.
+   Left thumb: stick, RUN and CROUCH beside it. Under the minimap: one row of NADE / MED / SHIELD / LOCK.
+   SWAP sits beside the ammo readout, like the weapon slots in CoD. Nothing overlaps (checked by script). */
+@media (pointer: coarse) and (orientation: landscape) {
+  .btn.fire   { width: 80px !important; height: 80px !important; right: calc(22px + env(safe-area-inset-right)) !important; bottom: 26px !important; left: auto !important; top: auto !important; }
+  .btn.jump   { width: 50px !important; height: 50px !important; right: calc(34px + env(safe-area-inset-right)) !important; bottom: 112px !important; left: auto !important; top: auto !important; }
+  .btn.aim, .btn.drive { width: 56px !important; height: 56px !important; right: calc(112px + env(safe-area-inset-right)) !important; bottom: 40px !important; left: auto !important; top: auto !important; }
+  .btn.reload, .btn.rev { width: 46px !important; height: 46px !important; right: calc(122px + env(safe-area-inset-right)) !important; bottom: 104px !important; left: auto !important; top: auto !important; }
+  .btn.melee  { width: 42px !important; height: 42px !important; right: calc(176px + env(safe-area-inset-right)) !important; bottom: 100px !important; left: auto !important; top: auto !important; }
+  .btn.interact { width: 52px !important; height: 52px !important; right: calc(180px + env(safe-area-inset-right)) !important; bottom: 40px !important; left: auto !important; top: auto !important; }
+  .btn.weapon { width: 46px !important; height: 46px !important; right: calc(262px + env(safe-area-inset-right)) !important; bottom: 14px !important; left: auto !important; top: auto !important; }
+  .btn.gren, .btn.medkit, .btn.shieldbtn, .btn.lock { width: 42px !important; height: 42px !important; top: 106px !important; bottom: auto !important; left: auto !important; }
+  .btn.gren     { right: calc(20px + env(safe-area-inset-right)) !important; }
+  .btn.medkit   { right: calc(68px + env(safe-area-inset-right)) !important; }
+  .btn.shieldbtn { right: calc(116px + env(safe-area-inset-right)) !important; }
+  .btn.lock     { right: calc(164px + env(safe-area-inset-right)) !important; }
+  .btn.sprint { left: calc(172px + env(safe-area-inset-left)) !important; bottom: 34px !important; top: auto !important; right: auto !important; }
+  .btn.crouch { left: calc(232px + env(safe-area-inset-left)) !important; bottom: 36px !important; top: auto !important; right: auto !important; }
+}
