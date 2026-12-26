@@ -35,7 +35,7 @@ function upperClip(clip) {
   return new THREE.AnimationClip(clip.name + '|up', clip.duration, tracks);
 }
 
-const CLASS_ALIAS = { shotgun: { idle: 'aim' }, rpg: { idle: 'aim' } };
+const CLASS_ALIAS = { shotgun: { idle: 'aim' }, rpg: { idle: 'aim', cidle: 'kneel' } };   // rpg: shouldered carry, kneel when crouched still (s_rpg_kneel, baked from the launcher pack)
 
 export class ActorAnim {
   /**

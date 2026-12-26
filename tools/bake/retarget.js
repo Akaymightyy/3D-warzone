@@ -18,6 +18,8 @@ const both = (o) => { const r = {}; for (const k in o) { r[k] = o[k]; } return r
 function sym(l, r) { return { L: l, R: r }; }
 function table(type) {
   if (type === 'quatn') type = 'quat';      // same bone names, bound from the file's own node pose
+  const ownBind = type === 'mixamown';      // mixamo bone table, bound from the file's own node pose (Guns/Combat pack FBX)
+  if (ownBind) type = 'mixamo';
   const t = {};
   const add = (k, v) => { t[k] = v; };
   if (type === 'quat') {            // Quaternius universal (exact names, digits are real)
@@ -118,7 +120,7 @@ function bindOf(root, THREE) {
 export function makeRetargeter(THREE, srcScene, srcType, dstScene, dstType) {
   const SB = mapBones(srcScene, srcType), DB = mapBones(dstScene, dstType);
   let sBind = bindOf(srcScene, THREE);
-  if (srcType === 'human' || srcType === 'quatn') {          // this pack's skin matrices live in raw FBX space: the model's node pose IS its bind pose
+  if (srcType === 'human' || srcType === 'quatn' || srcType === 'mixamown') {          // this pack's skin matrices live in raw FBX space: the model's node pose IS its bind pose
     srcScene.updateMatrixWorld(true);
     sBind = new Map();
     const pp = new THREE.Vector3(), qq = new THREE.Quaternion(), ss = new THREE.Vector3();
