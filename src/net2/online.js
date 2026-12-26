@@ -293,6 +293,7 @@ export function mountOnline(ctx) {
   }
   function leave() {
     net.leave(); running = false; players = []; lastList = []; pendingRemote = null;
+    game.shield?.release?.();     // back to local shield authority
     if (remoteT) clearInterval(remoteT);
     clearInterval(respawnT); myK = 0; myD = 0; dmEndsAt = 0;
     dm.setActive(false); dm.reset();
@@ -363,7 +364,7 @@ export function mountOnline(ctx) {
   };
   net.onMatchEnd = (m) => {       // dm: server-decided match end
     if (net.mode !== 'dm') return;
-    running = false;
+    running = false; game.shield?.release?.();
     clearInterval(respawnT);
     dm.hideTop();
     dm.matchEnd(m, uid, () => {   // BACK TO LOBBY: menu over the world, online tab, no auto-ready
@@ -379,7 +380,7 @@ export function mountOnline(ctx) {
   net.onLobby = () => {           // dm: back to the lobby, everyone un-readied
     if (net.mode !== 'dm') return;
     dm.setActive(false);
-    running = false;
+    running = false; game.shield?.release?.();
     set('Back in the lobby — the host starts the next match.');
     draw();
   };
@@ -443,8 +444,12 @@ export function mountOnline(ctx) {
     if (net.mode === 'dm') {
       if (m?.id === uid) {
         const src = lastList.find((a) => a.uid === m?.by);
-        game.dmDamage?.(Math.max(0, Math.round(m.hp ?? 0)), src ? { x: src.x, z: src.z } : null);
-      } else if (m?.by === uid) hud.hitMarker(false, !!m.head);
+        game.dmDamage?.(Math.max(0, Math.round(m.hp ?? 0)), src ? { x: src.x, z: src.z } : null, m.sh, m.ab);
+      } else {
+        if (m?.by === uid) hud.hitMarker(false, !!m.head);
+        // someone else's shield took the hit: ripple at the shooter's side of their bubble
+        if (m?.ab > 0 && m?.id) getAvatars()?.shieldHit?.(m.id, m.by === uid ? null : m.by, m.ab);
+      }
       return;
     }
     if (m?.id === uid && Number(m.d) > 0) game.damagePlayer(Number(m.d), null);
@@ -518,7 +523,10 @@ export function mountOnline(ctx) {
       const p = getPose();
       opT -= dt; if (opT <= 0 || !myOp) { try { myOp = loadOpState().equipped; } catch { myOp = ''; } opT = 3; }
       p.op = myOp;
+      p.sh = Math.round(game?.shield?.ep ?? 100);      // co-op: mirrored to teammates (display-only); dm: server ignores it
       net.sendState(p);
+      // dm: the server owns shield energy — the local bubble just follows its verdict
+      if (net.mode === 'dm' && game?.shield) game.shield.mirror(net.self?.sh, !!net.self?.sd);
       if (net.mode === 'dm') {
         // top bar + scoreboard at 1 Hz; no zombie host relay in dm
         sT += dt;

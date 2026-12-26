@@ -261,10 +261,18 @@ const game = {
   },
   /** DEATHMATCH: the server owns hp — its verdict is applied verbatim (no
    *  local armour, no local simulation), keeping the standard hurt visuals. */
-  dmDamage(serverHp, src) {
+  dmDamage(serverHp, src, serverSh, absorbed) {
     if (this.dead) return;
-    this.health = Math.max(0, Math.round(serverHp));
+    this._lastHurtT = this.survived;
+    // ENERGY SHIELD: the server drained it first and sent its verdict (sh = energy left,
+    // ab = what the shield took). Show the barrier reacting; hurt feedback only when
+    // something got through to health.
+    if (serverSh != null) this.shield?.serverHit(serverSh, src, absorbed);
+    const hpNow = Math.max(0, Math.round(serverHp));
+    const lost = hpNow < this.health - 0.5;
+    this.health = hpNow;
     hud.setHealth(this.health);
+    if (serverSh != null && !lost) return;
     hud.hurt(hurtAngle(src));
     audio.hurtGrunt();
     if (this.health <= 0) killPlayer();
@@ -754,6 +762,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   });
 
   tps = new ThirdPerson(scene, game);
+  game.tps = tps;
     game.hud = hud;
   hud.onCamToggle = () => tps.toggle();
   window.__tps = tps;

@@ -53,8 +53,8 @@ void main() {
 
 const FRAG = /* glsl */`
 precision highp float;
-uniform float uTime, uEnergy, uActive, uRestore, uRegen;
-uniform vec3 uCam;
+uniform float uTime, uEnergy, uActive, uRestore, uRegen, uInside;
+uniform vec3 uCam, uFwd;
 uniform vec3 uHitDir[2];
 uniform vec2 uHitAge[2];      // x = seconds since impact, y = strength
 varying vec3 vLocal, vNormal, vWorld;
@@ -88,6 +88,8 @@ void main() {
   vec3 hx = hexLayer(huv * 7.0 + vec2(uTime * 0.05, uTime * 0.021));
 
   // impact slots: expanding energy ring + hot flash at the hit point
+  // face-on surface (looking straight through the shell) stays calm; energy pools at the rim
+  float face = 0.28 + 0.72 * pow(1.0 - ndv, 1.2);
   float ripple = 0.0, flash = 0.0;
   for (int i = 0; i < 2; i++) {
     float str = uHitAge[i].y;
@@ -96,9 +98,11 @@ void main() {
       float ang = acos(clamp(dot(vLocal, uHitDir[i]), -1.0, 1.0));
       float ringR = age * 9.0;
       ripple += exp(-pow(abs(ang - ringR) * 5.5, 2.0)) * exp(-age * 3.0) * str;
-      flash  += exp(-age * 8.5) * exp(-ang * ang * 20.0) * str * 1.7;
+      flash  += exp(-age * 8.5) * exp(-ang * ang * 20.0) * str * 1.1;
     }
   }
+
+  ripple *= face; flash *= face;
 
   // low-energy trauma: dying cells flicker/crack, occasional full glitch
   float low = clamp(1.0 - uEnergy * 3.0, 0.0, 1.0);
@@ -119,7 +123,12 @@ void main() {
     sweep * 0.55
   );
   a *= damageMod * glitch;
-  a = min(a, 1.4);
+  // FIRST PERSON (camera inside the bubble): the view centre must stay perfectly clear.
+  // Fade the shell out around the look direction and cap its brightness so hits read
+  // as light at the screen EDGES, never as a white-out.
+  float centre = smoothstep(0.30, 0.88, dot(normalize(vWorld - uCam), uFwd));
+  a *= 1.0 - centre * uInside;
+  a = min(a, mix(0.7, 0.6, uInside));
 
   vec3 col = mix(vec3(0.16, 0.55, 1.0), vec3(0.45, 0.9, 1.0), fres);
   col = mix(col, vec3(0.85, 0.97, 1.0), clamp(flash + ripple * 0.45 + sweep, 0.0, 1.0));
@@ -137,7 +146,7 @@ void main() {
   d = vec3(d.x * c - d.z * s, d.y + 0.06 * sin(uTime * 1.6 + aPhase * 9.0), d.x * s + d.z * c);
   d = normalize(d) * uRadius * (1.0 + 0.02 * sin(uTime * 2.3 + aPhase * 13.0));
   vec4 mv = modelViewMatrix * vec4(d, 1.0);
-  gl_PointSize = (2.0 + aRand * 2.8) * (240.0 / max(1.0, -mv.z)) * clamp(uActive, 0.0, 1.0);
+  gl_PointSize = clamp((2.0 + aRand * 2.8) * (6.0 / max(1.0, -mv.z)), 1.5, 14.0) * clamp(uActive, 0.0, 1.0);   // px: small motes, never screen-filling blobs
   vA = uActive * (0.30 + 0.70 * (0.5 + 0.5 * sin(uTime * 2.8 + aPhase * 21.0)))
      * (0.30 + 0.70 * uEnergy);
   gl_Position = projectionMatrix * mv;
@@ -160,7 +169,8 @@ export function makeShieldRig({ radius = 1.05, particles = 76 } = {}) {
   group.name = 'energy-shield';
 
   const uniforms = {
-    uTime: { value: 0 }, uEnergy: { value: 1 }, uActive: { value: 1 },
+    uTime: { value: 0 }, uEnergy: { value: 1 }, uActive: { value: 1 }, uInside: { value: 0 },
+    uFwd: { value: new THREE.Vector3(0, 0, -1) },
     uRestore: { value: 0 }, uRegen: { value: 0 }, uRadius: { value: radius },
     uCam: { value: new THREE.Vector3() },
     uHitDir: { value: [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)] },
@@ -219,6 +229,9 @@ export function makeShieldRig({ radius = 1.05, particles = 76 } = {}) {
 
     setRegen(v) { regen = v; uniforms.uRegen.value = v; },
 
+    /** camera sits INSIDE the bubble (first person): keep the view clear, drop the motes */
+    setInside(v) { uniforms.uInside.value = v ? 1 : 0; pts.visible = !v; },
+
     /** impact at a rig-LOCAL direction (unit vector); strength ~ damage */
     impact(dir, strength = 1) {
       const i = slot++ % 2;
@@ -226,8 +239,9 @@ export function makeShieldRig({ radius = 1.05, particles = 76 } = {}) {
       uniforms.uHitAge.value[i].set(0, Math.max(0.3, Math.min(1.5, strength)));
     },
 
-    update(dt, camWorld) {
+    update(dt, camWorld, camFwd) {
       uniforms.uTime.value += dt;
+      if (camFwd) uniforms.uFwd.value.copy(camFwd);
       // collapse is fast (0.28s), rebuild is a touch slower (0.45s)
       const k = uniforms.uActive.value < activeTarget ? 2.4 : 3.8;
       uniforms.uActive.value += (activeTarget - uniforms.uActive.value) * Math.min(1, dt * k);
@@ -259,7 +273,9 @@ export class Shield {
     this.down = false;
     this.regening = false;
     this._wasDown = false;
+    this.srv = null;            // dm: server-owned energy target (null = local authority)
     this._v = new THREE.Vector3();
+    this._p = new THREE.Vector3();
     this.rig = makeShieldRig({ radius: 1.08, particles: ctx.quality === 'low' ? 36 : 76 });
     ctx.scene.add(this.rig.group);
     this.hud.setShield?.(100, 'on');
@@ -273,6 +289,7 @@ export class Shield {
     this.down = false;
     this.regening = false;
     this._wasDown = false;
+    if (this.srv != null) this.srv = MAX_EP;
     this.rig.setEnergy(1);
     this.rig.setActive(1);
     this.rig.setRegen(0);
@@ -289,7 +306,15 @@ export class Shield {
     this.ep -= used;
     const blocked = used / mult;
 
-    // impact FX at the exact direction of the attacker (fallback: straight ahead)
+    this._hitFx(dmg, src);
+
+    if (this.ep <= 0.01) this._collapse();
+    else this.hud.setShield?.(Math.round(this.frac * 100), this.regening ? 'regen' : 'on');
+    return Math.max(0, dmg - blocked);
+  }
+
+  /** impact ring + flash toward `src` (world x/z) — shared by local and server-driven hits */
+  _hitFx(dmg, src) {
     const dir = this._v.set(0, 0, -1);
     if (src && Number.isFinite(src.x) && Number.isFinite(src.z)) {
       this.camera.getWorldPosition(this._camPos || (this._camPos = new THREE.Vector3()));
@@ -299,28 +324,83 @@ export class Shield {
     this.rig.impact(dir, 0.35 + Math.min(1.1, dmg / 26));
     this.audio?.shieldHit?.();
     this.hud.shieldFlash?.();
+  }
 
-    if (this.ep <= 0.01) {
-      this.ep = 0;
-      this.down = true;
-      this.regening = false;
-      this.rig.setEnergy(0);            // collapse animation
-      this.audio?.shieldDown?.();
-      this.hud.setShield?.(0, 'down');
-      this.hud.notify?.('SHIELD DOWN');
-    } else {
-      this.hud.setShield?.(Math.round(this.frac * 100), this.regening ? 'regen' : 'on');
+  _collapse() {
+    this.ep = 0;
+    this.down = true;
+    this.regening = false;
+    this.rig.setEnergy(0);            // collapse animation
+    this.audio?.shieldDown?.();
+    this.hud.setShield?.(0, 'down');
+    this.hud.notify?.('SHIELD DOWN');
+  }
+
+  /** DEATHMATCH: the server drained the shield and told me what is left.
+   *  Energy is never computed here in dm — this only shows the verdict. */
+  serverHit(sh, src, absorbed) {
+    const left = Math.max(0, Math.min(MAX_EP, +sh || 0));
+    this.srv = left;
+    if (absorbed > 0 || left < this.ep - 0.5) this._hitFx(Math.max(absorbed || 0, this.ep - left), src);
+    this.regening = false;
+    if (left <= 0.01) { if (!this.down) this._collapse(); this.ep = 0; }
+    else {
+      this.ep = left;
+      this.rig.setEnergy(this.down ? 0 : this.frac);
+      this.hud.setShield?.(Math.round(this.frac * 100), 'on');
     }
-    return Math.max(0, dmg - blocked);
+  }
+
+  /** leave server authority (left the dm room): the local pool takes over again */
+  release() { this.srv = null; this._srvDown = false; }
+
+  /** DEATHMATCH: follow the server's snapshot value (recharge happens there). */
+  mirror(sh, down) {
+    if (sh == null) return;
+    this.srv = Math.max(0, Math.min(MAX_EP, +sh));
+    this._srvDown = !!down;
   }
 
   /** per-frame: follow the head, run the recharge clock, drive the visuals */
   update(dt) {
     const g = this.game;
     this.camera.getWorldPosition(this._v);
-    this.rig.group.position.copy(this._v);
+    // first person: bubble centred on the eye. third person: the camera sits outside
+    // the body, so the bubble must follow the SOLDIER (eye minus ~0.75 m = chest)
+    const tps = g.tps?.active && g.tps.root?.visible;
+    this.rig.setInside(!tps);
+    this.camera.getWorldDirection(this._f || (this._f = new THREE.Vector3()));
+    if (tps && g.controls?.position) {
+      this.rig.group.position.set(g.controls.position.x, g.controls.position.y - 0.75, g.controls.position.z);
+    } else this.rig.group.position.copy(this._v);
 
     const since = g.survived - (g._lastHurtT ?? -99);
+
+    if (this.srv != null) {
+      // server-owned (dm): rise toward the server's value, never decide anything locally
+      if (this.ep < this.srv - 0.05) {
+        if (!this.regening) { this.regening = true; if (this.down) this.hud.notify?.('SHIELD RECHARGING'); }
+        this.ep = Math.min(this.srv, this.ep + 45 * dt);
+        this.rig.setRegen(1);
+        if (!this.down) this.rig.setEnergy(this.frac);
+        this.hud.setShield?.(Math.round(this.frac * 100), 'regen');
+      } else if (this.regening) {
+        this.regening = false;
+        this.rig.setRegen(0);
+        if (this.ep >= MAX_EP - 0.05 && (this.down || this._srvDown !== true)) {
+          if (this.down) {
+            this.down = false;
+            this.rig.setEnergy(1);
+            this.rig.restore();
+            this.audio?.shieldUp?.();
+            this.hud.notify?.('SHIELD ONLINE');
+          }
+          this.hud.setShield?.(100, 'on');
+        }
+      }
+      this.rig.update(dt, this._v, this._f);
+      return;
+    }
 
     if (this.ep < MAX_EP && since > REGEN_DELAY) {
       if (!this.regening) {
@@ -347,6 +427,6 @@ export class Shield {
       this.rig.setRegen(this.regening ? 1 : 0);
     }
     this._wasDown = this.down;
-    this.rig.update(dt, this._v);
+    this.rig.update(dt, this._v, this._f);
   }
 }

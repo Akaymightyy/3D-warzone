@@ -37,6 +37,12 @@ const BODY_HI = 0.15;           // capsule top above the eye point
 const HEAD_R = 0.26;            // head sphere radius
 const HEAD_UP = 0.12;           // head sphere centre above the eye point
 const EYE_Y = 1.7;
+// ENERGY SHIELD (mirrors src/player/shield.js): 100 energy, hits drain 1:1, 0 = collapse and
+// the barrier stays down until it has fully recharged; recharge starts after 5 s without damage.
+const SH_MAX = 100;
+const SH_DELAY_MS = 5000;
+const SH_RATE = 20;             // energy per second while recharging
+const SH_RISE_SLACK = 25;       // co-op: a client-reported value may rise at most this fast
 // the client sends a foot-stable y (foot + eye height) and the posture in `anim`; shots are tested against the
 // real, lowered head/body so a slide or crouch ducks rounds aimed at standing height (matches controls.js)
 const stanceDrop = (anim) => (anim === 'slide' ? 0.95 : anim === 'crouch' || anim === 'cwalk' ? 0.62 : 0);
@@ -144,7 +150,8 @@ export class WarzoneRoom extends Room {
     } else {
       p = { uid, name: String(opts.name || 'Soldier').slice(0, 16), client, hp: 100, alive: true, kills: 0, deaths: 0,
             x: 0, y: EYE_Y, z: 0, yaw: 0, anim: 'idle', w: '', ready: false, connected: true, t: Date.now(), seq: 0,
-            diedAt: 0, spawnProtectUntil: 0, lastFireAt: 0, hist: [] };
+            diedAt: 0, spawnProtectUntil: 0, lastFireAt: 0, hist: [],
+            sh: SH_MAX, shDown: false, shHurtAt: 0 };
       this.players.set(uid, p);
     }
     client.userData = { uid };
@@ -195,7 +202,7 @@ export class WarzoneRoom extends Room {
     b.n -= 1;
     return true;
   }
-  _pub(p) { return { id: p.uid, n: p.name, x: p.x, y: p.y, z: p.z, r: p.yaw, a: p.anim, w: p.w, o: p.op || '', hp: p.hp, k: p.kills, d: p.deaths, al: p.alive ? 1 : 0, c: p.connected ? 1 : 0 }; }
+  _pub(p) { return { id: p.uid, n: p.name, x: p.x, y: p.y, z: p.z, r: p.yaw, a: p.anim, w: p.w, o: p.op || '', hp: p.hp, sh: Math.round(p.sh), sd: p.shDown ? 1 : 0, k: p.kills, d: p.deaths, al: p.alive ? 1 : 0, c: p.connected ? 1 : 0 }; }
 
   _state(c, m) {
     const p = this._by(c); if (!p || !m || !this.started) return;
@@ -208,6 +215,16 @@ export class WarzoneRoom extends Room {
     if (d > cap && p.seeded) { const k = cap / d; x = p.x + (x - p.x) * k; z = p.z + (z - p.z) * k; }
     p.x = x; p.y = y; p.z = z; p.yaw = wrapYaw(m.r ?? m.yaw);
     p.anim = String(m.a || 'idle').slice(0, 12); if (m.o) p.op = String(m.o).replace(/[^\w-]/g, '').slice(0, 16); p.w = String(m.w || p.w).slice(0, 16);
+    // co-op: health is client-owned (existing design), so the shield value is only
+    // MIRRORED for the other players' bubbles — clamped, and it can never rise faster
+    // than a real recharge. dm ignores the field: the server owns the shield there.
+    if (this.mode !== 'dm' && Number.isFinite(m.sh)) {
+      const lim = Math.min(SH_MAX, p.sh + SH_RISE_SLACK * Math.min(dt, 2) + 2);
+      const v = clamp(m.sh, 0, lim);
+      if (v < p.sh) p.shHurtAt = now;
+      p.shDown = v <= 0 ? true : (p.shDown && v < SH_MAX);
+      p.sh = v;
+    }
     p.t = now; p.seq++; p.seeded = true;
     // dm: short position history so shots can compensate ~150 ms of lag
     if (this.mode === 'dm') {
@@ -217,14 +234,38 @@ export class WarzoneRoom extends Room {
     }
   }
 
+  /** drain the victim's shield first; returns the part of `dmg` that reaches health */
+  _shieldAbsorb(p, dmg) {
+    const now = Date.now();
+    p.shHurtAt = now;
+    if (p.shDown || p.sh <= 0) return dmg;
+    const used = Math.min(p.sh, dmg);
+    p.sh -= used;
+    if (p.sh <= 0.01) { p.sh = 0; p.shDown = true; }
+    return dmg - used;
+  }
+
+  _shieldReset(p) { p.sh = SH_MAX; p.shDown = false; p.shHurtAt = 0; }
+
+  /** server-side recharge (dm). co-op values come from the owning client. */
+  _shieldTick(dt) {
+    const now = Date.now();
+    for (const q of this.players.values()) {
+      if (q.sh >= SH_MAX || !q.alive || now - q.shHurtAt < SH_DELAY_MS) continue;
+      q.sh = Math.min(SH_MAX, q.sh + SH_RATE * dt);
+      if (q.sh >= SH_MAX) q.shDown = false;
+    }
+  }
+
   _hit(c, m) { // legacy pvp damage — superseded by dm's server-side shots; kept for old clients
     if (this.mode !== 'pvp' || !this._ok(c, 'hit')) return;
     const a = this._by(c), b = this.players.get(String(m?.to));
     if (!a || !b || a === b || !a.alive || !b.alive) return;
     if (Math.hypot(a.x - b.x, a.z - b.z) > 220) return;
     const dmg = clamp(num(m.d, 20), 1, 100);
-    b.hp = Math.max(0, b.hp - dmg);
-    this.broadcast('dmg', { id: b.uid, by: a.uid, hp: b.hp });
+    const spill = this._shieldAbsorb(b, dmg);
+    b.hp = Math.max(0, b.hp - spill);
+    this.broadcast('dmg', { id: b.uid, by: a.uid, hp: b.hp, sh: Math.round(b.sh), ab: Math.round(dmg - spill) });
     if (b.hp <= 0) { b.alive = false; a.kills++; this.broadcast('died', { id: b.uid, by: a.uid }); }
   }
 
@@ -283,8 +324,10 @@ export class WarzoneRoom extends Room {
     // ray). Approximate a centre hit at close-mid range with 5 of the pellets.
     const shots = w.pellets > 1 ? 5 : 1;
     const dmg = Math.round(w.damage * shots * (best.head ? w.headMult : 1));
-    victim.hp = Math.max(0, victim.hp - dmg);
-    this.broadcast('dmg', { id: victim.uid, by: p.uid, d: dmg, hp: victim.hp, head: best.head ? 1 : 0 });
+    const spill = this._shieldAbsorb(victim, dmg);
+    victim.hp = Math.max(0, victim.hp - spill);
+    this.broadcast('dmg', { id: victim.uid, by: p.uid, d: dmg, hp: victim.hp, sh: Math.round(victim.sh),
+      ab: Math.round(dmg - spill), head: best.head ? 1 : 0 });
     if (victim.hp <= 0) {
       victim.alive = false; victim.deaths++; victim.diedAt = Date.now(); victim.hist = [];
       p.kills++;
@@ -328,7 +371,7 @@ export class WarzoneRoom extends Room {
   _respawn(c) {
     const p = this._by(c); if (!p) return;
     if (this.mode !== 'dm') {                              // co-op: instant up (unchanged legacy path)
-      if (!p.alive) { p.hp = 100; p.alive = true; this.broadcast('respawn', { id: p.uid }); }
+      if (!p.alive) { p.hp = 100; p.alive = true; this._shieldReset(p); this.broadcast('respawn', { id: p.uid }); }
       return;
     }
     if (p.alive || this.phase !== 'run' || !this._ok(c, 'respawn')) return;
@@ -336,7 +379,7 @@ export class WarzoneRoom extends Room {
     const since = now - (p.diedAt || 0);
     if (since < RESPAWN_LOCK_MS) { c.send('respawn_deny', { wait: RESPAWN_LOCK_MS - since }); return; }
     const s = this._pickSpawn(p);
-    p.hp = 100; p.alive = true; p.diedAt = 0;
+    p.hp = 100; p.alive = true; p.diedAt = 0; this._shieldReset(p);
     p.spawnProtectUntil = now + SPAWN_PROTECT_MS;
     p.x = s[0]; p.z = s[1]; p.y = EYE_Y; p.hist = []; p.seeded = false;
     this.broadcast('respawn', { id: p.uid, x: s[0], y: EYE_Y, z: s[1], pr: SPAWN_PROTECT_MS });
@@ -387,7 +430,7 @@ export class WarzoneRoom extends Room {
     this.phase = 'run'; this.started = true;
     const now = Date.now();
     for (const p of this.players.values()) {
-      p.kills = 0; p.deaths = 0; p.hp = 100; p.alive = true;
+      p.kills = 0; p.deaths = 0; p.hp = 100; p.alive = true; this._shieldReset(p);
       p.diedAt = 0; p.spawnProtectUntil = 0; p.hist = []; p.lastFireAt = 0;
     }
     this.matchEndsAt = now + this.timeLimit * 1000;
@@ -410,7 +453,7 @@ export class WarzoneRoom extends Room {
   _backToLobby() {
     if (this.phase !== 'end') return;
     this.phase = 'lobby';
-    for (const p of this.players.values()) { p.ready = false; p.alive = true; p.hp = 100; }
+    for (const p of this.players.values()) { p.ready = false; p.alive = true; p.hp = 100; this._shieldReset(p); }
     this.setMetadata({ ...this.metadata, phase: 'lobby', started: false });
     this.broadcast('lobby', {});
   }
@@ -418,6 +461,7 @@ export class WarzoneRoom extends Room {
   _tick() {
     if (!this.started) return;
     if (this.mode === 'dm' && this.phase === 'run' && Date.now() >= this.matchEndsAt) this._endMatch('time');
+    if (this.mode === 'dm') this._shieldTick(TICK / 1000);
     const p = {};
     for (const q of this.players.values()) p[q.uid] = this._pub(q);
     this.broadcast('snap', { t: Date.now(), p });

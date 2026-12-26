@@ -99,11 +99,11 @@ export class RemoteAvatars {
       }
       const sh = p.sh == null ? 100 : Math.max(0, Math.min(100, p.sh));
       if (a._sh != null && p.alive !== false) {
-        if (sh < a._sh - 1) a._shHit = Math.min(1.5, (a._shHit || 0) + (a._sh - sh) / 30);   // absorbed a hit: ripple toward the viewer
+        if (sh < a._sh - 1 && !(a._shExplicitT > performance.now() - 400)) a._shHit = Math.min(1.5, (a._shHit || 0) + (a._sh - sh) / 30);   // absorbed a hit: ripple toward the viewer
         if (sh >= 99 && a._sh < 99 && a.shieldRig) a.shieldRig.restore();             // recharge completed remotely
       }
       a._sh = sh;
-      a.shieldRig.setEnergy(sh / 100);   // 0% collapses the bubble automatically
+      a.shieldRig.setEnergy(p.sd ? 0 : sh / 100);   // 0% (or server 'down' until fully recharged) collapses the bubble
       // the player's equipped operator skin (only skins with baked clips are drawn; recruit falls back to a baked soldier)
       const gi = p.weapon || 0;
       // soldier roster pick: when it changes, re-dress the whole body through
@@ -348,6 +348,21 @@ export class RemoteAvatars {
 
   /** DEATHMATCH respawn: snap a remote avatar straight to its new spawn
    *  (no lerp — the server teleported them, sliding would look wrong) */
+  /** server-confirmed shield hit on avatar `uid`: ripple on the side facing the shooter
+   *  (`byUid` null = the local player shot it). */
+  shieldHit(uid, byUid, amount = 20) {
+    const a = this.map.get(uid);
+    if (!a?.shieldRig) return;
+    const from = byUid ? this.map.get(byUid)?.root.position : this.camera?.position;
+    if (!from) return;
+    const dx = from.x - a.root.position.x, dz = from.z - a.root.position.z;
+    const yaw = a.root.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw);
+    const dir = new THREE.Vector3(dx * c - dz * s, 0.2, dx * s + dz * c).normalize();
+    a.shieldRig.impact(dir, 0.35 + Math.min(1.1, amount / 26));
+    a._shExplicitT = performance.now();
+    a._shHit = 0;
+  }
+
   snapAt(uid, x, y = 0, z = 0) {
     const a = this.map.get(uid);
     if (!a) return;
@@ -426,6 +441,7 @@ export class RemoteAvatars {
           a.shieldRig.impact(dir, a._shHit);
           a._shHit = 0;
         }
+        this.camera = camera;
         a.shieldRig.update(dt, camera.position);
       }
       // y carries the remote player's storey (camera y minus eye height)

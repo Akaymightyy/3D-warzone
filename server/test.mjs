@@ -96,8 +96,8 @@ async function dmFast() {
     A.send('fire', { o: [0, 1.7, 0], d: [0, 0, -1], w: 1 });
     await wait(300);
     const dmgs = log.B.filter(([t]) => t === 'dmg');
-    ok(dmgs.length === 1 && dmgs[0][1]?.id === 'B' && dmgs[0][1]?.by === 'A' && dmgs[0][1]?.d === 40 && dmgs[0][1]?.hp === 60,
-      `one dmg event only — server's own damage, spam rejected (${JSON.stringify(dmgs.map((d) => d[1]))})`);
+    ok(dmgs.length === 1 && dmgs[0][1]?.id === 'B' && dmgs[0][1]?.by === 'A' && dmgs[0][1]?.d === 40 && dmgs[0][1]?.hp === 100 && dmgs[0][1]?.sh === 60 && dmgs[0][1]?.ab === 40,
+      `one dmg event only — server's own damage, absorbed by the SHIELD first (hp 100, sh 60), spam rejected (${JSON.stringify(dmgs.map((d) => d[1]))})`);
     ok(log.A.some(([t, m]) => t === 'dmg' && m?.by === 'A'), 'shooter gets the dmg event (hit marker hook)');
     ok(log.B.some(([t, m]) => t === 'fire' && m?.id === 'A'), 'cosmetic fire relayed to the other client');
     // cheats after the rate window: unknown weapon / NaN ray
@@ -111,12 +111,26 @@ async function dmFast() {
     A.send('fire', { o: [0, 1.7, 0], d: [0, 0, -1], w: 1, dmg: 999 });
     await wait(300);
     const d2 = log.B.filter(([t]) => t === 'dmg').at(-1)?.[1];
-    ok(d2?.d === 40 && d2?.hp === 20, `claimed dmg:999 ignored — server applies 40 (${JSON.stringify(d2)})`);
+    ok(d2?.d === 40 && d2?.hp === 100 && d2?.sh === 20, `claimed dmg:999 ignored — server applies 40 (${JSON.stringify(d2)})`);
     // B shoots back: A takes damage too
     B.send('fire', { o: [0, 1.7, -10], d: [0, 0, 1], w: 1 });
     await wait(300);
     const dmgA = log.A.filter(([t, m]) => t === 'dmg' && m?.id === 'A').at(-1)?.[1];
-    ok(dmgA && dmgA.d === 40 && dmgA.hp === 60, `A takes server damage when shot (${JSON.stringify(dmgA)})`);
+    ok(dmgA && dmgA.d === 40 && dmgA.hp === 100 && dmgA.sh === 60, `A takes server damage when shot (${JSON.stringify(dmgA)})`);
+    // shield break: shot 3 empties it (sh 20 -> 0, 20 spills into hp), then it is DOWN
+    await wait(150);
+    A.send('fire', { o: [0, 1.7, 0], d: [0, 0, -1], w: 1 });
+    await wait(300);
+    const d3 = log.B.filter(([t]) => t === 'dmg').at(-1)?.[1];
+    ok(d3?.sh === 0 && d3?.hp === 80 && d3?.ab === 20, `shield collapses at 0, remainder spills to health (${JSON.stringify(d3)})`);
+    let snapB; B.onMessage('snap', (m) => (snapB = m));
+    await wait(300);
+    ok(snapB?.p?.B?.sd === 1, 'snapshot flags the shield as DOWN');
+    // depleted: normal health damage works
+    A.send('fire', { o: [0, 1.7, 0], d: [0, 0, -1], w: 1 });
+    await wait(300);
+    const d4 = log.B.filter(([t]) => t === 'dmg').at(-1)?.[1];
+    ok(d4?.hp === 40 && d4?.sh === 0 && d4?.ab === 0, `depleted shield: full damage hits health (${JSON.stringify(d4)})`);
     // kill B (legal gap since the last A shot)
     await wait(150);
     A.send('fire', { o: [0, 1.7, 0], d: [0, 0, -1], w: 1 });
@@ -152,6 +166,12 @@ async function dmFast() {
     ok(!log.B.slice(mark).some(([t]) => t === 'dmg'), 'shots during 2 s spawn protection do nothing');
     // after protection expires: bolt (140 dmg) kills in one shot -> kill #2
     await wait(2100);
+    // fresh respawn = fresh shield: bolt (140) leaves sh 0 / hp 60, the 2nd bolt finishes it
+    A.send('fire', { o: [0, 1.7, 0], d: [0, 0, -1], w: 0 });
+    await wait(300);
+    const dr = log.B.filter(([t]) => t === 'dmg').at(-1)?.[1];
+    ok(dr?.sh === 0 && dr?.hp === 60, `respawn restores the shield: 140 = 100 shield + 40 health (${JSON.stringify(dr)})`);
+    await wait(1600);
     A.send('fire', { o: [0, 1.7, 0], d: [0, 0, -1], w: 0 });
     await wait(300);
     ok(log.B.filter(([t]) => t === 'died').length === 2, 'after protection expires the kill lands again (k=2)');
@@ -164,6 +184,8 @@ async function dmFast() {
       await wait(2200);                                   // spawn protection window
       const dx = (r?.x ?? 0), dz = (r?.z ?? -10), dl = Math.hypot(dx, dz) || 1;
       A.send('fire', { o: [0, 1.7, 0], d: [dx / dl, 0, dz / dl], w: 0 });
+      await wait(1700);                                   // bolt #1 breaks the shield...
+      A.send('fire', { o: [0, 1.7, 0], d: [dx / dl, 0, dz / dl], w: 0 });   // ...bolt #2 kills
       await wait(300);
     }
     await wait(400);
@@ -186,6 +208,25 @@ async function dmFast() {
     await wait(150);
     A.send('fire', { o: [0, 1.7, 0], d: [0, 0, -1], w: 0 });
     await wait(300);
+    let snapR; B.onMessage('snap', (m) => (snapR = m));
+    await wait(300);
+    ok(snapR?.p?.B?.sh === 0 && snapR?.p?.B?.sd === 1 && snapR?.p?.B?.hp === 60, `bolt breaks the shield: sh 0, down, hp 60 (${JSON.stringify(snapR?.p?.B)})`);
+    await wait(3500);
+    ok(snapR?.p?.B?.sh === 0, 'no recharge before the 5 s quiet delay');
+    await wait(3000);                                         // past the delay, recharging at 20/s
+    ok(snapR?.p?.B?.sh > 0 && snapR?.p?.B?.sh < 100 && snapR?.p?.B?.sd === 1, `recharge runs gradually, still flagged down (${snapR?.p?.B?.sh})`);
+    A.send('fire', { o: [0, 1.7, 0], d: [0, 0, -1], w: 1 });  // damage mid-recharge (a DOWN shield absorbs nothing: hp 60 -> 20) restarts the delay
+    await wait(400);
+    const mid = snapR?.p?.B?.sh;
+    await wait(1500);
+    ok(snapR?.p?.B?.sh === mid, `damage during recharge restarts the delay (sh stayed ${mid})`);
+    await wait(4500);
+    await wait(5500);
+    ok(snapR?.p?.B?.sh === 100 && snapR?.p?.B?.sd === 0 && snapR?.p?.B?.hp < 100, `recharge completes to 100 and the shield is back up, hp NOT restored (${snapR?.p?.B?.sh}/${snapR?.p?.B?.sd}/${snapR?.p?.B?.hp})`);
+    for (let i = 0; i < 3 && log.B.filter(([t]) => t === 'died').length < 1; i++) {   // finish B off (shield + hp)
+      A.send('fire', { o: [0, 1.7, 0], d: [0, 0, -1], w: 0 });
+      await wait(1700);
+    }
     ok(log.B.filter(([t]) => t === 'died').length === 1, 'match 2: B down (A k=1)');
     const tokB = B.reconnectionToken;
     B.connection.close(4010);
