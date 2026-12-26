@@ -604,3 +604,21 @@ body.ctl-edit .btn.ctl-sel { outline: 2px solid #ffb43c; background: rgba(255,18
   .btn.sprint { left: calc(172px + env(safe-area-inset-left)) !important; bottom: 34px !important; top: auto !important; right: auto !important; }
   .btn.crouch { left: calc(232px + env(safe-area-inset-left)) !important; bottom: 36px !important; top: auto !important; right: auto !important; }
 }
+
+/* ===== Call of Duty Mobile style touch layout (final word; one slot per button) =====
+ Right thumb: FIRE in the corner, JUMP above it, AIM up-left, RELOAD below-left, SWAP / MELEE / USE / LOCK on outer arcs.
+ Top strip left of the minimap: NADE, MED, SHIELD, CAM. Left thumb: stick + RUN + CROUCH (unchanged). */
+@media (pointer: coarse) and (orientation: landscape) {
+  .btn.fire { width: 80px !important; height: 80px !important; right: calc(24px + env(safe-area-inset-right)) !important; left: auto !important; bottom: 34px !important; top: auto !important; margin: 0 !important; }
+  .btn.aim, .btn.drive { width: 56px !important; height: 56px !important; right: calc(122px + env(safe-area-inset-right)) !important; left: auto !important; bottom: 98px !important; top: auto !important; margin: 0 !important; }
+  .btn.jump { width: 52px !important; height: 52px !important; right: calc(44px + env(safe-area-inset-right)) !important; left: auto !important; bottom: 150px !important; top: auto !important; margin: 0 !important; }
+  .btn.reload, .btn.rev { width: 46px !important; height: 46px !important; right: calc(127px + env(safe-area-inset-right)) !important; left: auto !important; bottom: 27px !important; top: auto !important; margin: 0 !important; }
+  .btn.weapon { width: 44px !important; height: 44px !important; right: calc(190px + env(safe-area-inset-right)) !important; left: auto !important; bottom: 78px !important; top: auto !important; margin: 0 !important; }
+  .btn.melee { width: 46px !important; height: 46px !important; right: calc(127px + env(safe-area-inset-right)) !important; left: auto !important; bottom: 167px !important; top: auto !important; margin: 0 !important; }
+  .btn.interact { width: 50px !important; height: 50px !important; right: calc(247px + env(safe-area-inset-right)) !important; left: auto !important; bottom: 39px !important; top: auto !important; margin: 0 !important; }
+  .btn.lock { width: 46px !important; height: 46px !important; right: calc(249px + env(safe-area-inset-right)) !important; left: auto !important; bottom: 105px !important; top: auto !important; margin: 0 !important; }
+  .btn.gren { width: 44px !important; height: 44px !important; right: calc(120px + env(safe-area-inset-right)) !important; left: auto !important; top: 44px !important; bottom: auto !important; margin: 0 !important; }
+  .btn.medkit { width: 44px !important; height: 44px !important; right: calc(174px + env(safe-area-inset-right)) !important; left: auto !important; top: 44px !important; bottom: auto !important; margin: 0 !important; }
+  .btn.shieldbtn { width: 44px !important; height: 44px !important; right: calc(228px + env(safe-area-inset-right)) !important; left: auto !important; top: 44px !important; bottom: auto !important; margin: 0 !important; }
+  .btn.cam { width: 40px !important; height: 40px !important; right: calc(284px + env(safe-area-inset-right)) !important; left: auto !important; top: 46px !important; bottom: auto !important; margin: 0 !important; }
+}
