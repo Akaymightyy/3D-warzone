@@ -528,6 +528,7 @@ export const CONFIG = {
   },
 
   /* ---------------------------------------------- apocalypse dressing */
+  wetGround: false,   // overlay real wet asphalt on the nav rectangles (world/wetground.js)
   portFires: [],   // big container-stack fires (zone data; see world/portfire.js)
   fires: [
     { pos: [-2.9, 0.1, 6.4],    size: 0.85 },

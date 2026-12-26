@@ -219,6 +219,7 @@ export const LAYOUT = {
     { pos: [-46, 0.05, -44],   size: 0.65 }    // west yard
   ],
   // big fires on container roofs (STACK = 5.18, CAP = 7.77) and in the lanes; each one throws a tall black smoke column
+  wetGround: true,
   portFires: [
     { x: -18.2, y: 5.18, z: -64, s: 1.3 },
     { x: 12.05, y: 5.18, z: -64, s: 1.1 },
@@ -417,7 +418,7 @@ export const LAYOUT = {
  */
 export const KEYS = ['mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
   'props', 'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'brokenSlabs', 'fallenLog',
-  'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires', 'portFires',
+  'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires', 'portFires', 'wetGround',
   'burntCars', 'rubbleSpots', 'scatteredBricks', 'ammoPickups', 'zombies', 'containers',
   'containerStairs', 'portProps', 'portFx'];
 

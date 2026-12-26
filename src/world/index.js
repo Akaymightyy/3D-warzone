@@ -15,6 +15,7 @@ import { buildVegetation } from './vegetation.js';
 import { makeBurnMaterial, battleDamage, burnShared } from './burn.js';
 import { buildWreckFx } from './wreckfx.js';
 import { buildPortFire } from './portfire.js';
+import { buildWetGround } from './wetground.js';
 import { buildVehicles } from './vehicles.js';
 import { buildProps } from './props.js';
 import { buildPowerLines } from './powerlines.js';
@@ -85,7 +86,7 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     'ammo_box.glb', 'barrel_rusty.glb', 'barrel_cap.glb',
     'brick_wall.glb', 'lantern.glb', 'marble_bust.glb',
     'quiver_tree.glb', 'maple.glb', 'rat.glb',
-    'jeep.glb', 'danfo.glb', 'ferrari.glb', 'sandbag_wall.glb', 'gloves.glb', 'shipping_containers.glb'
+    'jeep.glb', 'danfo.glb', 'ferrari.glb', 'sandbag_wall.glb', 'gloves.glb', 'shipping_containers.glb', 'asphalt_wet.glb'
   ];
   if (CONFIG.portProps && !NOPORT) files.push(...PORT_FILES);          // Salvage Yard only: crates, searchlights, C4
   let done = 0;
@@ -94,6 +95,8 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     loaded[f] = await loadGLB(loader, f);
     onProgress(++done / files.length);
   }));
+
+  if (CONFIG.wetGround) buildWetGround(scene, loaded['asphalt_wet.glb'], [...CONFIG.nav.walk, ...CONFIG.nav.roads]);
 
   // shipping containers: the real painted models (4 variants), same footprint as the old boxes.
   // Every top registers as a walkable surface (heights registry) so stairs,

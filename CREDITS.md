@@ -59,3 +59,8 @@ triangles each, textures reduced to 512 px WebP.
 - **Portable Searchlight** — Poly Haven (https://polyhaven.com/a/portable_searchlight), CC0. Converted from .blend, simplified to ~1,300 triangles, textures 512 px WebP.
 - **C4 Explosive** by _Vadim2020_ (https://sketchfab.com/Maha_Knox), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
   https://sketchfab.com/3d-models/c4-explosive-617d754683114b6a8244ececbd03365e — simplified, textures 512 px WebP.
+
+## Wet asphalt (`public/models/asphalt_wet.glb`)
+"Asphalt Wet Flat - PBR Seamless" by -Arthur- (https://sketchfab.com/.arthur), CC-BY-4.0.
+https://sketchfab.com/3d-models/asphalt-wet-flat-pbr-seamless-9d95f96c46a44854a1cbc0e5a0b10543
+Changes: textures resized to 1024 px WebP; tiled over the Salvage Yard lanes in code (`src/world/wetground.js`).
