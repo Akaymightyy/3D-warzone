@@ -1,0 +1,352 @@
+/**
+ * ADVANCED ENERGY SHIELD — Iron Man-style personal force field.
+ *
+ * A translucent blue/cyan holo-barrier wrapped around every playable soldier.
+ * Purely an ENERGY layer inside the existing damage flow — no new damage
+ * system, no physical prop, nothing in the player's hands:
+ *
+ *   damagePlayer(dmg, src, kind)
+ *     └─ shield.absorb(dmg, kind, src)   ← drains ENERGY first, spawns the
+ *        └─ spill damage → kevlar plate → health   (ripple/flash FX at the
+ *                                                   exact impact direction)
+ *
+ * Rules (as specified):
+ *   - every soldier starts each deploy at 100% shield energy,
+ *   - every hit drains energy (explosions drain x1.6), fully absorbed hits
+ *     never touch kevlar or health — the soldier is NOT invincible: the pool
+ *     is finite and spill damage continues into the old pipeline,
+ *   - at 0% the shield collapses; attacks then hit health exactly as before,
+ *   - recharge starts 5 s after the last hit (shared damage clock), runs at
+ *     20%/s and restarts on any new damage,
+ *   - authority: the shield is computed in exactly ONE place (absorb, on the
+ *     client that owns the soldier — the same trust model as hp/kevlar).
+ *     The broadcast value is display-only and can never WRITE to this state,
+ *     so nothing can fake its own shield through the network. Hostile-drain
+ *     and zombie-drain paths already funnel into damagePlayer on the victim.
+ *
+ * Visuals (one shader, two uses):
+ *   - fresnel rim + slowly flowing triplanar HEX panelling + edge glow,
+ *   - two impact slots: an expanding energy ring + a hot flash at the exact
+ *     hit direction on the sphere,
+ *   - sub-33% energy: cells start to die — per-cell flicker/crack + a global
+ *     glitch stutter; collapse at 0% (fast fade), shimmer-sweep on restore,
+ *   - a light orbiting particle shell whose density follows the energy.
+ */
+
+import * as THREE from 'three';
+
+const MAX_EP = 100;
+const REGEN_DELAY = 5;      // s of quiet before recharge begins
+const REGEN_RATE = 20;      // % per second while recharging
+const EXPLOSION_MULT = 1.6; // explosions chew through the barrier
+
+/* ------------------------------------------------------------ shaders */
+const VERT = /* glsl */`
+varying vec3 vLocal, vNormal, vWorld;
+void main() {
+  vLocal = normalize(position);
+  vNormal = normalize(mat3(modelMatrix) * normal);
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorld = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+
+const FRAG = /* glsl */`
+precision highp float;
+uniform float uTime, uEnergy, uActive, uRestore, uRegen;
+uniform vec3 uCam;
+uniform vec3 uHitDir[2];
+uniform vec2 uHitAge[2];      // x = seconds since impact, y = strength
+varying vec3 vLocal, vNormal, vWorld;
+
+float hexDist(vec2 p) { p = abs(p); return max(dot(p, vec2(0.8660254, 0.5)), p.x); }
+
+// hex grid cell: returns (edge glow, cell hash, interior mask)
+vec3 hexLayer(vec2 p) {
+  vec2 r = vec2(1.0, 1.7320508);
+  vec2 h = r * 0.5;
+  vec2 a = mod(p, r) - h;
+  vec2 b = mod(p - h, r) - h;
+  vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+  float d = hexDist(gv);
+  float edge = smoothstep(0.40, 0.48, d) * (1.0 - smoothstep(0.48, 0.55, d));
+  vec2 id = (p - gv) / r;
+  float hash = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5453);
+  return vec3(edge, hash, smoothstep(0.10, 0.34, d));
+}
+
+void main() {
+  // fresnel rim — brightest at grazing angles so the view centre stays clear
+  vec3 V = normalize(uCam - vWorld);
+  float ndv = abs(dot(V, normalize(vNormal)));
+  float fres = pow(1.0 - ndv, 2.6);
+
+  // triplanar hex panelling, drifting slowly
+  vec3 an = abs(vLocal);
+  vec2 huv = (an.x >= an.y && an.x >= an.z) ? vLocal.zy
+           : (an.y >= an.z) ? vLocal.xz : vLocal.xy;
+  vec3 hx = hexLayer(huv * 7.0 + vec2(uTime * 0.05, uTime * 0.021));
+
+  // impact slots: expanding energy ring + hot flash at the hit point
+  float ripple = 0.0, flash = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float str = uHitAge[i].y;
+    if (str > 0.0) {
+      float age = uHitAge[i].x;
+      float ang = acos(clamp(dot(vLocal, uHitDir[i]), -1.0, 1.0));
+      float ringR = age * 9.0;
+      ripple += exp(-pow(abs(ang - ringR) * 5.5, 2.0)) * exp(-age * 3.0) * str;
+      flash  += exp(-age * 8.5) * exp(-ang * ang * 20.0) * str * 1.7;
+    }
+  }
+
+  // low-energy trauma: dying cells flicker/crack, occasional full glitch
+  float low = clamp(1.0 - uEnergy * 3.0, 0.0, 1.0);
+  float flick = 0.55 + 0.45 * sin(uTime * (26.0 + hx.y * 42.0) + hx.y * 91.0);
+  float damageMod = 1.0 - low * 0.6 * hx.z * step(1.0 - low * 0.8, hx.y) * flick;
+  float glitch = 1.0 - low * 0.4 *
+    step(0.93, fract(sin(floor(uTime * 13.0) * 91.7) * 43758.5453));
+
+  // recharge feedback: shimmer sweep up the shell while it refills
+  float sweep = exp(-abs((vLocal.y * 0.5 + 0.5) - (1.0 - uRestore)) * 10.0) * uRestore;
+
+  float flow = 0.5 + 0.5 * sin(vLocal.x * 9.0 + uTime * 1.7) * sin(vLocal.z * 7.0 - uTime * 1.3);
+  float a = uActive * (
+    fres * (0.34 + 0.10 * flow) +
+    hx.x * (0.15 + 0.12 * uRegen) +
+    ripple * 0.9 +
+    flash +
+    sweep * 0.55
+  );
+  a *= damageMod * glitch;
+  a = min(a, 1.4);
+
+  vec3 col = mix(vec3(0.16, 0.55, 1.0), vec3(0.45, 0.9, 1.0), fres);
+  col = mix(col, vec3(0.85, 0.97, 1.0), clamp(flash + ripple * 0.45 + sweep, 0.0, 1.0));
+  gl_FragColor = vec4(col * a, a);
+}`;
+
+const P_VERT = /* glsl */`
+attribute float aPhase, aRand;
+uniform float uTime, uActive, uEnergy, uRadius;
+varying float vA;
+void main() {
+  float rot = uTime * (0.10 + aRand * 0.14) + aPhase;
+  vec3 d = position;
+  float c = cos(rot), s = sin(rot);
+  d = vec3(d.x * c - d.z * s, d.y + 0.06 * sin(uTime * 1.6 + aPhase * 9.0), d.x * s + d.z * c);
+  d = normalize(d) * uRadius * (1.0 + 0.02 * sin(uTime * 2.3 + aPhase * 13.0));
+  vec4 mv = modelViewMatrix * vec4(d, 1.0);
+  gl_PointSize = (2.0 + aRand * 2.8) * (240.0 / max(1.0, -mv.z)) * clamp(uActive, 0.0, 1.0);
+  vA = uActive * (0.30 + 0.70 * (0.5 + 0.5 * sin(uTime * 2.8 + aPhase * 21.0)))
+     * (0.30 + 0.70 * uEnergy);
+  gl_Position = projectionMatrix * mv;
+}`;
+
+const P_FRAG = /* glsl */`
+precision highp float;
+varying float vA;
+void main() {
+  float d = length(gl_PointCoord - vec2(0.5));
+  float a = vA * smoothstep(0.5, 0.08, d);
+  gl_FragColor = vec4(vec3(0.5, 0.9, 1.0) * a, a);
+}`;
+
+/* ------------------------------------------------------- visual rig */
+/** A reusable shield bubble + particle shell. Attach to any soldier:
+ *  scene (local player, world-aligned) or an avatar root (remote). */
+export function makeShieldRig({ radius = 1.05, particles = 76 } = {}) {
+  const group = new THREE.Group();
+  group.name = 'energy-shield';
+
+  const uniforms = {
+    uTime: { value: 0 }, uEnergy: { value: 1 }, uActive: { value: 1 },
+    uRestore: { value: 0 }, uRegen: { value: 0 }, uRadius: { value: radius },
+    uCam: { value: new THREE.Vector3() },
+    uHitDir: { value: [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)] },
+    uHitAge: { value: [new THREE.Vector2(99, 0), new THREE.Vector2(99, 0)] }
+  };
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: VERT, fragmentShader: FRAG, uniforms,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide
+  });
+  const geo = new THREE.SphereGeometry(radius, 40, 26);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = 30;
+  mesh.frustumCulled = false;
+  group.add(mesh);
+
+  // orbiting energy motes (fibonacci sphere)
+  const N = particles;
+  const pos = new Float32Array(N * 3), phase = new Float32Array(N), rnd = new Float32Array(N);
+  const GA = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(Math.max(0, 1 - y * y)), th = GA * i;
+    pos[i * 3] = Math.cos(th) * r; pos[i * 3 + 1] = y; pos[i * 3 + 2] = Math.sin(th) * r;
+    phase[i] = Math.random() * Math.PI * 2; rnd[i] = Math.random();
+  }
+  const pGeo = new THREE.BufferGeometry();
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  pGeo.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
+  pGeo.setAttribute('aRand', new THREE.BufferAttribute(rnd, 1));
+  const pMat = new THREE.ShaderMaterial({
+    vertexShader: P_VERT, fragmentShader: P_FRAG, uniforms,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+  });
+  const pts = new THREE.Points(pGeo, pMat);
+  pts.frustumCulled = false;
+  group.add(pts);
+
+  let activeTarget = 1, restoreT = 0, regen = 0;
+  let slot = 0;
+
+  return {
+    group, mesh, pts, uniforms,
+
+    /** 0..1 energy — drives flicker/crack and the collapse below 1% */
+    setEnergy(frac) {
+      const e = Math.max(0, Math.min(1, frac));
+      uniforms.uEnergy.value = e;
+      activeTarget = e <= 0.005 ? 0 : 1;
+    },
+
+    /** force the shell visible/invisible instantly (deploy/respawn) */
+    setActive(v) { uniforms.uActive.value = v; activeTarget = v; },
+
+    /** shimmer sweep after a full recharge */
+    restore() { restoreT = 1; },
+
+    setRegen(v) { regen = v; uniforms.uRegen.value = v; },
+
+    /** impact at a rig-LOCAL direction (unit vector); strength ~ damage */
+    impact(dir, strength = 1) {
+      const i = slot++ % 2;
+      uniforms.uHitDir.value[i].set(dir.x, dir.y, dir.z).normalize();
+      uniforms.uHitAge.value[i].set(0, Math.max(0.3, Math.min(1.5, strength)));
+    },
+
+    update(dt, camWorld) {
+      uniforms.uTime.value += dt;
+      // collapse is fast (0.28s), rebuild is a touch slower (0.45s)
+      const k = uniforms.uActive.value < activeTarget ? 2.4 : 3.8;
+      uniforms.uActive.value += (activeTarget - uniforms.uActive.value) * Math.min(1, dt * k);
+      if (restoreT > 0) restoreT = Math.max(0, restoreT - dt / 1.15);
+      uniforms.uRestore.value = restoreT;
+      for (let i = 0; i < 2; i++) {
+        const h = uniforms.uHitAge.value[i];
+        if (h.y > 0) { h.x += dt; if (h.x > 1.6) h.y = 0; }
+      }
+      if (camWorld) uniforms.uCam.value.copy(camWorld);
+    },
+
+    dispose() {
+      geo.dispose(); pGeo.dispose(); mat.dispose(); pMat.dispose();
+    }
+  };
+}
+
+/* --------------------------------------------------- game-side shield */
+/** The local player's energy pool + bubble + HUD. One authority instance. */
+export class Shield {
+  /** @param ctx { game, hud, audio, scene, camera } */
+  constructor(ctx) {
+    this.game = ctx.game;
+    this.hud = ctx.hud;
+    this.audio = ctx.audio;
+    this.camera = ctx.camera;
+    this.ep = MAX_EP;
+    this.down = false;
+    this.regening = false;
+    this._wasDown = false;
+    this._v = new THREE.Vector3();
+    this.rig = makeShieldRig({ radius: 1.08, particles: ctx.quality === 'low' ? 36 : 76 });
+    ctx.scene.add(this.rig.group);
+    this.hud.setShield?.(100, 'on');
+  }
+
+  get frac() { return this.ep / MAX_EP; }
+
+  /** fresh deploy / respawn */
+  reset() {
+    this.ep = MAX_EP;
+    this.down = false;
+    this.regening = false;
+    this._wasDown = false;
+    this.rig.setEnergy(1);
+    this.rig.setActive(1);
+    this.rig.setRegen(0);
+    this.hud.setShield?.(100, 'on');
+  }
+
+  /** FIRST damage filter: returns the damage that passes through to
+   *  kevlar/health. `kind`: 'bullet' | 'melee' | 'explosion'. */
+  absorb(dmg, kind = 'bullet', src = null) {
+    if (this.down || this.ep <= 0) return dmg;
+    const mult = kind === 'explosion' ? EXPLOSION_MULT : 1;
+    const need = dmg * mult;
+    const used = Math.min(this.ep, need);
+    this.ep -= used;
+    const blocked = used / mult;
+
+    // impact FX at the exact direction of the attacker (fallback: straight ahead)
+    const dir = this._v.set(0, 0, -1);
+    if (src && Number.isFinite(src.x) && Number.isFinite(src.z)) {
+      this.camera.getWorldPosition(this._camPos || (this._camPos = new THREE.Vector3()));
+      dir.set(src.x - this._camPos.x, 0.2, src.z - this._camPos.z);
+    }
+    dir.normalize();
+    this.rig.impact(dir, 0.35 + Math.min(1.1, dmg / 26));
+    this.audio?.shieldHit?.();
+    this.hud.shieldFlash?.();
+
+    if (this.ep <= 0.01) {
+      this.ep = 0;
+      this.down = true;
+      this.regening = false;
+      this.rig.setEnergy(0);            // collapse animation
+      this.audio?.shieldDown?.();
+      this.hud.setShield?.(0, 'down');
+      this.hud.notify?.('SHIELD DOWN');
+    } else {
+      this.hud.setShield?.(Math.round(this.frac * 100), this.regening ? 'regen' : 'on');
+    }
+    return Math.max(0, dmg - blocked);
+  }
+
+  /** per-frame: follow the head, run the recharge clock, drive the visuals */
+  update(dt) {
+    const g = this.game;
+    this.camera.getWorldPosition(this._v);
+    this.rig.group.position.copy(this._v);
+
+    const since = g.survived - (g._lastHurtT ?? -99);
+
+    if (this.ep < MAX_EP && since > REGEN_DELAY) {
+      if (!this.regening) {
+        this.regening = true;
+        if (this.down) this.hud.notify?.('SHIELD RECHARGING');
+      }
+      this.ep = Math.min(MAX_EP, this.ep + REGEN_RATE * dt);
+      this.rig.setRegen(1);
+      if (!this.down) this.rig.setEnergy(this.frac);
+      this.hud.setShield?.(Math.round(this.frac * 100), 'regen');
+      if (this.ep >= MAX_EP) {
+        this.rig.setRegen(0);
+        if (this.down || this._wasDown) {           // full restoration moment
+          this.down = false;
+          this.rig.setEnergy(1);
+          this.rig.restore();                        // shimmer sweep
+          this.audio?.shieldUp?.();
+          this.hud.notify?.('SHIELD ONLINE');
+        }
+        this.regening = false;
+        this.hud.setShield?.(100, 'on');
+      }
+    } else {
+      this.rig.setRegen(this.regening ? 1 : 0);
+    }
+    this._wasDown = this.down;
+    this.rig.update(dt, this._v);
+  }
+}

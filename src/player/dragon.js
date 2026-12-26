@@ -305,7 +305,7 @@ export class Dragon {
     this.scene.add(ring); this.patches[this.patches.length - 1].ring = ring;
     const pp = this.game.playerPos;
     const d = Math.hypot(pp.x - p.x, (pp.y - 0.7) - p.y, pp.z - p.z);
-    if (d < 3.4 && !this.game.dead) this.game.damagePlayer(Math.round(30 * (1 - d / 4.2)), { x: p.x, z: p.z });
+    if (d < 3.4 && !this.game.dead) this.game.damagePlayer(Math.round(30 * (1 - d / 4.2)), { x: p.x, z: p.z }, 'melee');
   }
 
   _tickBalls(dt, playerPos) {
@@ -378,7 +378,7 @@ export class Dragon {
           const vx = tx - sx, vz = tz - sz, wx = playerPos.x - sx, wz = playerPos.z - sz;
           const t = THREE.MathUtils.clamp((wx * vx + wz * vz) / (vx * vx + vz * vz), 0, 1);
           const d = Math.hypot(wx - vx * t, wz - vz * t);
-          if (d < 2.3 && !this.game.dead && playerPos.y - 1.7 < gy + 2.6) this.game.damagePlayer(this.enraged ? 17 : 13, { x: tx, z: tz });
+          if (d < 2.3 && !this.game.dead && playerPos.y - 1.7 < gy + 2.6) this.game.damagePlayer(this.enraged ? 17 : 13, { x: tx, z: tz }, 'explosion');
           this.patches.push({ x: tx, y: gy, z: tz, life: 3.2, tick: 0, ring: null, small: true });
         }
       } else this.light.intensity = Math.max(0, this.light.intensity - dt * 12);
@@ -400,7 +400,7 @@ export class Dragon {
         }
         if (!p.small && playerAlive && !this.game.dead) {
           const d = Math.hypot(playerPos.x - p.x, playerPos.z - p.z);
-          if (d < 2.3 && playerPos.y - 1.7 < p.y + 1.8) this.game.damagePlayer(6, { x: p.x, z: p.z });
+          if (d < 2.3 && playerPos.y - 1.7 < p.y + 1.8) this.game.damagePlayer(6, { x: p.x, z: p.z }, 'explosion');
         }
       }
       if (p.ring) { p.ring.material.opacity = 0.35 * Math.min(1, p.life / 2); }

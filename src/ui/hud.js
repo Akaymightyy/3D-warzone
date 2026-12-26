@@ -84,9 +84,11 @@ export class HUD {
         <div class="health">
           <div class="hlabel" id="hpNum">100</div>
           <div class="hstack">
+            <div class="sbar" id="shieldbar"><div class="sfill" id="shieldfill"></div></div>
             <div class="abar" id="armorbar" hidden><div class="afill" id="armorfill"></div></div>
             <div class="hbar"><div class="hfill" id="hpFill"></div></div>
           </div>
+          <div class="slbl" id="shieldlbl">SHIELD 100%</div>
           <div class="runchip" id="runchip" hidden>RUN</div>
         </div>
         <div class="stats">
@@ -153,6 +155,9 @@ export class HUD {
     this.runChipEl = document.getElementById('runchip');
     this.armorBarEl = document.getElementById('armorbar');
     this.armorFillEl = document.getElementById('armorfill');
+    this.shieldBarEl = document.getElementById('shieldbar');
+    this.shieldFillEl = document.getElementById('shieldfill');
+    this.shieldLblEl = document.getElementById('shieldlbl');
     this.killCountEl = document.getElementById('killCount');
     this.survTimeEl = document.getElementById('survTime');
     this.notifyEl = document.getElementById('notify');
@@ -360,6 +365,30 @@ export class HUD {
     const a = Math.max(0, Math.min(100, Math.round(v)));
     this.armorBarEl.hidden = a <= 0;
     this.armorFillEl.style.width = `${a}%`;
+  }
+
+  /** ADVANCED ENERGY SHIELD indicator — blue energy bar + % readout.
+   *  state: 'on' | 'regen' (animated recharge) | 'down' (depleted). */
+  setShield(pct, state = 'on') {
+    if (!this.shieldBarEl) return;
+    const v = Math.max(0, Math.min(100, Math.round(pct)));
+    this.shieldFillEl.style.width = `${v}%`;
+    this.shieldBarEl.classList.toggle('down', state === 'down');
+    this.shieldBarEl.classList.toggle('regen', state === 'regen');
+    this.shieldLblEl.classList.toggle('down', state === 'down');
+    this.shieldLblEl.classList.toggle('regen', state === 'regen');
+    this.shieldLblEl.textContent =
+      state === 'down' ? 'SHIELD DOWN' : state === 'regen' ? `RECHARGING ${v}%` : `SHIELD ${v}%`;
+  }
+
+  /** brief bright flash on the shield bar when a hit is absorbed */
+  shieldFlash() {
+    if (!this.shieldBarEl) return;
+    this.shieldBarEl.classList.remove('flash');
+    void this.shieldBarEl.offsetWidth;      // restart the animation
+    this.shieldBarEl.classList.add('flash');
+    clearTimeout(this._shieldFlashT);
+    this._shieldFlashT = setTimeout(() => this.shieldBarEl.classList.remove('flash'), 200);
   }
 
   /** RUN indicator chip: armed (toggle on) or actively sprinting.

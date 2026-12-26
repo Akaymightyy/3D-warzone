@@ -285,7 +285,7 @@ export class MLRS {
       if (Math.hypot(rb.pos.x - x, rb.pos.z - z) < 10) g.robotHit(rb, 260, rb.pos.clone());
     }
     const p = g.playerPos;
-    if (g.mode === 'walk' && Math.hypot(p.x - x, p.z - z) < 9) g.damagePlayer(30, { x, z });
+    if (g.mode === 'walk' && Math.hypot(p.x - x, p.z - z) < 9) g.damagePlayer(30, { x, z }, 'explosion');
   }
 
   update(dt) {

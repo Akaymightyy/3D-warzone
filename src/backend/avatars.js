@@ -12,6 +12,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OPERATORS, BAKED_RIG, buildSoldier } from '../ui/opview.js';
 import { SOLDIER_BY_ID, tintBody } from '../ui/soldierdefs.js';
 import { ActorAnim } from '../player/actoranim.js';
+import { makeShieldRig } from '../player/shield.js';
 import { CONFIG } from '../config.js';
 
 const TINTS = [0xd97b29, 0x4f9d8b, 0xa9553b, 0x7f6fb0, 0x8fae3d, 0xc9b458];
@@ -86,6 +87,23 @@ export class RemoteAvatars {
       if (a.data && p.hp != null && a.data.hp != null && p.hp < a.data.hp - 0.5 && a._baked && p.alive !== false) a.anim.hurt(false);
       a.data = p;
       a.root.userData.missing = 0;
+      // ADVANCED ENERGY SHIELD: every soldier carries the barrier. The shield
+      // % rides the state feed (display-only — the owning client computes it
+      // in exactly one place; nothing here can write shield state back).
+      if (!a.shieldRig) {
+        a.shieldRig = makeShieldRig({ radius: 1.04, particles: 44 });
+        a.shieldRig.group.position.y = 0.95;
+        a.root.add(a.shieldRig.group);
+        a._sh = null;
+        a._shHit = 0;
+      }
+      const sh = p.sh == null ? 100 : Math.max(0, Math.min(100, p.sh));
+      if (a._sh != null && p.alive !== false) {
+        if (sh < a._sh - 1) a._shHit = Math.min(1.5, (a._shHit || 0) + (a._sh - sh) / 30);   // absorbed a hit: ripple toward the viewer
+        if (sh >= 99 && a._sh < 99 && a.shieldRig) a.shieldRig.restore();             // recharge completed remotely
+      }
+      a._sh = sh;
+      a.shieldRig.setEnergy(sh / 100);   // 0% collapses the bubble automatically
       // the player's equipped operator skin (only skins with baked clips are drawn; recruit falls back to a baked soldier)
       const gi = p.weapon || 0;
       // soldier roster pick: when it changes, re-dress the whole body through
@@ -397,6 +415,19 @@ export class RemoteAvatars {
     for (const a of this.map.values()) {
       const p = a.data;
       if (!p) continue;
+      // energy shield rig: impact reaction (from the viewer's gun side) + clock
+      if (a.shieldRig) {
+        if (a._shHit > 0) {
+          const dx = camera.position.x - a.root.position.x;
+          const dz = camera.position.z - a.root.position.z;
+          const yaw = a.root.rotation.y;                       // world -> rig local
+          const c = Math.cos(yaw), s = Math.sin(yaw);
+          const dir = new THREE.Vector3(dx * c - dz * s, 0.2, dx * s + dz * c).normalize();
+          a.shieldRig.impact(dir, a._shHit);
+          a._shHit = 0;
+        }
+        a.shieldRig.update(dt, camera.position);
+      }
       // y carries the remote player's storey (camera y minus eye height)
       a.target.set(p.x, p.y ?? 0, p.z);
       const bx = a.root.position.x, bz = a.root.position.z;

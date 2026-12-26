@@ -529,7 +529,7 @@ export async function setSelf(patch) {
 
 let stateTimer = null;
 let lastSentT = 0;
-let lastSent = { x: NaN, z: NaN, yaw: NaN, anim: '' };
+let lastSent = { x: NaN, z: NaN, yaw: NaN, anim: '', sh: NaN };
 let rtt = null;
 
 /**
@@ -542,7 +542,8 @@ export function mpTick(local) {
   if (!room || !me) return;
   const moved = Math.hypot(local.x - lastSent.x, local.z - lastSent.z) > STATE_EPS
     || Math.abs(local.yaw - lastSent.yaw) > 0.05
-    || local.anim !== lastSent.anim;
+    || local.anim !== lastSent.anim
+    || Math.abs((local.sh ?? 100) - (lastSent.sh ?? 100)) > 1;   // shield hits push an update
   if (moved) pushState();
 }
 
@@ -554,13 +555,14 @@ async function pushState(force = false) {
   if (!local) return;
   const t = now();
   lastSentT = t;
-  lastSent = { x: local.x, z: local.z, yaw: local.yaw, anim: local.anim };
+  lastSent = { x: local.x, z: local.z, yaw: local.yaw, anim: local.anim, sh: local.sh ?? 100 };
   const ok = await rtUpdate(`rooms/${room}/state/${mpUid()}`, {
     x: +clampN(local.x, -256, 256).toFixed(1),
     y: +clampN(local.y || 0, 0, 64).toFixed(1),
     z: +clampN(local.z, -256, 256).toFixed(1),
     yaw: +clampN(local.yaw, -4, 4).toFixed(2),
     anim: String(local.anim || 'idle').slice(0, 12),
+    sh: Math.round(clampN(local.sh ?? 100, 0, 100)),   // shield energy: display-only, never trusted
     t
   });
   // round-trip: our own echo comes back on the state listener

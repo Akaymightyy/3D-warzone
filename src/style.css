@@ -173,6 +173,37 @@ canvas { touch-action: none; }
 }
 .hfill.critical { background: linear-gradient(90deg, #b04a32, #d97050); }
 .hstack { display: flex; flex-direction: column; gap: 3px; }
+/* ADVANCED ENERGY SHIELD: blue holo energy bar above the health bar */
+.sbar {
+  width: 170px; height: 6px; border-radius: 3px;
+  background: rgba(6, 12, 18, 0.62); border: 1px solid rgba(90, 190, 235, 0.45);
+  overflow: hidden;
+  box-shadow: 0 0 6px rgba(60, 160, 220, 0.18) inset;
+}
+.sfill {
+  height: 100%; width: 100%;
+  background: linear-gradient(90deg, #1c6dd0, #46c8f0);
+  box-shadow: 0 0 7px rgba(80, 200, 255, 0.55);
+  transition: width 0.22s ease-out;
+}
+.sbar.regen .sfill { animation: shieldregen 1.1s ease-in-out infinite; }
+.sbar.down .sfill { width: 0% !important; }
+.sbar.down { border-color: rgba(190, 90, 70, 0.4); box-shadow: none; }
+@keyframes shieldregen {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.55); }
+}
+.sbar.flash { box-shadow: 0 0 12px rgba(120, 220, 255, 0.95); }
+.slbl {
+  position: absolute; left: 72px; bottom: 44px;
+  font-size: 9px; font-weight: 800; letter-spacing: 2.5px;
+  color: #7fd8f5; opacity: 0.92;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  text-shadow: 0 0 8px rgba(60, 170, 230, 0.7);
+  pointer-events: none;
+}
+.slbl.regen { color: #b9ecff; animation: shieldregen 1.1s ease-in-out infinite; }
+.slbl.down { color: #d97a5c; text-shadow: 0 0 8px rgba(200, 80, 50, 0.7); animation: none; }
 /* RUN indicator: armed (dim) / actively sprinting (bright) */
 .runchip {
   font-size: 11px; font-weight: 800; letter-spacing: 2px;
@@ -306,6 +337,8 @@ canvas { touch-action: none; }
   .health { left: 50%; transform: translateX(-50%); bottom: 12px; }
   .hbar { width: 140px; }
   .abar { width: 140px; }
+  .sbar { width: 140px; }
+  .slbl { left: 56px; bottom: 40px; font-size: 8px; }
   .ammo { right: auto; left: calc(50% + 130px); bottom: 10px; text-align: left; }
   .mag { font-size: 30px; display: inline-block; }
   .res { display: inline-block; margin-left: 6px; }
@@ -483,6 +516,8 @@ html, body { position: fixed; inset: 0; overscroll-behavior: none; }
   .hfill { background: #fff; }
   .hfill.critical { background: #ff4a3a; }
   .abar { width: 210px; }
+  .sbar { width: 210px; }
+  .slbl { left: 46px; bottom: 32px; font-size: 8px; }
   .stats { top: 8px; right: auto; left: 50%; transform: translateX(-50%); margin: 0; display: flex; gap: 8px; align-items: center;
     padding: 3px 12px; background: rgba(14,16,20,.6); border: 1px solid rgba(255,255,255,.3); border-radius: 4px; text-align: left; }
   .stats .stat { margin: 0; font-size: 11px; letter-spacing: .1em; }

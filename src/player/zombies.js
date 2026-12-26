@@ -922,7 +922,7 @@ export class ZombieManager {
       const dodge = this.game.dodgeState?.();
       const chance = dodge === 'slide' ? 0.75 : dodge === 'sprint' ? 0.5 : 0;
       if (chance > 0 && Math.random() < chance) { this.game.onDodge?.(z.pos); return; }
-      this.game.damagePlayer(dmg, z.pos);
+      this.game.damagePlayer(dmg, z.pos, 'melee');
     }
     else this.game.zdmgTo?.(T.uid, Math.round(dmg));
   }

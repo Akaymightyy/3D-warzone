@@ -236,7 +236,7 @@ export class HMMWVs {
       if (this.game.driveVeh === h) this.game.driveVeh = null;
       this.game.mode = 'walk';
       this.exit(h, this.game.controls?.position || this.game.playerPos);
-      this.game.damagePlayer(38, { x: h.pos.x, z: h.pos.z });
+      this.game.damagePlayer(38, { x: h.pos.x, z: h.pos.z }, 'explosion');
       this.game.hideViewmodel(false);
       this.game.hud?.showDrivePrompt(false);
       this.game.hud?.setDriveMode(false);

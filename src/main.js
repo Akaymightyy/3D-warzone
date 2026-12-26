@@ -39,6 +39,7 @@ import { Weapon } from './player/weapon.js';
 import { ThirdPerson } from './player/tps.js';
 import { FpBody } from './player/fpbody.js';
 import { Dragon } from './player/dragon.js';
+import { Shield } from './player/shield.js';
 const DRAGON_TEST = /[?&]dragon\b/.test(location.search);
 import { ZombieManager } from './player/zombies.js';
 import { Soldiers } from './player/soldiers.js';
@@ -233,9 +234,18 @@ const game = {
   onDodge() {
     hud.notify('DODGED');
   },
-  damagePlayer(dmg, src) {
+  damagePlayer(dmg, src, kind = 'bullet') {
     if (this.dead || this.mode === 'drive' || this.mode === 'heli') return;
-    this._lastHurtT = this.survived;             // regen clock restarts
+    this._lastHurtT = this.survived;             // shield + health regen clocks restart
+    // ENERGY SHIELD: drains first — fully absorbed hits never touch kevlar
+    // or health. Spill damage (or everything once the shield is down)
+    // continues through the original pipeline below. Computed here only:
+    // the single authority point for shield energy (same trust model as hp).
+    if (this.shield) {
+      const spill = this.shield.absorb(dmg, kind, src);
+      if (spill < 0.01) return;                  // shield FX played, nothing further
+      dmg = spill;
+    }
     // kevlar plate: soaks 60% of every hit while the vest holds
     const soak = Math.min(this.armor || 0, dmg * 0.6);
     if (soak > 0) {
@@ -323,6 +333,7 @@ function respawnPlayer() {
   applyOperatorPerks();            // fresh deploy: re-apply the equipped operator
   game.dead = false;
   game.health = game.maxHealth;
+  game.shield?.reset();            // fresh shield every deploy
   game.kills = 0;
   game.survived = 0; game._dragonTested = false;
   game.missions?.abort();
@@ -438,6 +449,10 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   await truck.load(loader);
   truck.saveHome();
   game.truck = truck;
+  // ADVANCED ENERGY SHIELD: personal force field for every deploy (visual
+  // energy layer inside damagePlayer — absorbs hits before kevlar/health)
+  game.shield = new Shield({ game, hud, audio, scene, camera, quality: quality.current });
+  game.shield.reset();
   // military convoy: two drivable HMMWVs (motor pool + north apron) —
   // Ironcast is the only zone with the base road network they need
   const isIroncast = zoneId === 'ironcast';
@@ -511,6 +526,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
         y: (p.state.y ?? 1.7) - 1.7,          // storey foot height for vertical maps
         ry: p.state.yaw, hp: p.hp, kills: p.kills, weapon: p.weapon,
         alive: p.alive, mode: p.state.anim || 'walk',
+        sh: p.state.sh,                       // shield % for the remote bubble (display-only)
         op: p.op, sld: p.sld                  // soldier identity travels with the player record
       })));
     }
@@ -1311,9 +1327,11 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
       const ms = controls.moveState;
       MP.mpTick({
         x: coop.x, y: camera.position.y, z: coop.z, yaw: coop.ry,
-        anim: game.dead ? 'down' : ms.moving ? (ms.sprinting ? 'sprint' : 'run') : 'idle'
+        anim: game.dead ? 'down' : ms.moving ? (ms.sprinting ? 'sprint' : 'run') : 'idle',
+        sh: Math.round(game.shield?.ep ?? 100)   // shield % travels with the state feed (display-only)
       });
     }
+    game.shield?.update(dt);
     window.__online?.tick(dt);
     avatars?.tick(dt, camera);
     world.smoke.update(dt, t);

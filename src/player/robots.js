@@ -369,7 +369,7 @@ export class Robots {
           r.meleeCd = 1.3;
           this.audio.robotSlam();
           if (g.mode === 'drive' && g.truck) { /* trucks shrug off slams */ }
-          else g.damagePlayer(r.boss ? 24 : 15, { x: r.pos.x, z: r.pos.z });
+          else g.damagePlayer(r.boss ? 24 : 15, { x: r.pos.x, z: r.pos.z }, 'melee');
         } else if (distP < (r.boss ? 30 : 22) && r.shotCd <= 0) {
           // no clear line to the player (building, wall, truck in between): hold fire and keep closing in
           if (g.canReach && !g.canReach(r.pos.x, 1.6, r.pos.z)) {

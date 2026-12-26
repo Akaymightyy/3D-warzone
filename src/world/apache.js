@@ -332,7 +332,7 @@ export class Apache {
     }
     const p = g.playerPos;
     const pd = Math.hypot(p.x - x, p.z - z);
-    if (pd < 8 && g.mode === 'walk') g.damagePlayer(26, { x, z });
+    if (pd < 8 && g.mode === 'walk') g.damagePlayer(26, { x, z }, 'explosion');
   }
 
   /* ----------------------------------------------------------- steering */

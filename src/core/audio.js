@@ -399,6 +399,26 @@ export class AudioFX {
     setTimeout(() => this._click(1320, 0.09, 0.3), 90);
   }
 
+  /* ---------------------------------------- ADVANCED ENERGY SHIELD sounds */
+  /** energy discharge: a bullet splashing against the barrier */
+  shieldHit() {
+    this._click(2400, 0.05, 0.18);
+    this._noiseBurst({ dur: 0.13, freq: 1900, gain: 0.2, type: 'bandpass' });
+  }
+  /** heavy hit / shield collapse: descending power-down */
+  shieldDown() {
+    this._click(760, 0.16, 0.28);
+    setTimeout(() => this._click(520, 0.2, 0.26), 110);
+    setTimeout(() => this._click(340, 0.26, 0.22), 240);
+    this._noiseBurst({ dur: 0.5, freq: 700, gain: 0.3, type: 'bandpass' });
+  }
+  /** shield fully recharged: rising two-note power-up */
+  shieldUp() {
+    this._click(660, 0.1, 0.24);
+    setTimeout(() => this._click(990, 0.14, 0.26), 100);
+    setTimeout(() => this._click(1320, 0.12, 0.16), 210);
+  }
+
   /** short rising achievement chord (campaign cleared, big milestones) */
   fanfare() {
     for (const [f, ms] of [[523, 0], [659, 130], [784, 260], [1047, 420]]) {
