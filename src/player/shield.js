@@ -38,6 +38,7 @@ import * as THREE from 'three';
 const MAX_EP = 100;
 const REGEN_DELAY = 5;      // s of quiet before recharge begins
 const REGEN_RATE = 20;      // % per second while recharging
+const UPKEEP = 2.5;         // energy/s drained while switched ON (a combat tool, not a permanent bubble)
 const EXPLOSION_MULT = 1.6; // explosions chew through the barrier
 
 /* ------------------------------------------------------------ shaders */
@@ -208,7 +209,8 @@ export function makeShieldRig({ radius = 1.05, particles = 76 } = {}) {
   pts.frustumCulled = false;
   group.add(pts);
 
-  let activeTarget = 1, restoreT = 0, regen = 0;
+  let activeTarget = 1, restoreT = 0, regen = 0, enabled = true, energyOk = true;
+  const retarget = () => { activeTarget = enabled && energyOk ? 1 : 0; };
   let slot = 0;
 
   return {
@@ -218,11 +220,14 @@ export function makeShieldRig({ radius = 1.05, particles = 76 } = {}) {
     setEnergy(frac) {
       const e = Math.max(0, Math.min(1, frac));
       uniforms.uEnergy.value = e;
-      activeTarget = e <= 0.005 ? 0 : 1;
+      energyOk = e > 0.005; retarget();
     },
 
     /** force the shell visible/invisible instantly (deploy/respawn) */
     setActive(v) { uniforms.uActive.value = v; activeTarget = v; },
+
+    /** manual switch: the barrier only exists while the soldier has it ON */
+    setEnabled(v) { enabled = !!v; retarget(); },
 
     /** shimmer sweep after a full recharge */
     restore() { restoreT = 1; },
@@ -245,6 +250,7 @@ export function makeShieldRig({ radius = 1.05, particles = 76 } = {}) {
       // collapse is fast (0.28s), rebuild is a touch slower (0.45s)
       const k = uniforms.uActive.value < activeTarget ? 2.4 : 3.8;
       uniforms.uActive.value += (activeTarget - uniforms.uActive.value) * Math.min(1, dt * k);
+      group.visible = uniforms.uActive.value > 0.01 || activeTarget > 0;
       if (restoreT > 0) restoreT = Math.max(0, restoreT - dt / 1.15);
       uniforms.uRestore.value = restoreT;
       for (let i = 0; i < 2; i++) {
@@ -273,12 +279,15 @@ export class Shield {
     this.down = false;
     this.regening = false;
     this._wasDown = false;
+    this.on = false;            // MANUAL: the soldier switches the barrier on when a fight gets heavy
+    this._toggleT = -9;
     this.srv = null;            // dm: server-owned energy target (null = local authority)
     this._v = new THREE.Vector3();
     this._p = new THREE.Vector3();
     this.rig = makeShieldRig({ radius: 1.08, particles: ctx.quality === 'low' ? 36 : 76 });
+    this.rig.setEnabled(false); this.rig.setActive(0);
     ctx.scene.add(this.rig.group);
-    this.hud.setShield?.(100, 'on');
+    this.hud.setShield?.(100, 'off');
   }
 
   get frac() { return this.ep / MAX_EP; }
@@ -289,17 +298,41 @@ export class Shield {
     this.down = false;
     this.regening = false;
     this._wasDown = false;
+    this.on = false;
     if (this.srv != null) this.srv = MAX_EP;
     this.rig.setEnergy(1);
-    this.rig.setActive(1);
+    this.rig.setEnabled(false);
+    this.rig.setActive(0);
     this.rig.setRegen(0);
-    this.hud.setShield?.(100, 'on');
+    this.hud.setShield?.(100, 'off');
+    this.hud.setShieldBtn?.(false);
+  }
+
+  /** HUD state for the current situation */
+  _state() { return this.down ? (this.regening ? 'regen' : 'down') : this.on ? 'on' : (this.regening ? 'regen' : 'off'); }
+  _showHud() { this.hud.setShield?.(Math.round(this.frac * 100), this._state()); this.hud.setShieldBtn?.(this.on); }
+
+  /** the player's button / key. ON absorbs hits (and slowly drains); OFF lets it recharge. */
+  toggle() {
+    if (this.game.dead) return false;
+    if (!this.on && (this.down || this.ep <= 0.5)) {
+      this.hud.notify?.('SHIELD RECHARGING — NOT READY');
+      return false;
+    }
+    this.on = !this.on;
+    this._toggleT = performance.now();
+    this.rig.setEnabled(this.on);
+    if (this.on) { this.regening = false; this.rig.setRegen(0); this.audio?.shieldUp?.(); this.hud.notify?.('SHIELD ONLINE'); }
+    else this.hud.notify?.('SHIELD OFF — RECHARGES WHEN UNDER FIRE STOPS');
+    this._showHud();
+    this.onToggle?.(this.on);           // dm: tell the server (it owns the energy there)
+    return true;
   }
 
   /** FIRST damage filter: returns the damage that passes through to
    *  kevlar/health. `kind`: 'bullet' | 'melee' | 'explosion'. */
   absorb(dmg, kind = 'bullet', src = null) {
-    if (this.down || this.ep <= 0) return dmg;
+    if (!this.on || this.down || this.ep <= 0) return dmg;      // switched off / collapsed: full damage to health
     const mult = kind === 'explosion' ? EXPLOSION_MULT : 1;
     const need = dmg * mult;
     const used = Math.min(this.ep, need);
@@ -309,7 +342,7 @@ export class Shield {
     this._hitFx(dmg, src);
 
     if (this.ep <= 0.01) this._collapse();
-    else this.hud.setShield?.(Math.round(this.frac * 100), this.regening ? 'regen' : 'on');
+    else this._showHud();
     return Math.max(0, dmg - blocked);
   }
 
@@ -329,8 +362,10 @@ export class Shield {
   _collapse() {
     this.ep = 0;
     this.down = true;
+    this.on = false;
     this.regening = false;
     this.rig.setEnergy(0);            // collapse animation
+    this.hud.setShieldBtn?.(false);
     this.audio?.shieldDown?.();
     this.hud.setShield?.(0, 'down');
     this.hud.notify?.('SHIELD DOWN');
@@ -347,7 +382,7 @@ export class Shield {
     else {
       this.ep = left;
       this.rig.setEnergy(this.down ? 0 : this.frac);
-      this.hud.setShield?.(Math.round(this.frac * 100), 'on');
+      this._showHud();
     }
   }
 
@@ -355,8 +390,9 @@ export class Shield {
   release() { this.srv = null; this._srvDown = false; }
 
   /** DEATHMATCH: follow the server's snapshot value (recharge happens there). */
-  mirror(sh, down) {
+  mirror(sh, down, on) {
     if (sh == null) return;
+    if (on != null) this._srvOn = !!on;
     this.srv = Math.max(0, Math.min(MAX_EP, +sh));
     this._srvDown = !!down;
   }
@@ -377,56 +413,69 @@ export class Shield {
     const since = g.survived - (g._lastHurtT ?? -99);
 
     if (this.srv != null) {
-      // server-owned (dm): rise toward the server's value, never decide anything locally
-      if (this.ep < this.srv - 0.05) {
+      // server-owned (dm): the server decides energy, ON/OFF and the recharge — only show it
+      if (this._srvOn != null && performance.now() - this._toggleT > 700 && this._srvOn !== this.on) {
+        this.on = this._srvOn; this.rig.setEnabled(this.on);          // e.g. upkeep ran dry
+      }
+      if (this.ep > this.srv + 0.05) {
+        this.ep = this.srv;
+        if (this.srv <= 0.01 && !this.down) this._collapse();
+        else if (!this.down) this.rig.setEnergy(this.frac);
+      } else if (this.ep < this.srv - 0.05) {
         if (!this.regening) { this.regening = true; if (this.down) this.hud.notify?.('SHIELD RECHARGING'); }
         this.ep = Math.min(this.srv, this.ep + 45 * dt);
         this.rig.setRegen(1);
         if (!this.down) this.rig.setEnergy(this.frac);
-        this.hud.setShield?.(Math.round(this.frac * 100), 'regen');
       } else if (this.regening) {
         this.regening = false;
         this.rig.setRegen(0);
-        if (this.ep >= MAX_EP - 0.05 && (this.down || this._srvDown !== true)) {
-          if (this.down) {
-            this.down = false;
-            this.rig.setEnergy(1);
-            this.rig.restore();
-            this.audio?.shieldUp?.();
-            this.hud.notify?.('SHIELD ONLINE');
-          }
-          this.hud.setShield?.(100, 'on');
-        }
       }
+      if (this.down && this.ep >= MAX_EP - 0.05 && this._srvDown !== true) {
+        this.down = false; this.rig.setEnergy(1);
+        this.audio?.shieldUp?.();
+        this.hud.notify?.('SHIELD READY — TAP SHIELD TO ENABLE');
+      }
+      this._syncHud();
       this.rig.update(dt, this._v, this._f);
       return;
     }
 
-    if (this.ep < MAX_EP && since > REGEN_DELAY) {
+    if (this.on) {
+      // ON: absorbs hits, costs a little energy to keep up, never recharges
+      this.regening = false;
+      this.rig.setRegen(0);
+      this.ep = Math.max(0, this.ep - UPKEEP * dt);
+      if (this.ep <= 0.01) this._collapse();
+      else this.rig.setEnergy(this.frac);
+    } else if (this.ep < MAX_EP && since > REGEN_DELAY) {
+      // OFF: recharge begins after 5 s without damage and restarts on any new hit
       if (!this.regening) {
         this.regening = true;
         if (this.down) this.hud.notify?.('SHIELD RECHARGING');
       }
       this.ep = Math.min(MAX_EP, this.ep + REGEN_RATE * dt);
       this.rig.setRegen(1);
-      if (!this.down) this.rig.setEnergy(this.frac);
-      this.hud.setShield?.(Math.round(this.frac * 100), 'regen');
       if (this.ep >= MAX_EP) {
         this.rig.setRegen(0);
-        if (this.down || this._wasDown) {           // full restoration moment
+        this.regening = false;
+        if (this.down) {                              // full restoration moment
           this.down = false;
           this.rig.setEnergy(1);
-          this.rig.restore();                        // shimmer sweep
           this.audio?.shieldUp?.();
-          this.hud.notify?.('SHIELD ONLINE');
+          this.hud.notify?.('SHIELD READY — TAP SHIELD TO ENABLE');
         }
-        this.regening = false;
-        this.hud.setShield?.(100, 'on');
       }
-    } else {
-      this.rig.setRegen(this.regening ? 1 : 0);
+    } else if (this.regening && since <= REGEN_DELAY) {
+      this.regening = false;                           // hit during recharge: interrupted
+      this.rig.setRegen(0);
     }
-    this._wasDown = this.down;
+    this._syncHud();
     this.rig.update(dt, this._v, this._f);
+  }
+
+  /** refresh the HUD only when the readout actually changed */
+  _syncHud() {
+    const pct = Math.round(this.frac * 100), st = this._state();
+    if (pct !== this._hp || st !== this._hs) { this._hp = pct; this._hs = st; this._showHud(); }
   }
 }

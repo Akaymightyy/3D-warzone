@@ -543,7 +543,8 @@ export function mpTick(local) {
   const moved = Math.hypot(local.x - lastSent.x, local.z - lastSent.z) > STATE_EPS
     || Math.abs(local.yaw - lastSent.yaw) > 0.05
     || local.anim !== lastSent.anim
-    || Math.abs((local.sh ?? 100) - (lastSent.sh ?? 100)) > 1;   // shield hits push an update
+    || Math.abs((local.sh ?? 100) - (lastSent.sh ?? 100)) > 1
+    || (local.so ?? 0) !== (lastSent.so ?? 0);   // shield hits push an update
   if (moved) pushState();
 }
 
@@ -555,13 +556,14 @@ async function pushState(force = false) {
   if (!local) return;
   const t = now();
   lastSentT = t;
-  lastSent = { x: local.x, z: local.z, yaw: local.yaw, anim: local.anim, sh: local.sh ?? 100 };
+  lastSent = { x: local.x, z: local.z, yaw: local.yaw, anim: local.anim, sh: local.sh ?? 100, so: local.so ? 1 : 0 };
   const ok = await rtUpdate(`rooms/${room}/state/${mpUid()}`, {
     x: +clampN(local.x, -256, 256).toFixed(1),
     y: +clampN(local.y || 0, 0, 64).toFixed(1),
     z: +clampN(local.z, -256, 256).toFixed(1),
     yaw: +clampN(local.yaw, -4, 4).toFixed(2),
     anim: String(local.anim || 'idle').slice(0, 12),
+    so: local.so ? 1 : 0,                              // barrier switched ON (display-only)
     sh: Math.round(clampN(local.sh ?? 100, 0, 100)),   // shield energy: display-only, never trusted
     t
   });

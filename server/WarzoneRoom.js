@@ -42,6 +42,7 @@ const EYE_Y = 1.7;
 const SH_MAX = 100;
 const SH_DELAY_MS = 5000;
 const SH_RATE = 20;             // energy per second while recharging
+const SH_UPKEEP = 2.5;          // energy/s drained while the barrier is switched ON (it is a combat tool)
 const SH_RISE_SLACK = 25;       // co-op: a client-reported value may rise at most this fast
 // the client sends a foot-stable y (foot + eye height) and the posture in `anim`; shots are tested against the
 // real, lowered head/body so a slide or crouch ducks rounds aimed at standing height (matches controls.js)
@@ -56,7 +57,8 @@ const RL = {
   zdmg:    { r: 10, b: 20 },   // several zombies can strike one player in a second
   hit:     { r: 12, b: 30 },
   host:    { r: 20, b: 40 },   // zstate relay: 8 Hz normal
-  respawn: { r: 2,  b: 4 }     // dm: retry loop while dead
+  respawn: { r: 2,  b: 4 },    // dm: retry loop while dead
+  shield:  { r: 2,  b: 4 }     // toggle button
 };
 
 export class WarzoneRoom extends Room {
@@ -109,6 +111,14 @@ export class WarzoneRoom extends Room {
     this.onMessage('chat', (c, m) => { const p = this._by(c); if (!p || !this._ok(c, 'chat')) return;
       this.broadcast('chat', { id: p.uid, n: p.name, t: String(m?.t || '').slice(0, 120) }); });
     this.onMessage('respawn', (c) => this._respawn(c));
+    // ENERGY SHIELD is manual: the player switches it on when a fight gets heavy.
+    // The server owns the energy in dm; in co-op the owning client reports its own state.
+    this.onMessage('shield', (c, m) => {
+      const p = this._by(c); if (!p || !p.alive || !this._ok(c, 'shield')) return;
+      const on = !!m?.on;
+      if (this.mode === 'dm' && on && (p.shDown || p.sh <= 0)) return;   // still recharging: refused
+      p.shOn = on;
+    });
     // co-op: a client reports its OWN death — it owns its health (armour, medkits).
     // dm ignores this: the server decides death from the shots it validates.
     this.onMessage('down', (c) => {
@@ -151,7 +161,7 @@ export class WarzoneRoom extends Room {
       p = { uid, name: String(opts.name || 'Soldier').slice(0, 16), client, hp: 100, alive: true, kills: 0, deaths: 0,
             x: 0, y: EYE_Y, z: 0, yaw: 0, anim: 'idle', w: '', ready: false, connected: true, t: Date.now(), seq: 0,
             diedAt: 0, spawnProtectUntil: 0, lastFireAt: 0, hist: [],
-            sh: SH_MAX, shDown: false, shHurtAt: 0 };
+            sh: SH_MAX, shDown: false, shOn: false, shHurtAt: 0 };
       this.players.set(uid, p);
     }
     client.userData = { uid };
@@ -202,7 +212,7 @@ export class WarzoneRoom extends Room {
     b.n -= 1;
     return true;
   }
-  _pub(p) { return { id: p.uid, n: p.name, x: p.x, y: p.y, z: p.z, r: p.yaw, a: p.anim, w: p.w, o: p.op || '', hp: p.hp, sh: Math.round(p.sh), sd: p.shDown ? 1 : 0, k: p.kills, d: p.deaths, al: p.alive ? 1 : 0, c: p.connected ? 1 : 0 }; }
+  _pub(p) { return { id: p.uid, n: p.name, x: p.x, y: p.y, z: p.z, r: p.yaw, a: p.anim, w: p.w, o: p.op || '', hp: p.hp, sh: Math.round(p.sh), sd: p.shDown ? 1 : 0, so: p.shOn ? 1 : 0, k: p.kills, d: p.deaths, al: p.alive ? 1 : 0, c: p.connected ? 1 : 0 }; }
 
   _state(c, m) {
     const p = this._by(c); if (!p || !m || !this.started) return;
@@ -224,6 +234,7 @@ export class WarzoneRoom extends Room {
       if (v < p.sh) p.shHurtAt = now;
       p.shDown = v <= 0 ? true : (p.shDown && v < SH_MAX);
       p.sh = v;
+      p.shOn = !!m.so && !p.shDown;
     }
     p.t = now; p.seq++; p.seeded = true;
     // dm: short position history so shots can compensate ~150 ms of lag
@@ -238,20 +249,26 @@ export class WarzoneRoom extends Room {
   _shieldAbsorb(p, dmg) {
     const now = Date.now();
     p.shHurtAt = now;
-    if (p.shDown || p.sh <= 0) return dmg;
+    if (!p.shOn || p.shDown || p.sh <= 0) return dmg;      // switched off / collapsed: full damage to health
     const used = Math.min(p.sh, dmg);
     p.sh -= used;
-    if (p.sh <= 0.01) { p.sh = 0; p.shDown = true; }
+    if (p.sh <= 0.01) { p.sh = 0; p.shDown = true; p.shOn = false; }
     return dmg - used;
   }
 
-  _shieldReset(p) { p.sh = SH_MAX; p.shDown = false; p.shHurtAt = 0; }
+  _shieldReset(p) { p.sh = SH_MAX; p.shDown = false; p.shOn = false; p.shHurtAt = 0; }
 
   /** server-side recharge (dm). co-op values come from the owning client. */
   _shieldTick(dt) {
     const now = Date.now();
     for (const q of this.players.values()) {
-      if (q.sh >= SH_MAX || !q.alive || now - q.shHurtAt < SH_DELAY_MS) continue;
+      if (!q.alive) continue;
+      if (q.shOn) {                                         // ON: upkeep drain, no recharge
+        q.sh = Math.max(0, q.sh - SH_UPKEEP * dt);
+        if (q.sh <= 0) { q.sh = 0; q.shDown = true; q.shOn = false; }
+        continue;
+      }
+      if (q.sh >= SH_MAX || now - q.shHurtAt < SH_DELAY_MS) continue;
       q.sh = Math.min(SH_MAX, q.sh + SH_RATE * dt);
       if (q.sh >= SH_MAX) q.shDown = false;
     }

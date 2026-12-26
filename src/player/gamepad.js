@@ -19,7 +19,7 @@ const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START
 
 const KEY_ACTIONS = {            // button -> key code the keyboard handlers already understand
   [BTN.B]: 'ControlLeft', [BTN.X]: 'KeyR', [BTN.LB]: 'KeyQ', [BTN.RB]: 'KeyG', [BTN.R3]: 'KeyF',
-  [BTN.UP]: 'KeyE', [BTN.DOWN]: 'KeyV'
+  [BTN.UP]: 'KeyE', [BTN.DOWN]: 'KeyV', [BTN.BACK]: 'KeyT'
 };
 
 function radial(x, y) {          // circular dead zone, rescaled so the edge of the zone is 0

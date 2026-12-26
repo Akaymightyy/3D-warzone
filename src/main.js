@@ -534,7 +534,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
         y: (p.state.y ?? 1.7) - 1.7,          // storey foot height for vertical maps
         ry: p.state.yaw, hp: p.hp, kills: p.kills, weapon: p.weapon,
         alive: p.alive, mode: p.state.anim || 'walk',
-        sh: p.state.sh,                       // shield % for the remote bubble (display-only)
+        sh: p.state.sh, so: p.state.so,       // shield % + ON flag for the remote bubble (display-only)
         op: p.op, sld: p.sld                  // soldier identity travels with the player record
       })));
     }
@@ -767,6 +767,9 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   hud.onCamToggle = () => tps.toggle();
   window.__tps = tps;
   addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat) tps.toggle(); });
+  // ENERGY SHIELD is manual: T key / SHIELD button / pad BACK
+  hud.onShield = () => game.shield?.toggle();
+  addEventListener('keydown', (e) => { if (e.code === 'KeyT' && !e.repeat && !e.ctrlKey && !/INPUT|TEXTAREA/.test(e.target?.tagName || '') && !game.dead) game.shield?.toggle(); });
 
   hud.setProgress(0.62, 'staging ammunition...');
   pickups = new AmmoPickups({ scene, game, audio }, loader);
@@ -1354,7 +1357,8 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
       MP.mpTick({
         x: coop.x, y: camera.position.y, z: coop.z, yaw: coop.ry,
         anim: animState(),   // full pose set: down/nade/jump/slide/melee/reload/cwalk/crouch/sprint/run/aim/idle
-        sh: Math.round(game.shield?.ep ?? 100)   // shield % travels with the state feed (display-only)
+        sh: Math.round(game.shield?.ep ?? 100),   // shield % travels with the state feed (display-only)
+        so: game.shield?.on ? 1 : 0
       });
     }
     game.shield?.update(dt);

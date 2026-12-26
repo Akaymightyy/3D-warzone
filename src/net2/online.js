@@ -523,10 +523,12 @@ export function mountOnline(ctx) {
       const p = getPose();
       opT -= dt; if (opT <= 0 || !myOp) { try { myOp = loadOpState().equipped; } catch { myOp = ''; } opT = 3; }
       p.op = myOp;
+      p.so = game?.shield?.on ? 1 : 0;
+      if (game?.shield && !game.shield.onToggle) game.shield.onToggle = (on) => { if (net.mode === 'dm') net.room?.send('shield', { on }); };
       p.sh = Math.round(game?.shield?.ep ?? 100);      // co-op: mirrored to teammates (display-only); dm: server ignores it
       net.sendState(p);
       // dm: the server owns shield energy — the local bubble just follows its verdict
-      if (net.mode === 'dm' && game?.shield) game.shield.mirror(net.self?.sh, !!net.self?.sd);
+      if (net.mode === 'dm' && game?.shield) game.shield.mirror(net.self?.sh, !!net.self?.sd, net.self?.so != null ? !!net.self.so : undefined);
       if (net.mode === 'dm') {
         // top bar + scoreboard at 1 Hz; no zombie host relay in dm
         sT += dt;
