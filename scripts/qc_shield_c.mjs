@@ -27,11 +27,17 @@ console.log('booted');
 await page.evaluate(() => document.getElementById('deploybtn').click());
 await page.waitForFunction(() => document.getElementById('start').classList.contains('hidden') && window.__WZ__.game.mode === 'walk', null, { timeout: 60000, polling: 250 });
 console.log('deployed');
-await page.waitForTimeout(2500);
-const browserDied = new Promise((r) => browser.on('disconnected', () => r('BROWSER GONE')));
-const probe1 = await Promise.race([page.evaluate(() => ({ t: 1, ep: window.__WZ__.game.shield?.ep })).catch((e) => ({ err: String(e).slice(0, 80) })), browserDied]);
-console.log('trivial evaluate ->', JSON.stringify(probe1));
-if (probe1.err || probe1 === 'BROWSER GONE') { console.log('RESULT: environment killed the page post-deploy'); await browser.close().catch(() => {}); process.exit(3); }
+// the deploy transition compiles many shaders; evaluates racing it kill the
+// page in software GL — settle with retries until the page answers
+let ready = false;
+for (let i = 0; i < 10; i++) {
+  await page.waitForTimeout(3000);
+  const t = await Promise.race([page.evaluate(() => window.__WZ__.game.shield?.ep).catch(() => null),
+    new Promise((r) => setTimeout(() => r(null), 10000))]);
+  if (t === 100) { ready = true; break; }
+  console.log(`settle retry ${i + 1}...`);
+}
+if (!ready) { console.log('RESULT: environment killed the page post-deploy'); await browser.close().catch(() => {}); process.exit(3); }
 
 // 1. recharge: delay gate, 20%/s rate, full restore + ONLINE chip
 const regen = await page.evaluate(() => {
