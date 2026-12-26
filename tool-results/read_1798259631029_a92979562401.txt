@@ -1,0 +1,1341 @@
+     1→/**
+     2→ * Zombie AI system — pooled walkers with real GLB animations.
+     3→ *
+     4→ * Variants:
+     5→ *  A) zombie_a.glb   rigged, 10 clips (Idle/Walk/Run/Attack/FallingBack/Forward)
+     6→ *  B) zombie_b.glb   rigged, 1 walk clip — procedural attack + death
+     7→ *  C) zombie_c.glb   rigged, 1 walk clip, untextured — sickly green tint
+     8→ *  D) zombie_hunter.glb static crawler — sleeps until the player is close,
+     9→ *                    then crawls fast and lunges (procedural)
+    10→ *  X) super_human.glb static slab of muscle, lazy-loaded — rare BRUTE:
+    11→ *                    fast, tough, hits like a truck (procedural stride + lunge)
+    12→ *
+    13→ * Mobile: no real-time shadows on zombies, distance-based AI/update LOD,
+    14→ * fixed pool recycled forever (no allocations after boot).
+    15→ */
+    16→import * as THREE from 'three';
+    17→import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+    18→import { CONFIG } from '../config.js';
+    19→import { isWalkable, resolveRect } from '../world/nav.js';
+    20→import { steerAround } from '../world/collide.js';
+    21→import { groundAt, gateCheck, nearestStair } from '../world/heights.js';
+    22→import { ActorAnim } from './actoranim.js';
+    23→
+    24→const STATE = { WANDER: 0, CHASE: 1, ATTACK: 2, DEAD: 3 };
+    25→
+    26→export class ZombieManager {
+    27→  /**
+    28→   * @param ctx { scene, quality, audio, game }
+    29→   * @param loader shared GLTFLoader (with meshopt decoder)
+    30→   * @param onProgress (0..1, msg)
+    31→   */
+    32→  constructor(ctx, loader, onProgress) {
+    33→    this.scene = ctx.scene;
+    34→    this.quality = ctx.quality;
+    35→    this.audio = ctx.audio;
+    36→    this.game = ctx.game;
+    37→    this.loader = loader;
+    38→    this.onProgress = onProgress;
+    39→
+    40→    this.zombies = [];
+    41→    this.targets = [];          // HOST: remote players as zombie targets (net snapshot)
+    42→    this.wavesEnabled = true;   // campaign missions freeze the street waves
+    43→    this.hpMult = 1;            // admin config/game.zombieHpMult (item 10)
+    44→    this.spawnIdx = 0;
+    45→    this.spawnTimer = 0.5;      // first zombie arrives almost immediately
+    46→    this._resetWaves();
+    47→    this.time = 0;
+    48→    this._puffPool = [];
+    49→
+    50→    // scratch
+    51→    this._v1 = new THREE.Vector3();
+    52→    this._v2 = new THREE.Vector3();
+    53→  }
+    54→
+    55→  async load() {
+    56→    const files = ['zombie_a.glb', 'zombie_b.glb', 'zombie_c.glb', 'zombie_hunter.glb',
+    57→      'male-nurse.glb', 'female-doctor-with-tablet.glb'];
+    58→    const raw = {};
+    59→    let done = 0;
+    60→    await Promise.all(files.map((f) => new Promise((res, rej) => {
+    61→      this.loader.load(`/models/${f}`, (g) => {
+    62→        raw[f] = g; done++;
+    63→        this.onProgress && this.onProgress(done / files.length, 'raising the dead...');
+    64→        res();
+    65→      }, undefined, rej);
+    66→    })));
+    67→    this.raw = raw;
+    68→    this._buildPool();
+    69→  }
+    70→
+    71→  /** background fetch of the brute (10 MB): never blocks the boot screen.
+    72→    * Two pooled slots: the rare street BRUTE (X0) + the wave-5 BRUTE ALPHA
+    73→    * boss (XB, cloned sculpt, bigger). */
+    74→  loadSuper() {
+    75→    if (this._superLoading || this.raw['super_human.glb']) return;
+    76→    this._superLoading = true;
+    77→    this.loader.load('/models/super_human.glb', (g) => {
+    78→      this.raw['super_human.glb'] = g;
+    79→      this.zombies.push(this._makeSuper());
+    80→      this.zombies.push(this._makeSuper(true));
+    81→      this._superLoading = false;
+    82→    }, undefined, () => { this._superLoading = false; });
+    83→  }
+    84→
+    85→  /* ------------------------------------------------------------ build */
+    86→  /**
+    87→   * Sketchfab FBX clips often animate bones in raw authoring units while
+    88→   * the bind skeleton sits inside scaled container nodes — playing them
+    89→   * raw turns zombies into 40 m giants. Normalize every position track by
+    90→   * the pelvis bone's bind-to-clip ratio so animation lands in bind space.
+    91→   */
+    92→  _normalizeClips(file, srcScene) {
+    93→    const clips = this.raw[file].animations || [];
+    94→    if (!clips.length) return clips;
+    95→    let bindY = 0;
+    96→    srcScene.traverse((o) => {
+    97→      if (!bindY && o.isBone && /pelvis|hips|rootjoint/i.test(o.name)) {
+    98→        bindY = Math.abs(o.position.y);
+    99→      }
+   100→    });
+   101→    return clips.map((clip) => {
+   102→      let ratio = 1;
+   103→      if (bindY > 1e-6) {
+   104→        const t = clip.tracks.find((tr) =>
+   105→          /pelvis|hips|rootjoint/i.test(tr.name) && tr.name.endsWith('.position'));
+   106→        if (t) {
+   107→          let maxY = 0;
+   108→          for (let i = 1; i < t.values.length; i += 3) {
+   109→            maxY = Math.max(maxY, Math.abs(t.values[i]));
+   110→          }
+   111→          if (maxY > 1e-6) ratio = bindY / maxY;
+   112→        }
+   113→      }
+   114→      if (Math.abs(ratio - 1) < 0.01) return clip;
+   115→      const c = clip.clone();
+   116→      for (const tr of c.tracks) {
+   117→        if (tr.name.endsWith('.position')) {
+   118→          for (let i = 0; i < tr.values.length; i++) tr.values[i] *= ratio;
+   119→        }
+   120→      }
+   121→      return c;
+   122→    });
+   123→  }
+   124→
+   125→  _fixVariantD(mat) {           // static hunter: kill the mirror-metal look
+   126→    mat.metalness = 0.35; mat.roughness = 0.85;
+   127→    if (mat.color) mat.color.multiplyScalar(0.5);
+   128→  }
+   129→  _tintC(mat) {                 // untextured walker: sickly rotten green
+   130→    mat.color.setRGB(0.42, 0.5, 0.36).multiplyScalar(0.85);
+   131→    mat.roughness = 0.95;
+   132→  }
+   133→
+   134→  _buildPool() {
+   135→    // zones can raise the horde cap per quality tier (capOverride wins)
+   136→    const cap = CONFIG.zombies.capOverride?.[this.quality.current ?? 1]
+   137→      ?? CONFIG.zombies.cap[this.quality.current ?? 1];
+   138→    const pts = CONFIG.zombies.spawnPoints;
+   139→    this.cap = cap;
+   140→
+   141→    for (let i = 0; i < cap; i++) {
+   142→      const variant = i % 10 < 5 ? 'A' : (i % 10 < 8 ? 'B' : 'C');   // 50/30/20 mix
+   143→      if (i % 10 === 9) { /* hunter handled below */ }
+   144→      const z = this._makeZombie(variant, i);
+   145→      this.zombies.push(z);
+   146→    }
+   147→    // one blind hunter sleeper (static mesh, procedural lunge)
+   148→    const hunter = this._makeHunter();
+   149→    this.zombies.push(hunter);
+   150→
+   151→    // spawn points carry an optional foot height: [x, z] or [x, z, y]
+   152→    this.spawnPoints = pts.map((p) => new THREE.Vector3(p[0], p[2] || 0, p[1]));
+   153→    // item 6: optional per-point spawn tables — { point: [x,z], weight, trigger, y }
+   154→    this.spawnTables = (CONFIG.zombies.spawnTables || []).map((t) => ({
+   155→      point: new THREE.Vector3(t.point[0], t.y || 0, t.point[1]),
+   156→      weight: t.weight || 1,
+   157→      trigger: t.trigger || 999,
+   158→      minDist: t.minDist
+   159→    }));
+   160→  }
+   161→
+   162→  _makeZombie(variant, idx) {
+   163→    const file = variant === 'A' ? 'zombie_a.glb' : variant === 'B' ? 'zombie_b.glb' : 'zombie_c.glb';
+   164→    const src = this.raw[file].scene;
+   165→    const obj = skeletonClone(src);
+   166→
+   167→    // normalize to ~1.75 m using the BIND SKELETON height (see helper)
+   168→    this._normalizeToHeight(obj);
+   169→    const box2 = new THREE.Box3().setFromObject(obj);
+   170→    obj.position.y -= box2.min.y;
+   171→
+   172→    obj.traverse((n) => {
+   173→      if (n.isMesh) {
+   174→        n.castShadow = false; n.receiveShadow = false;
+   175→        n.frustumCulled = false;               // skinned bounds are unreliable
+   176→        if (n.material) {
+   177→          n.material = n.material.clone();
+   178→          if (variant === 'C' && n.material.color) this._tintC(n.material);
+   179→          if (variant === 'A' && n.material.color) n.material.color.multiplyScalar(0.92);
+   180→        }
+   181→      }
+   182→    });
+   183→
+   184→    const holder = new THREE.Group();          // yaw/position drives this
+   185→    holder.add(obj);
+   186→    holder.visible = false;
+   187→    this.scene.add(holder);
+   188→
+   189→    // animations (unit-normalized against the bind skeleton)
+   190→    let mixer = null, act = {};
+   191→    const clips = this._normalizeClips(file, this.raw[file].scene);
+   192→    // zombie_b's position/scale keys are in the wrong units and crush the
+   193→    // body, so it animates from joint rotations only
+   194→    if (variant === 'B') {
+   195→      clips.forEach((c, i) => {
+   196→        clips[i] = new THREE.AnimationClip(c.name, c.duration,
+   197→          c.tracks.filter((t) => t.name.endsWith('.quaternion')));
+   198→      });
+   199→    }
+   200→    const pick = (re) => clips.find((c) => re.test(c.name));
+   201→    if (clips.length) {
+   202→      mixer = new THREE.AnimationMixer(obj);
+   203→      const bind = (key, re, loop = THREE.LoopRepeat) => {
+   204→        const c = pick(re);
+   205→        if (!c) return null;
+   206→        const a = mixer.clipAction(c);
+   207→        a.loop = loop;
+   208→        a.enabled = true;
+   209→        act[key] = a;
+   210→        return a;
+   211→      };
+   212→      bind('idle', /idle/i);
+   213→      bind('walk', /walk.*inplace|walk1_inplace/i);
+   214→      bind('run', /run.*inplace/i);
+   215→      bind('attack', /attack/i, THREE.LoopOnce);
+   216→      bind('dieBack', /fallingback/i, THREE.LoopOnce);
+   217→      bind('dieFwd', /fallingforward/i, THREE.LoopOnce);
+   218→      if (!act.walk) bind('walk', /walk/i);
+   219→      if (!act.run) bind('run', /walk/i);
+   220→      // some models ship one clip with an unrelated name: use it to walk
+   221→      if (!act.walk) { bind('walk', /./); act.run = act.walk; }
+   222→    }
+   223→
+   224→    // looping walks must end where they start; some clips travel forward
+   225→    // and then snap back, so take the steady travel out of them
+   226→    for (const a of new Set([act.walk, act.run])) {
+   227→      if (!a) continue;
+   228→      for (const tr of a.getClip().tracks) {
+   229→        const n = tr.times.length;
+   230→        if (!tr.name.endsWith('.position') || n < 2) continue;
+   231→        const t0 = tr.times[0], span = tr.times[n - 1] - t0;
+   232→        for (let c = 0; c < 3; c++) {
+   233→          const drift = tr.values[(n - 1) * 3 + c] - tr.values[c];
+   234→          for (let i = 0; i < n; i++) tr.values[i * 3 + c] -= drift * (tr.times[i] - t0) / span;
+   235→        }
+   236→      }
+   237→    }
+   238→
+   239→    if (mixer && act.walk) this._ground(variant, holder, obj, mixer, act.walk);
+   240→
+   241→    const z = {
+   242→      variant, holder, obj, mixer, act,
+   243→      netid: variant + idx,
+   244→      state: STATE.DEAD, hp: 0, maxHp: 0,
+   245→      speed: 2.2, yaw: 0, targetYaw: 0,
+   246→      pos: new THREE.Vector3(), waypoint: new THREE.Vector3(),
+   247→      attackCd: 0, staggerT: 0, deadT: 0, aiT: 0,
+   248→      lungeT: -1, homeY: 0, active: false,
+   249→      footY: 0, vy: 0, _stair: null,   // vertical world state
+   250→      anim: null, _useBaked: false
+   251→    };
+   252→
+   253→    // baked animation state machine (z_idle/walk/run/claw/swipe/bite/hit/
+   254→    // hithead/knock/die/getup retargeted onto this rig). Once it loads it
+   255→    // REPLACES the GLB-clip mixer; the GLB clips stay as fallback so nothing
+   256→    // breaks if the JSON fetch fails.
+   257→    if (variant === 'A' || variant === 'B' || variant === 'C') {
+   258→      const anim = new ActorAnim(obj, `zombie_${variant.toLowerCase()}`, 'z');
+   259→      anim.ready.then((a) => {
+   260→        if (a && a.ok && z.mixer) {
+   261→          z.mixer.stopAllAction();
+   262→          z._useBaked = true;
+   263→        }
+   264→      });
+   265→      z.anim = anim;
+   266→    }
+   267→    return z;
+   268→  }
+   269→
+   270→  /**
+   271→   * Normalize a skinned model to ~1.75 m using the BIND SKELETON height.
+   272→   * Skinned-mesh bounding boxes pre-skin and lie about true size, and
+   273→   * animation TRS follows the bone hierarchy — so the skeleton is truth.
+   274→   */
+   275→  _normalizeToHeight(obj) {
+   276→    let bindHeight = 0;
+   277→    const _wp = new THREE.Vector3();
+   278→    obj.updateMatrixWorld(true);
+   279→    obj.traverse((o) => {
+   280→      if (o.isBone) {
+   281→        o.getWorldPosition(_wp);
+   282→        bindHeight = Math.max(bindHeight, _wp.y);
+   283→      }
+   284→    });
+   285→    if (bindHeight > 0.01) {
+   286→      obj.scale.setScalar(1.75 / bindHeight);
+   287→    } else {
+   288→      const box = new THREE.Box3().setFromObject(obj);
+   289→      const dims = new THREE.Vector3(); box.getSize(dims);
+   290→      obj.scale.setScalar(1.75 / Math.max(dims.x, dims.y, dims.z));
+   291→    }
+   292→  }
+   293→
+   294→  /**
+   295→   * Campaign survivor NPC: the zombie_b rig cloned and recolored to a
+   296→   * healthy palette, driven by its walk clip. Returns { holder, mixer }
+   297→   * or null when the assets are not loaded yet.
+   298→   */
+   299→  buildSurvivorNpc() {
+   300→    const src = this.raw['zombie_b.glb'];
+   301→    if (!src) return null;
+   302→    const obj = skeletonClone(src.scene);
+   303→    this._normalizeToHeight(obj);
+   304→    const box2 = new THREE.Box3().setFromObject(obj);
+   305→    obj.position.y -= box2.min.y;
+   306→    obj.traverse((n) => {
+   307→      if (n.isMesh && n.material) {
+   308→        n.material = n.material.clone();
+   309→        if (n.material.color) n.material.color.setHex(0xc9a189);   // warm, healthy skin
+   310→        n.castShadow = true; n.receiveShadow = false; n.frustumCulled = false;
+   311→      }
+   312→    });
+   313→    const holder = new THREE.Group();
+   314→    holder.add(obj);
+   315→
+   316→    // walk clip (B variant: quaternion tracks only, drift removed)
+   317→    let mixer = null;
+   318→    const clips = this._normalizeClips('zombie_b.glb', src.scene).map((c) =>
+   319→      new THREE.AnimationClip(c.name, c.duration,
+   320→        c.tracks.filter((t) => t.name.endsWith('.quaternion'))));
+   321→    if (clips.length) {
+   322→      mixer = new THREE.AnimationMixer(obj);
+   323→      const walk = mixer.clipAction(clips[0]);
+   324→      walk.loop = THREE.LoopRepeat; walk.enabled = true;
+   325→      for (const tr of walk.getClip().tracks) {
+   326→        const n = tr.times.length;
+   327→        if (!tr.name.endsWith('.position') || n < 2) continue;
+   328→        const t0 = tr.times[0], span = tr.times[n - 1] - t0;
+   329→        for (let c = 0; c < 3; c++) {
+   330→          const drift = tr.values[(n - 1) * 3 + c] - tr.values[c];
+   331→          for (let i = 0; i < n; i++) tr.values[i * 3 + c] -= drift * (tr.times[i] - t0) / span;
+   332→        }
+   333→      }
+   334→      this._ground('B', holder, obj, mixer, walk);   // shares the zombie-B lift cache
+   335→      walk.reset().play();
+   336→    }
+   337→
+   338→    // green head marker so the survivor reads at distance in a crowd
+   339→    const mark = new THREE.Mesh(
+   340→      new THREE.OctahedronGeometry(0.14),
+   341→      new THREE.MeshBasicMaterial({ color: 0x59c46a, transparent: true, opacity: 0.9,
+   342→        blending: THREE.AdditiveBlending, depthWrite: false }));
+   343→    mark.position.y = 2.05;
+   344→    holder.add(mark);
+   345→    holder.visible = false;
+   346→    this.scene.add(holder);
+   347→    return { holder, mixer };
+   348→  }
+   349→
+   350→  /** steady a looping clip: take the net travel out of position tracks */
+   351→  _deDrift(action) {
+   352→    for (const tr of action.getClip().tracks) {
+   353→      const n = tr.times.length;
+   354→      if (!tr.name.endsWith('.position') || n < 2) continue;
+   355→      const t0 = tr.times[0], span = tr.times[n - 1] - t0;
+   356→      for (let c = 0; c < 3; c++) {
+   357→        const drift = tr.values[(n - 1) * 3 + c] - tr.values[c];
+   358→        for (let i = 0; i < n; i++) tr.values[i * 3 + c] -= drift * (tr.times[i] - t0) / span;
+   359→      }
+   360→    }
+   361→  }
+   362→
+   363→  /**
+   364→   * Put the feet on the road using the animated vertices (the bind pose can
+   365→   * differ from the walk clip). Measured once per variant, then reused.
+   366→   */
+   367→  _ground(variant, holder, obj, mixer, walk) {
+   368→    this._lift ??= {};
+   369→    if (this._lift[variant] === undefined) {
+   370→      const v = new THREE.Vector3();
+   371→      const frames = 8;
+   372→      let sum = 0;
+   373→      walk.reset().play();
+   374→      for (let f = 0; f < frames; f++) {
+   375→        mixer.setTime(walk.getClip().duration * f / frames);
+   376→        holder.updateMatrixWorld(true);
+   377→        let low = Infinity;
+   378→        obj.traverse((o) => {
+   379→          if (!o.isMesh) return;
+   380→          const n = o.geometry.attributes.position.count;
+   381→          for (let i = 0; i < n; i += 3) {
+   382→            o.getVertexPosition(i, v);
+   383→            low = Math.min(low, o.localToWorld(v).y);
+   384→          }
+   385→        });
+   386→        sum += low;
+   387→      }
+   388→      mixer.stopAllAction();
+   389→      mixer.setTime(0);
+   390→      this._lift[variant] = -sum / frames;
+   391→    }
+   392→    obj.position.y += this._lift[variant];
+   393→  }
+   394→
+   395→  /**
+   396→   * BRUTE (variant X): the super_human sculpt, no skeleton — normalized to
+   397→   * 2.15 m and animated procedurally (stride bob + lean, lunge, fall).
+   398→   * stats land in spawnSuperAt: ~3.5x HP, fast, hits like a truck.
+   399→   */
+   400→  _makeSuper(boss = false) {
+   401→    const src = this.raw['super_human.glb'].scene;
+   402→    const obj = boss ? src.clone(true) : src;
+   403→    const box = new THREE.Box3().setFromObject(obj);
+   404→    const dims = new THREE.Vector3(); box.getSize(dims);
+   405→    obj.scale.setScalar((boss ? 2.75 : 2.15) / dims.y);
+   406→    const box2 = new THREE.Box3().setFromObject(obj);
+   407→    obj.position.y -= box2.min.y;
+   408→    obj.traverse((n) => {
+   409→      if (n.isMesh) {
+   410→        n.castShadow = false; n.receiveShadow = false; n.frustumCulled = false;
+   411→        if (n.material) {
+   412→          n.material = n.material.clone();
+   413→          if (n.material.color) n.material.color.setRGB(...(boss ? [0.78, 0.3, 0.28] : [0.72, 0.44, 0.4]));   // infected flush
+   414→          if (n.material.roughness !== undefined) n.material.roughness = 0.92;
+   415→          if (n.material.metalness !== undefined) n.material.metalness = 0.08;
+   416→        }
+   417→      }
+   418→    });
+   419→    const holder = new THREE.Group();
+   420→    holder.add(obj);
+   421→    // red marker: players must spot the brute in a crowd
+   422→    const mark = new THREE.Mesh(
+   423→      new THREE.OctahedronGeometry(boss ? 0.3 : 0.2),
+   424→      new THREE.MeshBasicMaterial({ color: 0xe0402a, transparent: true, opacity: 0.9,
+   425→        blending: THREE.AdditiveBlending, depthWrite: false }));
+   426→    mark.position.y = boss ? 3.4 : 2.6;
+   427→    holder.add(mark);
+   428→    holder.visible = false;
+   429→    this.scene.add(holder);
+   430→    return {
+   431→      variant: 'X', boss, netid: boss ? 'XB' : 'X0', holder, obj, mixer: null, act: {},
+   432→      state: STATE.DEAD, hp: 0, maxHp: 0, speed: 4.5, yaw: 0, targetYaw: 0,
+   433→      pos: new THREE.Vector3(), waypoint: new THREE.Vector3(),
+   434→      attackCd: 0, staggerT: 0, deadT: 0, aiT: 0, lungeT: -1, homeY: 0, active: false,
+   435→      footY: 0, vy: 0, _stair: null
+   436→    };
+   437→  }
+   438→
+   439→  get superReady() { return this.zombies.some((z) => z.variant === 'X'); }
+   440→
+   441→  /**
+   442→   * Campaign / wave spawn of the BRUTE at an exact spot.
+   443→   * Regular: ~3.5x HP, 4.5 m/s chase, 1.7x damage.
+   444→   * Boss (opts.boss): ~13x HP, 3.7 m/s, 2.2x damage — BRUTE ALPHA.
+   445→   * Returns the zombie or null.
+   446→   */
+   447→  spawnSuperAt(x, zc, opts = {}) {
+   448→    const boss = !!opts.boss;
+   449→    const z = this.zombies.find((q) => q.variant === 'X' && q.boss === boss && !q.active);
+   450→    if (!z) return null;
+   451→    const fy = opts.y || 0;
+   452→    z.pos.set(x, fy + 1.0, zc);
+   453→    z.footY = fy;
+   454→    z.hp = z.maxHp = CONFIG.zombies.hp * (boss ? 13 : 3.5) * this.hpMult;
+   455→    z.speed = boss ? 3.7 : 4.5;
+   456→    z.state = opts.state ?? 1;
+   457→    z.active = true;
+   458→    z.deadT = 0; z.staggerT = 0; z.attackCd = 0.6; z.lungeT = -1;
+   459→    z.holder.visible = true;
+   460→    z.holder.position.set(x, fy, zc);
+   461→    z.holder.rotation.set(0, Math.random() * Math.PI * 2, 0);
+   462→    z.yaw = z.targetYaw = z.holder.rotation.y;
+   463→    if (z.anim) z.anim.reset();
+   464→    return z;
+   465→  }
+   466→
+   467→  /** Boss wave (every 5th): the BRUTE ALPHA enters far from the player. */
+   468→  _spawnBoss() {
+   469→    const pp = this.game.playerPos;
+   470→    const pts = this.spawnPoints.filter((p) =>
+   471→      Math.hypot(p.x - pp.x, p.z - pp.z) > 30 && isWalkable(p.x, p.z));
+   472→    const pool = pts.length ? pts : this.spawnPoints;
+   473→    const p = pool[Math.floor(Math.random() * pool.length)];
+   474→    const z = this.spawnSuperAt(
+   475→      p.x + (Math.random() - 0.5) * 4, p.z + (Math.random() - 0.5) * 4,
+   476→      { boss: true, state: 1 });
+   477→    if (z) {
+   478→      this.audio.bossRoar();
+   479→      this.game.onBoss?.();
+   480→    }
+   481→  }
+   482→
+   483→  _makeHunter() {
+   484→    const src = this.raw['zombie_hunter.glb'].scene;
+   485→    const obj = src;
+   486→    const box = new THREE.Box3().setFromObject(obj);
+   487→    const dims = new THREE.Vector3(); box.getSize(dims);
+   488→    const s = 1.9 / Math.max(dims.x, dims.y, dims.z);  // crawler: longest axis = length
+   489→    obj.scale.setScalar(s);
+   490→    const box2 = new THREE.Box3().setFromObject(obj);
+   491→    obj.position.y -= box2.min.y;
+   492→
+   493→    obj.traverse((n) => {
+   494→      if (n.isMesh) {
+   495→        n.castShadow = false; n.receiveShadow = false;
+   496→        if (n.material) { n.material = n.material.clone(); this._fixVariantD(n.material); }
+   497→      }
+   498→    });
+   499→    const holder = new THREE.Group();
+   500→    holder.add(obj);
+   501→    holder.visible = false;
+   502→    this.scene.add(holder);
+   503→
+   504→    return {
+   505→      variant: 'D', netid: 'D0', holder, obj, mixer: null, act: {},
+   506→      state: STATE.DEAD, hp: 0, maxHp: 0, speed: 1.4, yaw: 0, targetYaw: 0,
+   507→      pos: new THREE.Vector3(), waypoint: new THREE.Vector3(),
+   508→      attackCd: 0, staggerT: 0, deadT: 0, aiT: 0, lungeT: -1, homeY: 0, active: false,
+   509→      footY: 0, vy: 0, _stair: null
+   510→    };
+   511→  }
+   512→
+   513→  /* ------------------------------------------------------------ spawn */
+   514→  _spawnOne(now) {
+   515→    const z = this.zombies.find((x) => !x.active && x.variant !== 'X');
+   516→    if (!z) return false;
+   517→
+   518→    // random point that is far from the nearest player and clear of obstacles,
+   519→    // the truck and other zombies. None free: try again shortly.
+   520→    const pp = this._spawnCenter();
+   521→    const truck = this.game.truckCollider;
+   522→    const clear = (x, z, minDist = 24, fy = 0) => {
+   523→      if (Math.hypot(x - pp.x, z - pp.z) < minDist) return false;
+   524→      if (truck && Math.hypot(x - truck.x, z - truck.z) < truck.r + 2) return false;
+   525→      for (const o of this.game.obstacles) {
+   526→        if (o.rect) {
+   527→          if (o.truckOnly) continue;
+   528→          // y-ranged rects only reject spawns on their own floor
+   529→          if (o.y0 !== undefined && !(fy < o.y1 && fy + 1.7 > o.y0)) continue;
+   530→          if (x > o.rect[0] - 0.6 && x < o.rect[2] + 0.6 &&
+   531→              z > o.rect[1] - 0.6 && z < o.rect[3] + 0.6) return false;
+   532→          continue;
+   533→        }
+   534→        if (o.skip) continue;
+   535→        if (Math.hypot(x - o.x, z - o.z) < o.r + 0.6) return false;
+   536→      }
+   537→      return !this.zombies.some((o) => o.active && Math.hypot(x - o.pos.x, z - o.pos.z) < 2.5
+   538→        && Math.abs((o.footY || 0) - fy) < 2);
+   539→    };
+   540→    let spot = null;
+   541→    // item 6: spawn tables — points can carry a weight + max player
+   542→    // distance + foot height (interior/upper-floor points fire only when
+   543→    // the player is close enough to matter). Fallback: any clear point.
+   544→    const tables = this.spawnTables;
+   545→    for (let k = 0; k < 30 && !spot; k++) {
+   546→      let p;
+   547→      let pMin = 24;
+   548→      if (tables && Math.random() < 0.62) {
+   549→        // weighted pick: interior/ambush points stay dormant until the
+   550→        // player is within their trigger range, then spawn even close
+   551→        // (behind walls / inside rooms) with their own minDist
+   552→        const near = tables.filter((t) => Math.hypot(t.point.x - pp.x, t.point.z - pp.z) < (t.trigger || 999));
+   553→        const pool = near.length ? near : tables;
+   554→        const total = pool.reduce((s, t) => s + (t.weight || 1), 0);
+   555→        let r = Math.random() * total;
+   556→        const t = pool.find((t) => (r -= t.weight || 1) <= 0);
+   557→        p = t?.point || this.spawnPoints[0];
+   558→        pMin = t?.minDist ?? 24;
+   559→      } else {
+   560→        p = this.spawnPoints[Math.floor(Math.random() * this.spawnPoints.length)];
+   561→      }
+   562→      const x = p.x + (Math.random() - 0.5) * 4;
+   563→      const z = p.z + (Math.random() - 0.5) * 4;
+   564→      const fy = p.y || 0;
+   565→      if (isWalkable(x, z) && clear(x, z, pMin, fy)) spot = { x, z, fy };
+   566→    }
+   567→    if (!spot) return false;
+   568→
+   569→    // wave 3+: the BRUTE muscles in on a regular spawn slot (rare)
+   570→    if (this.supersLeft > 0 && this.superReady
+   571→        && !this.zombies.some((x) => x.variant === 'X' && x.active)
+   572→        && Math.random() < 0.22) {
+   573→      const s = this.spawnSuperAt(spot.x, spot.z, { y: spot.fy });
+   574→      if (s) { this.supersLeft--; this.game.onSuper?.(); return true; }
+   575→    }
+   576→
+   577→    z.pos.set(spot.x, spot.fy + 1.0, spot.z);
+   578→    z.footY = spot.fy;
+   579→    z.vy = 0;
+   580→    // wave scaling + special types: runners (fast, frail), tanks (big, slow, tough)
+   581→    const w = Math.max(1, this.wave);
+   582→    let hpm = 1 + 0.07 * (w - 1), spm = Math.min(1.35, 1 + 0.03 * (w - 1)), sc = 1;
+   583→    if (w % 3 === 0 && this.tanksLeft > 0) { this.tanksLeft--; hpm *= 3; spm *= 0.7; sc = 1.25; }
+   584→    else if (w >= 2 && Math.random() < Math.min(0.35, 0.1 + 0.05 * w)) { hpm *= 0.6; spm *= 1.45; }
+   585→    z.hp = z.maxHp = CONFIG.zombies.hp * (0.85 + Math.random() * 0.4) * hpm * this.hpMult;
+   586→    z.speed = (CONFIG.zombies.chaseMin + Math.random() * (CONFIG.zombies.chaseMax - CONFIG.zombies.chaseMin)) * spm;
+   587→    z.holder.scale.setScalar(sc);
+   588→    z.state = (w >= 3 && Math.random() < 0.5) ? STATE.CHASE : STATE.WANDER;
+   589→    z.active = true;
+   590→    z.deadT = 0; z.staggerT = 0; z.attackCd = 0; z.lungeT = -1;
+   591→    z.holder.visible = true;
+   592→    z.holder.position.set(spot.x, spot.fy, spot.z);
+   593→    z.holder.rotation.set(0, Math.random() * Math.PI * 2, 0);
+   594→    z.yaw = z.targetYaw = z.holder.rotation.y;
+   595→
+   596→    if (z.anim) z.anim.reset();
+   597→    if (z.mixer) {
+   598→      for (const k in z.act) z.act[k].stop();
+   599→      z.act.walk?.reset().fadeIn(0.25).play();
+   600→      z._cur = z.act.walk;
+   601→    }
+   602→    return true;
+   603→  }
+   604→
+   605→  /* ------------------------------------------------------------ waves */
+   606→  _resetWaves() {
+   607→    this.wave = 0; this.wState = 'rest'; this.restT = 3;
+   608→    this.toSpawn = 0; this.tanksLeft = 0; this.supersLeft = 0; this._lastLeft = -1; this._dragonDone = {};
+   609→  }
+   610→
+   611→  _startWave() {
+   612→    if (this.wave % 10 >= 7) this.game.dragon?.ensureLoaded?.();   // fetch the boss a couple of waves early
+   613→    this.wave++;
+   614→    this.game.onHostWave?.(this.wave);   // co-op: host pushes the wave to the room
+   615→    const w = this.wave;
+   616→    const cfg = CONFIG.zombies;
+   617→    // zones scale the horde up (waveScale) and throw MASSIVE HORDES
+   618→    // every N waves — the whole map closes in from every direction
+   619→    // new zones are brutal, but not on wave 1: the zone multiplier ramps in over the first 6 waves
+   620→    const ramp = Math.min(1, (w - 1) / 6);
+   621→    const scale = 1 + ((cfg.waveScale || 1) - 1) * ramp;
+   622→    this.toSpawn = Math.round((5 + 2.4 * w) * scale);
+   623→    // ...and fewer zombies on the field at once in the early waves (full cap from wave 5)
+   624→    this.liveCap = Math.max(5, Math.round(this.cap * Math.min(1, 0.4 + 0.12 * w)));
+   625→    this.tanksLeft = w % 4 === 0 ? 1 + Math.floor(w / 8) : 0;
+   626→    this.supersLeft = w >= 4 ? (w >= 7 ? 2 : 1) : 0;   // brutes join from wave 4
+   627→    this._horde = !!(cfg.horde && w >= 4 && w % cfg.horde.every === 0);
+   628→    if (this._horde) {
+   629→      this.toSpawn += cfg.horde.size || 10;
+   630→      this.game.onWave?.({ type: 'horde', wave: w, total: this.toSpawn });
+   631→    }
+   632→    if (w % 5 === 0 && this.superReady) this._spawnBoss();   // boss wave
+   633→    this.wState = 'run';
+   634→    this.spawnTimer = 0.3;
+   635→    this.game.onWave?.({ type: 'start', wave: w, total: this.toSpawn, tanks: this.tanksLeft });
+   636→  }
+   637→
+   638→  /** every 10th wave ends with the BLACK DRAGON (solo / co-op host only; needs its model loaded) */
+   639→  _dragonDue() {
+   640→    const d = this.game.dragon;
+   641→    return !!(d && !d.failed && !d.alive && this.wave % 10 === 0 && !window.__online?.active?.() && !this.remote && !this._dragonDone[this.wave]);
+   642→  }
+   643→
+   644→  _endWave() {
+   645→    this.wState = 'rest';
+   646→    this.restT = 12;      // longer breather between waves
+   647→    this.game.onWave?.({ type: 'clear', wave: this.wave });
+   648→  }
+   649→
+   650→  /** fresh run: clear the street and restart the spawner */
+   651→  reset() {
+   652→    for (const z of this.zombies) { z.state = STATE.DEAD; this._recycle(z); }
+   653→    this.spawnTimer = 0.5;
+   654→    this.spawnIdx = 0;
+   655→    this._resetWaves();
+   656→    this.game.onBossHp?.(null);   // any boss dies with the run
+   657→  }
+   658→
+   659→  /** gunfire alerts nearby zombies */
+   660→  alert(pos) {
+   661→    for (const z of this.zombies) {
+   662→      if (!z.active || z.state === STATE.DEAD) continue;
+   663→      if (z.pos.distanceTo(pos) < CONFIG.zombies.hearingRange) {
+   664→        if (z.state === STATE.WANDER) z.state = STATE.CHASE;
+   665→      }
+   666→    }
+   667→  }
+   668→
+   669→  /* ------------------------------------------ networked co-op (item 11) */
+   670→  /** Remote mode: the room host runs the simulation, clients render only. */
+   671→  /** Admin multiplier (config/game.zombieHpMult, clamped 0.5-3). */
+   672→  setHpMult(m) { this.hpMult = Math.min(3, Math.max(0.5, +m || 1)); }
+   673→
+   674→  /** Client-side optimistic hit FX: blood puff at the impact point before
+   675→   *  the host confirms damage (mirrored hp gets reconciled by the stream). */
+   676→  fxHit(p) { this._blood(p); }
+   677→
+   678→  setRemote(on) {
+   679→    this.remote = !!on;
+   680→    if (on) { this.wavesEnabled = false; this.wState = 'rest'; this.restT = 1e9; }
+   681→    else { this.wavesEnabled = true; this.restT = 3; }   // back to solo / new host: waves resume
+   682→  }
+   683→
+   684→  /** HOST: compact per-zombie states for the net stream (relayed at 8 Hz). */
+   685→  netSnapshot(max = 64) {
+   686→    const NAMES = ['wander', 'chase', 'attack', 'dead'];
+   687→    const out = [];
+   688→    for (const z of this.zombies) {
+   689→      if (!z.active || !z.netid || z.variant === 'NPC') continue;
+   690→      if (z.state === STATE.DEAD) continue;
+   691→      out.push({
+   692→        id: z.netid, x: +z.pos.x.toFixed(1), z: +z.pos.z.toFixed(1),
+   693→        yaw: +z.yaw.toFixed(1), fy: +(z.footY || 0).toFixed(1),
+   694→        state: NAMES[z.state] || 'walk',
+   695→        hp: Math.max(0, Math.min(100, Math.round((z.hp / z.maxHp) * 100)))
+   696→      });
+   697→      if (out.length >= max) break;
+   698→    }
+   699→    return out;
+   700→  }
+   701→
+   702→  /** CLIENT: apply a host snapshot (positions, states, hp; kills via _kill). */
+   703→  applyNet(map) {
+   704→    if (!map) return;
+   705→    const seen = new Set();
+   706→    for (const [id, s] of Object.entries(map)) {
+   707→      const z = this.zombies.find((q) => q.netid === id);
+   708→      if (!z || !z.netid || z.variant === 'NPC') continue;
+   709→      seen.add(id);
+   710→      if (s.hp <= 0) {                     // host-authoritative kill
+   711→        if (z.state !== STATE.DEAD) { z.hp = 0; this._kill(z); }
+   712→        if (z.boss) this.game.onBossHp?.(null);
+   713→        continue;
+   714→      }
+   715→      z.pos.set(s.x, (s.fy || 0) + 1.0, s.z);
+   716→      z.footY = s.fy || 0;
+   717→      z.yaw = z.targetYaw = s.yaw;
+   718→      z.hp = (s.hp / 100) * z.maxHp;
+   719→      if (z.boss) this.game.onBossHp?.(z);   // client boss bar from the stream
+   720→      z.state = s.state === 'attack' ? STATE.ATTACK : s.state === 'chase' ? STATE.CHASE : STATE.WANDER;
+   721→      z.active = true;                     // host says it exists — render it
+   722→      z.holder.visible = true;
+   723→      z.holder.position.set(s.x, z.footY, s.z);
+   724→      z.holder.rotation.y = s.yaw;
+   725→    }
+   726→    // host pruned them — retire local strays so nothing lingers
+   727→    for (const z of this.zombies) {
+   728→      if (z.active && z.netid && z.variant !== 'NPC' && !seen.has(z.netid)
+   729→        && z.state !== STATE.DEAD) {
+   730→        z.active = false;
+   731→        z.holder.visible = false;
+   732→      }
+   733→    }
+   734→  }
+   735→
+   736→  /** Remote visual tick: keep death anims + playback moving between snapshots.
+   737→    * Same distance LOD as the host loop: far mirrors animate at 8 Hz. */
+   738→  _remoteTick(dt) {
+   739→    const pp = this.game.playerPos;
+   740→    for (const z of this.zombies) {
+   741→      if (!z.active) continue;
+   742→      if (z.state === STATE.DEAD) this._updateDead(z, dt);
+   743→      else if (z.pos.distanceTo(pp) > 42) this._animOnly(z, dt);
+   744→      else this._tickAnim(z, dt);
+   745→    }
+   746→  }
+   747→
+   748→  /** apply damage; returns true if this hit killed the zombie.
+   749→   *  credit=false for host-resolved REMOTE shots (no local kill credit). */
+   750→  damage(z, amount, hitPoint, credit = true) {
+   751→    if (!z.active || z.state === STATE.DEAD) return false;
+   752→    z.hp -= amount;
+   753→    z.staggerT = 0.22;
+   754→    this._blood(hitPoint);
+   755→    if (z.boss) this.game.onBossHp?.(z);   // boss health bar tracks live damage
+   756→
+   757→    if (z.state === STATE.WANDER) z.state = STATE.CHASE;   // shots attract
+   758→
+   759→    // baked hit reactions: light hits flinch, heavy hits knock the feet away
+   760→    if (z._useBaked && z.anim && !z.anim.busy) {
+   761→      const heavy = amount >= z.maxHp * 0.35 && !z.boss;
+   762→      if (heavy) {
+   763→        z.staggerT = 2.1;                  // knock 0.83 s + get up 1.5 s
+   764→        z.anim.hurt(true);
+   765→      } else {
+   766→        z.anim.hurt(false);
+   767→      }
+   768→    }
+   769→
+   770→    if (z.hp <= 0) { this._kill(z, hitPoint, credit); return true; }
+   771→
+   772→    // hurt vocal
+   773→    if (Math.random() < 0.5) this.audio.zombieGroan(0.4, 1.3);
+   774→    return false;
+   775→  }
+   776→
+   777→  _kill(z, hitPoint, credit = true) {
+   778→    z.state = STATE.DEAD;
+   779→    z.deadT = 0;
+   780→    if (credit !== false) this.game.onZombieKilled(z);
+   781→    if (z.boss) {
+   782→      this.game.supplies?.earn(250);        // boss bounty
+   783→      this.game.onBossHp?.(null);
+   784→      this.game.onBossDown?.();
+   785→      this.audio.bossRoar();
+   786→    }
+   787→    this.audio.zombieDeath();
+   788→
+   789→    if (z._useBaked && z.anim) {
+   790→      z.anim.die();                       // baked death: fall + clamp, pose stays
+   791→      return;
+   792→    }
+   793→    if (z.mixer && z.act.dieBack) {
+   794→      // fall away from the player
+   795→      const dir = this._v1.subVectors(z.pos, this.game.playerPos);
+   796→      const back = dir.dot(this._forwardOf(z)) < 0;
+   797→      const a = (back ? z.act.dieBack : z.act.dieFwd) || z.act.dieBack;
+   798→      for (const k in z.act) if (z.act[k] !== a) z.act[k].stop();
+   799→      a.reset().setLoop(THREE.LoopOnce, 0).clampWhenFinished = true;
+   800→      a.timeScale = 1.15;
+   801→      a.play();
+   802→    } else {
+   803→      z.dieDir = (Math.random() < 0.5 ? 1 : -1);           // procedural fall
+   804→    }
+   805→  }
+   806→
+   807→  _forwardOf(z) {
+   808→    return this._v2.set(Math.sin(z.yaw), 0, Math.cos(z.yaw));
+   809→  }
+   810→
+   811→  _blood(p) {
+   812→    let s = this._puffPool.find((x) => x.life <= 0);
+   813→    if (!s) {
+   814→      if (this._puffPool.length >= 5) return;
+   815→      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+   816→        map: this.game.bloodTexture, transparent: true, opacity: 0, depthWrite: false
+   817→      }));
+   818→      sprite.visible = false;
+   819→      this.scene.add(sprite);
+   820→      s = { sprite, life: 0 };
+   821→      this._puffPool.push(s);
+   822→    }
+   823→    s.sprite.position.copy(p);
+   824→    s.sprite.position.y = Math.max(0.4, p.y);
+   825→    s.sprite.scale.set(0.5, 0.5, 1);
+   826→    s.sprite.material.opacity = 0.85;
+   827→    s.sprite.visible = true;
+   828→    s.life = 0.4;
+   829→  }
+   830→
+   831→  /**
+   832→   * Civilian NPC (campaign survivor/hostage): a real rigged civilian GLB
+   833→   * (nurse, doctor) driven by its own Idle / Walk / Run clips. Feet are
+   834→   * grounded with the same vertex-scan the zombies use, so they never
+   835→   * float or sink mid-stride. Returns { holder, obj, mixer, act } or null.
+   836→   */
+   837→  buildCivilianNpc(file) {
+   838→    const src = this.raw[file];
+   839→    if (!src) return null;
+   840→    const obj = skeletonClone(src.scene);
+   841→    this._normalizeToHeight(obj);
+   842→    const box2 = new THREE.Box3().setFromObject(obj);
+   843→    obj.position.y -= box2.min.y;
+   844→    obj.traverse((n) => {
+   845→      if (n.isMesh) {
+   846→        n.castShadow = true; n.receiveShadow = false;
+   847→        n.frustumCulled = false;              // skinned bounds are unreliable
+   848→        if (n.material) n.material = n.material.clone();   // keep the real textures
+   849→      }
+   850→    });
+   851→    const holder = new THREE.Group();
+   852→    holder.add(obj);
+   853→
+   854→    // Idle / Walk / Run clips, unit-normalized against the bind skeleton
+   855→    const clips = this._normalizeClips(file, src.scene);
+   856→    let mixer = null;
+   857→    const act = {};
+   858→    if (clips.length) {
+   859→      mixer = new THREE.AnimationMixer(obj);
+   860→      const bind = (key, re) => {
+   861→        const c = clips.find((k) => re.test(k.name));
+   862→        if (!c) return;
+   863→        const a = mixer.clipAction(c);
+   864→        a.loop = THREE.LoopRepeat;
+   865→        a.enabled = true;
+   866→        act[key] = a;
+   867→      };
+   868→      bind('idle', /idle/i);
+   869→      bind('walk', /walk/i);
+   870→      bind('run', /run/i);
+   871→      if (!act.walk && act.run) act.walk = act.run;
+   872→    }
+   873→    for (const a of [act.walk, act.run]) if (a) this._deDrift(a);
+   874→    if (mixer && act.walk) this._ground('civ-' + file, holder, obj, mixer, act.walk);
+   875→
+   876→    // green head marker keeps the civilian readable in a crowd
+   877→    const mark = new THREE.Mesh(
+   878→      new THREE.OctahedronGeometry(0.14),
+   879→      new THREE.MeshBasicMaterial({ color: 0x59c46a, transparent: true, opacity: 0.9,
+   880→        blending: THREE.AdditiveBlending, depthWrite: false }));
+   881→    mark.position.y = 2.05;
+   882→    holder.add(mark);
+   883→    holder.visible = false;
+   884→    this.scene.add(holder);
+   885→    return { holder, obj, mixer, act };
+   886→  }
+   887→
+   888→  /**
+   889→   * Campaign spawn: activate a pool zombie at an exact spot (guards, ambushes).
+   890→   * opts: { state = STATE.CHASE, hp = null } — returns the zombie or null.
+   891→   */
+   892→  /** a strike only lands if the zombie is alive, on screen-side of any wall, and nothing solid is between it and its target */
+   893→  _reach(z, T) {
+   894→    if (!z.active || z.state === STATE.DEAD || z.hp <= 0) return false;
+   895→    if (!this.game.canReach) return true;
+   896→    return this.game.canReach(z.pos.x, z.footY + 1.2, z.pos.z,
+   897→      T ? { x: T.x, y: T.y, z: T.z } : undefined);
+   898→  }
+   899→
+   900→  /** nearest living player for a zombie: the local player or a remote teammate */
+   901→  _pick(z, playerPos, playerAlive) {
+   902→    let best = null, bd = Infinity;
+   903→    if (playerAlive && playerPos) {
+   904→      best = { uid: null, x: playerPos.x, y: playerPos.y, z: playerPos.z };
+   905→      bd = (z.pos.x - playerPos.x) ** 2 + (z.pos.z - playerPos.z) ** 2;
+   906→    }
+   907→    for (const t of this.targets) {
+   908→      if (!t.alive) continue;
+   909→      const d = (z.pos.x - t.x) ** 2 + (z.pos.z - t.z) ** 2;
+   910→      if (d < bd) { bd = d; best = { uid: t.uid, x: t.x, y: t.y, z: t.z }; }
+   911→    }
+   912→    return best;
+   913→  }
+   914→
+   915→  /** a strike lands: the local player takes it locally, a remote one via the server.
+   916→   *  Sprint / slide DODGES: a fast-moving target slips the claw — slides evade
+   917→   *  75% of strikes, full sprint 50% (checked at impact time, so running away
+   918→   *  from a swing actually makes it miss). */
+   919→  _hurt(z, T, dmg) {
+   920→    if (!T) return;
+   921→    if (!T.uid) {
+   922→      const dodge = this.game.dodgeState?.();
+   923→      const chance = dodge === 'slide' ? 0.75 : dodge === 'sprint' ? 0.5 : 0;
+   924→      if (chance > 0 && Math.random() < chance) { this.game.onDodge?.(z.pos); return; }
+   925→      this.game.damagePlayer(dmg, z.pos);
+   926→    }
+   927→    else this.game.zdmgTo?.(T.uid, Math.round(dmg));
+   928→  }
+   929→
+   930→  /** HOST: remote players as valid zombie targets (fed from the net snapshot) */
+   931→  setTargets(list) {
+   932→    this.targets = (list || []).filter((t) => t && Number.isFinite(t.x) && Number.isFinite(t.z))
+   933→      .slice(0, 8).map((t) => ({ uid: String(t.uid), x: t.x, y: t.y, z: t.z, alive: t.alive !== false }));
+   934→  }
+   935→
+   936→  /** spawn pressure follows players: the local player or a random living remote */
+   937→  _spawnCenter() {
+   938→    const pool = [];
+   939→    const pp = this.game.playerPos;
+   940→    if (pp) pool.push(pp);
+   941→    for (const t of this.targets) if (t.alive) pool.push(t);
+   942→    const p = pool.length ? pool[Math.floor(Math.random() * pool.length)] : pp;
+   943→    return { x: p.x, z: p.z };
+   944→  }
+   945→
+   946→  spawnAt(x, zc, opts = {}) {
+   947→    // free slot first; fall back to a corpse slot still playing its death fade
+   948→    // (the BRUTE slot is reserved for spawnSuperAt)
+   949→    const z = this.zombies.find((q) => !q.active && q.variant !== 'X')
+   950→      || this.zombies.find((q) => q.state === 3 && q.variant !== 'X');
+   951→    if (!z) return null;
+   952→    const fy = opts.y || 0;
+   953→    z.pos.set(x, fy + 1.0, zc);
+   954→    z.footY = fy;
+   955→    z.vy = 0;
+   956→    const hp = opts.hp ?? CONFIG.zombies.hp * 1.1;
+   957→    z.hp = z.maxHp = hp;
+   958→    z.speed = CONFIG.zombies.chaseMin + Math.random() * (CONFIG.zombies.chaseMax - CONFIG.zombies.chaseMin);
+   959→    z.holder.scale.setScalar(1);
+   960→    z.state = opts.state ?? 1;
+   961→    z.active = true;
+   962→    z.deadT = 0; z.staggerT = 0; z.attackCd = 0; z.lungeT = -1;
+   963→    z.holder.visible = true;
+   964→    z.holder.position.set(x, fy, zc);
+   965→    z.holder.rotation.set(0, Math.random() * Math.PI * 2, 0);
+   966→    z.yaw = z.targetYaw = z.holder.rotation.y;
+   967→    if (z.anim) z.anim.reset();
+   968→    return z;
+   969→  }
+   970→
+   971→  /* ------------------------------------------------------------ update */
+   972→  update(dt, playerPos, playerAlive) {
+   973→    this.time += dt;
+   974→    const cfg = CONFIG.zombies;
+   975→
+   976→    // remote co-op mode: the room host simulates; we only render + interpolate
+   977→    if (this.remote) {
+   978→      this._remoteTick(dt);
+   979→      return;
+   980→    }
+   981→
+   982→    // spawner — keep the streets populated (missions take over)
+   983→    const active = this.zombies.reduce((a, z) => a + (z.active && z.state !== STATE.DEAD ? 1 : 0), 0);
+   984→    if (!this.wavesEnabled) {
+   985→      /* mission mode: no wave machine; placed zombies + AI continue below */
+   986→    } else if (this.wState === 'rest') {
+   987→      if (playerAlive) { this.restT -= dt; if (this.restT <= 0) this._startWave(); }
+   988→    } else if (this.wState === 'dragon') {
+   989→      // wave boss fight: the wave only ends once the BLACK DRAGON is down
+   990→      const d = this.game.dragon;
+   991→      if (!d || d.failed) this._endWave();
+   992→      else if (!this._dragonDone[this.wave]) {            // model still downloading: hold the wave open until it is in
+   993→        d.ensureLoaded?.();
+   994→        if (d.loaded) { this._dragonDone[this.wave] = true; d.spawn(this.wave); }
+   995→      } else if (!d.alive) this._endWave();
+   996→    } else {
+   997→      this.spawnTimer -= dt;
+   998→      if (this.toSpawn > 0 && this.spawnTimer <= 0 && active < Math.min(this.cap, this.liveCap || this.cap)) {
+   999→        const ok = this._spawnOne(this.time) !== false;
+  1000→        if (ok) this.toSpawn--;
+  1001→        // horde waves pour in at double pace
+  1002→        let gap = Math.max(1.4, cfg.spawnInterval - 0.45 * this.wave);
+  1003→        if (this._horde) gap *= 0.5;
+  1004→        this.spawnTimer = ok ? gap * (0.7 + Math.random() * 0.6) : 1;
+  1005→      }
+  1006→      if (this.toSpawn === 0 && active === 0) {
+  1007→        if (this._dragonDue()) { this.wState = 'dragon'; this.game.dragon.ensureLoaded?.(); }
+  1008→        else this._endWave();
+  1009→      }
+  1010→    }
+  1011→    const left = this.toSpawn + active;
+  1012→    if (left !== this._lastLeft) {
+  1013→      this._lastLeft = left;
+  1014→      this.game.onWaveCount?.(this.wave, left, this.wState);
+  1015→    }
+  1016→
+  1017→    const truck = this.game.truckCollider;   // {x, z, r} or null
+  1018→
+  1019→    for (const z of this.zombies) {
+  1020→      if (!z.active) continue;
+  1021→
+  1022→      if (z.state === STATE.DEAD) {
+  1023→        this._updateDead(z, dt);
+  1024→        continue;
+  1025→      }
+  1026→
+  1027→      // hunt the NEAREST living player — the host or any remote teammate
+  1028→      const T = this._pick(z, playerPos, playerAlive);
+  1029→      const dist = T ? Math.hypot(z.pos.x - T.x, (T.y - 0.7) - z.pos.y, z.pos.z - T.z)
+  1030→                     : z.pos.distanceTo(playerPos);
+  1031→      // distance LOD: far zombies think at 4 Hz
+  1032→      z.aiT -= dt;
+  1033→      if (dist > 42 && z.aiT > 0) { this._animOnly(z, dt); continue; }
+  1034→      if (dist > 42) z.aiT = 0.25;
+  1035→
+  1036→      if (z.staggerT > 0) { z.staggerT -= dt; this._animOnly(z, dt); continue; }
+  1037→
+  1038→      // -------- state machine
+  1039→      const prevX = z.pos.x, prevZ = z.pos.z;   // last walkable spot
+  1040→      if (z.state === STATE.WANDER) {
+  1041→        if (T && dist < cfg.detectRange) {
+  1042→          z.state = STATE.CHASE;
+  1043→          if (dist < 20 && this.time - (this._lastScream || -9) > 4) { this._lastScream = this.time; this.audio.zombieScream(); }
+  1044→        }
+  1045→        if (z.pos.distanceTo(z.waypoint) < 1.2) {
+  1046→          let wx = z.pos.x, wz = z.pos.z;
+  1047→          for (let k = 0; k < 8; k++) {
+  1048→            const tx = z.pos.x + (Math.random() - 0.5) * 14;
+  1049→            const tz = z.pos.z + (Math.random() - 0.5) * 14;
+  1050→            if (!isWalkable(tx, tz)) continue;
+  1051→            // floor-locked: wandering never walks a zombie off its storey
+  1052→            const wy = groundAt(tx, tz, z.footY, 0.8);
+  1053→            if (Math.abs(wy - z.footY) < 1.5) { wx = tx; wz = tz; break; }
+  1054→          }
+  1055→          z.waypoint.set(wx, 0, wz);
+  1056→        }
+  1057→        this._moveToward(z, z.waypoint, z.speed * 0.35, dt);
+  1058→        this._loco(z, dt, z.speed * 0.35);
+  1059→
+  1060→      } else if (z.state === STATE.CHASE) {
+  1061→        if (!T) { z.state = STATE.WANDER; continue; }
+  1062→        // vertical combat: on another storey? route to the nearest
+  1063→        // stairwell, climb it (the ramp sample lifts the feet), resume
+  1064→        const pf = T.y - 1.7;                      // target's foot height
+  1065→        const dy = pf - z.footY;
+  1066→        let tx = T.x, tz = T.z;
+  1067→        if (dy > 1.5 || dy < -1.5) {
+  1068→          const st = nearestStair(z.pos.x, z.pos.z, z.footY, Math.sign(dy));
+  1069→          if (st) {
+  1070→            const r = st.r;
+  1071→            const onRamp = z.pos.x >= r[0] - 0.4 && z.pos.x <= r[2] + 0.4
+  1072→              && z.pos.z >= r[1] - 0.4 && z.pos.z <= r[3] + 0.4;
+  1073→            const nearEntry = Math.hypot(z.pos.x - st.entry[0], z.pos.z - st.entry[1]) < 1.2;
+  1074→            const tgt = (onRamp || nearEntry) ? st.far : st.entry;
+  1075→            tx = tgt[0]; tz = tgt[1];
+  1076→          }
+  1077→        }
+  1078→        // flow around buildings instead of pinning on their face (cheap,
+  1079→        // re-evaluated 2.5x/s per zombie only when the line is blocked)
+  1080→        z._viaT = (z._viaT ?? 0) - dt;
+  1081→        if (z._viaT <= 0) {
+  1082→          z._viaT = 0.4;
+  1083→          z._via = steerAround(this.game.obstacles, z.pos, { x: tx, z: tz }, 0.5);
+  1084→        }
+  1085→        if (z._via) {
+  1086→          if (Math.hypot(z._via[0] - z.pos.x, z._via[1] - z.pos.z) < 1.1) z._via = null;
+  1087→          else { tx = z._via[0]; tz = z._via[1]; }
+  1088→        }
+  1089→        if (z.variant === 'D') {
+  1090→          // blind hunter: slow shamble until 7 m, then burst-crawl
+  1091→          const sp = dist < 8 ? z.speed * 1.9 : z.speed * 0.7;
+  1092→          this._moveToward(z, { x: tx, z: tz }, sp, dt);
+  1093→          this._crawlBob(z, dt, sp);
+  1094→        } else {
+  1095→          const sp = dist < 10 ? z.speed : z.speed * 0.85;
+  1096→          this._moveToward(z, { x: tx, z: tz }, sp, dt);
+  1097→          this._loco(z, dt, sp);
+  1098→          if (z.variant === 'X') this._superStride(z, dist < 10 ? 1.35 : 1);
+  1099→        }
+  1100→        if (dist < cfg.attackRange) z.state = STATE.ATTACK;
+  1101→
+  1102→      } else if (z.state === STATE.ATTACK) {
+  1103→        if (!T || dist > cfg.attackRange + 1.2) { z.state = STATE.CHASE; continue; }
+  1104→        z.targetYaw = Math.atan2(T.x - z.pos.x, T.z - z.pos.z);
+  1105→        z.attackCd -= dt;
+  1106→        if (z.variant === 'A' && z.act.attack) {
+  1107→          // damage lands mid-swing
+  1108→          if (z.attackCd <= 0) {
+  1109→            z.attackCd = cfg.attackCd;
+  1110→            if (z._useBaked && z.anim) z.anim.strike();
+  1111→            else this._play(z, 'attack', 1.0, true);
+  1112→            this.audio.zombieAttack();
+  1113→            setTimeout(() => {
+  1114→              if (T && z.state === STATE.ATTACK
+  1115→                  && Math.hypot(z.pos.x - T.x, z.pos.z - T.z) < cfg.attackRange + 0.6 && this._reach(z, T)) {
+  1116→                this._hurt(z, T, cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]));
+  1117→              }
+  1118→            }, 320);
+  1119→          }
+  1120→        } else if (z._useBaked && z.anim && z.variant !== 'X') {
+  1121→          // B/C got real strike clips from the bake: same lunge + strike sync
+  1122→          if (z.attackCd <= 0) {
+  1123→            z.attackCd = cfg.attackCd;
+  1124→            z.anim.strike();
+  1125→            this.audio.zombieAttack();
+  1126→            setTimeout(() => {
+  1127→              if (T && z.state === STATE.ATTACK
+  1128→                  && Math.hypot(z.pos.x - T.x, z.pos.z - T.z) < cfg.attackRange + 0.6 && this._reach(z, T)) {
+  1129→                this._hurt(z, T, cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]));
+  1130→              }
+  1131→            }, 300);
+  1132→          }
+  1133→        } else {
+  1134→          // procedural lunge (variants B, C, D)
+  1135→          if (z.attackCd <= 0) {
+  1136→            z.attackCd = cfg.attackCd;
+  1137→            z.lungeT = 0;
+  1138→            this.audio.zombieAttack();
+  1139→          }
+  1140→          if (z.lungeT >= 0) {
+  1141→            z.lungeT += dt;
+  1142→            const k = z.lungeT / 0.45;
+  1143→            if (k < 1) {
+  1144→              const fwd = this._forwardOf(z);
+  1145→              z.pos.addScaledVector(fwd, dt * 3.2 * Math.sin(Math.min(k, 1) * Math.PI));
+  1146→            } else {
+  1147→              z.lungeT = -1;
+  1148→              z.holder.position.y = z.footY;
+  1149→              if (T && Math.hypot(z.pos.x - T.x, z.pos.z - T.z) < cfg.attackRange + 0.7 && this._reach(z, T)) {
+  1150→                const base = (cfg.damage[0] + Math.random() * (cfg.damage[1] - cfg.damage[0]))
+  1151→                  * (z.boss ? 2.2 : z.variant === 'X' ? 1.7 : 1);
+  1152→                this._hurt(z, T, base);
+  1153→              }
+  1154→            }
+  1155→          }
+  1156→          this._crawlBob(z, dt, 1.4);
+  1157→        }
+  1158→      }
+  1159→
+  1160→      // -------- collisions: obstacles + truck + player spacing
+  1161→      this._collide(z, truck);
+  1162→      // never leave the walkable district network
+  1163→      if (!isWalkable(z.pos.x, z.pos.z)) { z.pos.x = prevX; z.pos.z = prevZ; }
+  1164→
+  1165→      // -------- vertical: feet follow the surface (stairs, floors, roofs)
+  1166→      const gy = groundAt(z.pos.x, z.pos.z, z.footY, 0.8);
+  1167→      if (gy > z.footY) z.footY = Math.min(gy, z.footY + 10 * dt);
+  1168→      else if (gy < z.footY) z.footY = Math.max(gy, z.footY - 14 * dt);
+  1169→      z.pos.y = z.footY + 1.0;                    // chest height for 3D ranges
+  1170→
+  1171→      // face movement direction (smoothed)
+  1172→      let dy2 = z.targetYaw - z.yaw;
+  1173→      while (dy2 > Math.PI) dy2 -= Math.PI * 2;
+  1174→      while (dy2 < -Math.PI) dy2 += Math.PI * 2;
+  1175→      z.yaw += dy2 * Math.min(1, 8 * dt);
+  1176→      z.holder.rotation.y = z.yaw;
+  1177→      z.holder.position.x = z.pos.x;
+  1178→      z.holder.position.z = z.pos.z;
+  1179→      z.holder.position.y = z.footY;
+  1180→
+  1181→      if (z._useBaked && z.anim) z.anim.update(dt);
+  1182→    }
+  1183→
+  1184→    // blood puffs
+  1185→    for (const p of this._puffPool) {
+  1186→      if (p.life > 0) {
+  1187→        p.life -= dt;
+  1188→        const k = 1 - p.life / 0.4;
+  1189→        p.sprite.scale.setScalar(0.5 + k * 1.1);
+  1190→        p.sprite.material.opacity = 0.85 * (1 - k);
+  1191→        if (p.life <= 0) p.sprite.visible = false;
+  1192→      }
+  1193→    }
+  1194→  }
+  1195→
+  1196→  /** advance whichever animation layer is live (baked clips or GLB clips) */
+  1197→  _tickAnim(z, dt) {
+  1198→    if (z._useBaked && z.anim) { z.anim.update(dt); return; }
+  1199→    if (z.mixer) z.mixer.update(dt);
+  1200→  }
+  1201→
+  1202→  _animOnly(z, dt) {
+  1203→    // distance LOD: far zombies animate at ~8 Hz instead of every frame —
+  1204→    // big mixer-time win on phones with a full street
+  1205→    z._animT = (z._animT || 0) + dt;
+  1206→    if (z._animT < 0.125) return;
+  1207→    const step = z._animT;
+  1208→    z._animT = 0;
+  1209→    this._tickAnim(z, step);
+  1210→  }
+  1211→
+  1212→  /** pick the baked locomotion from real ground speed (fallback: legacy clips) */
+  1213→  _loco(z, dt, speed) {
+  1214→    if (z._useBaked && z.anim) {
+  1215→      // zombies chase at 2-3.4 m/s but the baked run clip was authored for a 5 m/s sprint, which played it at
+  1216→      // ~0.45x (slow motion). Treat it as a 2.4 m/s lurch so the tempo reads natural.
+  1217→      if (!z.anim.busy) z.anim.locomotion(speed, { walkTop: 1.7, runSpeed: 2.4 });
+  1218→      return;   // baked mixer ticks once at the end of the update loop
+  1219→    }
+  1220→    if (z.mixer) z.mixer.update(dt);
+  1221→  }
+  1222→
+  1223→  _play(z, key, timeScale = 1, once = false) {
+  1224→    if (!z.mixer) return;
+  1225→    const a = z.act[key];
+  1226→    if (!a || a === z._cur) { if (a) a.timeScale = timeScale; return; }
+  1227→    const prev = z._cur;
+  1228→    a.reset();
+  1229→    if (once) { a.setLoop(THREE.LoopOnce, 0); a.clampWhenFinished = true; }
+  1230→    a.timeScale = timeScale;
+  1231→    a.play();
+  1232→    if (prev && prev !== a) a.crossFadeFrom(prev, 0.22, true);
+  1233→    z._cur = a;
+  1234→  }
+  1235→
+  1236→  _moveToward(z, target, speed, dt) {
+  1237→    const dx = target.x - z.pos.x, dz = target.z - z.pos.z;
+  1238→    const d = Math.hypot(dx, dz);
+  1239→    if (d < 0.05) return;
+  1240→    if (z.stagger > 0) { z.stagger -= dt; speed *= 0.2; }          // flinch: shot zombies stumble
+  1241→    const step = Math.min(speed * dt, d);
+  1242→    z.pos.x += (dx / d) * step;
+  1243→    z.pos.z += (dz / d) * step;
+  1244→    z.targetYaw = Math.atan2(dx, dz);
+  1245→  }
+  1246→
+  1247→  _crawlBob(z, dt, speed) {
+  1248→    if (z.variant === 'D') {
+  1249→      z.holder.position.y = z.footY + Math.abs(Math.sin(this.time * speed * 3)) * 0.05;
+  1250→      z.holder.rotation.z = Math.sin(this.time * speed * 3) * 0.06;
+  1251→    } else if (!z.mixer) {
+  1252→      z.holder.position.y = z.footY + Math.abs(Math.sin(this.time * speed * 2.4)) * 0.04;
+  1253→    }
+  1254→  }
+  1255→
+  1256→  /** procedural run cycle for the skeletal-less brute (variant X) */
+  1257→  _superStride(z, intensity = 1) {
+  1258→    const t = this.time * z.speed * 2.6 * intensity;
+  1259→    z.holder.position.y = z.footY + Math.abs(Math.sin(t)) * 0.09;
+  1260→    z.holder.rotation.x = 0.14 + Math.sin(t * 2) * 0.03;   // hunched charge
+  1261→    z.holder.rotation.z = Math.sin(t) * 0.05;
+  1262→  }
+  1263→
+  1264→  _collide(z, truck) {
+  1265→    // obstacle circles + building rectangles (static world).
+  1266→    // y-ranged rects only block bodies standing on their own floor.
+  1267→    for (const o of this.game.obstacles) {
+  1268→      if (o.rect) {
+  1269→        if (o.truckOnly || !gateCheck(o, z.footY)) continue;
+  1270→        const r = resolveRect(z.pos.x, z.pos.z, 0.4, o.rect);
+  1271→        if (r) { z.pos.x = r[0]; z.pos.z = r[1]; }
+  1272→        continue;
+  1273→      }
+  1274→      const dx = z.pos.x - o.x, dz = z.pos.z - o.z;
+  1275→      const d2 = dx * dx + dz * dz;
+  1276→      const r = o.r + 0.4;
+  1277→      if (d2 < r * r && d2 > 1e-6) {
+  1278→        const d = Math.sqrt(d2);
+  1279→        z.pos.x = o.x + (dx / d) * r;
+  1280→        z.pos.z = o.z + (dz / d) * r;
+  1281→      }
+  1282→    }
+  1283→    // the truck is a solid body zombies grind against
+  1284→    if (truck && z.variant !== 'X') {
+  1285→      const dx = z.pos.x - truck.x, dz = z.pos.z - truck.z;
+  1286→      const d2 = dx * dx + dz * dz;
+  1287→      const r = truck.r + 0.4;
+  1288→      if (d2 < r * r && d2 > 1e-6) {
+  1289→        const d = Math.sqrt(d2);
+  1290→        z.pos.x = truck.x + (dx / d) * r;
+  1291→        z.pos.z = truck.z + (dz / d) * r;
+  1292→      }
+  1293→    }
+  1294→    // personal space from other zombies (cheap: only nearby pool members)
+  1295→    for (const o of this.zombies) {
+  1296→      if (o === z || !o.active || o.state === STATE.DEAD) continue;
+  1297→      const dx = z.pos.x - o.pos.x, dz = z.pos.z - o.pos.z;
+  1298→      const d2 = dx * dx + dz * dz;
+  1299→      if (d2 < 0.81 && d2 > 1e-6) {            // 0.9 m apart
+  1300→        const d = Math.sqrt(d2);
+  1301→        const push = (0.9 - d) * 0.5;
+  1302→        z.pos.x += (dx / d) * push;
+  1303→        z.pos.z += (dz / d) * push;
+  1304→      }
+  1305→    }
+  1306→  }
+  1307→
+  1308→  _updateDead(z, dt) {
+  1309→    z.deadT += dt;
+  1310→    if ((z._useBaked && z.anim?.has('die')) || z.act?.dieBack) {
+  1311→      // death clip runs ~2 s then clamps — freeze the mixer after that
+  1312→      // (corpses linger ~10 s; every wasted update costs skinning time)
+  1313→      if (z.deadT < 2.5) {
+  1314→        if (z._useBaked && z.anim) z.anim.update(dt);
+  1315→        else if (z.mixer) z.mixer.update(dt);
+  1316→      }
+  1317→      if (z.deadT > 10) this._recycle(z);      // keep corpses a while, then clear
+  1318→      return;
+  1319→    }
+  1320→    // procedural fall: rotate flat over ~0.5 s
+  1321→    const k = Math.min(1, z.deadT / 0.5);
+  1322→    z.holder.rotation.x = z.dieDir * k * Math.PI * 0.5;
+  1323→    if (z.deadT > 12) {
+  1324→      const sink = Math.min(1, (z.deadT - 12) / 2);
+  1325→      z.holder.position.y = -sink * 1.2;
+  1326→      if (sink >= 1) this._recycle(z);
+  1327→    }
+  1328→  }
+  1329→
+  1330→  _recycle(z) {
+  1331→    z.active = false;
+  1332→    z.holder.visible = false;
+  1333→    z.holder.rotation.set(0, 0, 0);
+  1334→    z.holder.position.set(0, 0, 0);
+  1335→    if (z.anim) z.anim.reset();
+  1336→    if (z.mixer && z._cur) { z._cur.stop(); z._cur = null; }
+  1337→  }
+  1338→
+  1339→  get killable() { return this.zombies; }
+  1340→}
+  1341→
