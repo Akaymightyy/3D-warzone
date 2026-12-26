@@ -46,9 +46,12 @@ const res = await p.evaluate(async ({ glb, auto, clipName, file, t0, t1, loop, s
   const bn = []; dst.traverse((o) => { if (o.isBone) bn.push(o.name); });
   const dtype = rigType(bn);
 
-  // the Guns/Combat mixamo pack files carry their own skin: bind from the file
-  // itself ('own' path, like MotionSmith) with the 'human' bone table (mixamorig)
+  // source bind: the file's own node pose, with the bone table picked from the
+  // skeleton actually inside the file (Guns/Combat zip = mixamorig; the Human
+  // Soldier pack in-repo = B-root/B-hips 'human' names)
   const gsrc = await fbx.loadAsync(file);
+  let sbones = ''; gsrc.traverse((o) => { if (o.isBone) sbones += o.name + ' '; });
+  const stype = /mixamorig/i.test(sbones) ? 'mixamown' : 'human';
   let clip = gsrc.animations[0].clone();
   const rawDur = clip.duration;
   clip.tracks = clip.tracks.filter((t) => !/^(Rig|Armature|RootNode)\./.test(t.name) && !t.name.endsWith('.scale'));
@@ -56,7 +59,7 @@ const res = await p.evaluate(async ({ glb, auto, clipName, file, t0, t1, loop, s
 
   const model = gsrc;                                     // bind from the file's own node pose
   const mixer = new THREE.AnimationMixer(model);
-  const rt = makeRetargeter(THREE, model, 'mixamown', dst, dtype);   // Guns/Combat pack = mixamorig skeleton, own skinned mesh -> bind from boneInverses
+  const rt = makeRetargeter(THREE, model, stype, dst, dtype);
   const act = mixer.clipAction(clip); act.play();
   const fps = 20, frames = Math.max(2, Math.round(clip.duration * fps) + 1);
   const tracks = {}, hips = [];

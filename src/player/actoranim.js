@@ -173,12 +173,17 @@ export class ActorAnim {
         st = this.has('walk') ? 'walk' : 'idle';
         ts = st === 'walk' ? speed / (this._meta('walk').speed || 1.5) : 1;
       }
-      // strafing / backpedalling (players): pick the directional clip from the velocity split
+      // strafing / backpedalling / diagonals (players): pick the directional clip from the velocity split
       if ((st === 'walk' || st === 'run') && opts.vf !== undefined) {
         const vf = opts.vf, vr = opts.vr || 0;
         let dir = '';
-        if (Math.abs(vr) > Math.abs(vf) * 0.9) dir = vr > 0 ? 'r' : 'l';
-        else if (vf < -0.3) dir = 'b';
+        const side = Math.abs(vr) > 0.35 * speed;
+        if (vf > 0.35 * speed && side && this.has(st + (vr > 0 ? 'fr' : 'fl'))) dir = vr > 0 ? 'fr' : 'fl';   // 45-degree diagonals when both axes pull (rigs that carry them)
+        if (!dir) {
+          // rigs without diagonal clips keep the classic strafe/backpedal picks
+          if (Math.abs(vr) > Math.abs(vf) * 0.9) dir = vr > 0 ? 'r' : 'l';
+          else if (vf < -0.3) dir = 'b';
+        }
         if (dir && this.has(st + dir)) {
           const m = this._meta(st + dir).speed || this._meta(st).speed || 3;
           st = st + dir; ts = speed / m;
@@ -291,9 +296,12 @@ export class ActorAnim {
     return this.play('climb', { once: true, fade: 0.1, timeScale, force: true });
   }
 
-  /** soldier magazine reload (one-shot; the caller plants the feet while it plays) */
+  /** soldier magazine reload (one-shot; the caller plants the feet while it plays).
+   *  Variants: s_reload + baked s_pistol_reload2/3 pick randomly when present. */
   reload() {
     if (!this.has('reload')) return false;
+    const pool = ['reload', 'reload2', 'reload3'].filter((s) => this.has(s));
+    if (pool.length > 1) return this.play(pool[Math.floor(Math.random() * pool.length)], { once: true, fade: 0.15 });
     return this.play('reload', { once: true, fade: 0.15 });
   }
 
