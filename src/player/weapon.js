@@ -572,6 +572,10 @@ export class Weapon {
         this.game.hitHostile(h, hit, h.pos.clone().setY(1));
       }
     }
+    // the blast is HEARD: squads and the horde converge on the explosion site,
+    // not on where the player was standing when he pulled the pin (Phase 3)
+    this.game.hostiles?.alert?.(point, 55);
+    this.game.zombieMgr?.alert?.(point);
     // scorch puffs
     for (let i = 0; i < 3; i++) {
       const p = this.puffs.find((x) => x.life <= 0) || this.puffs[0];

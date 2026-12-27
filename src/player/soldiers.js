@@ -568,6 +568,35 @@ export class Soldiers {
     return walkStep(this, s, tx, tz, speed, dt, 0.42);
   }
 
+  /**
+   * Phase 3 squad formation — the caller's wedge slot, measured from the
+   * player's FACING (controls.yaw): +deg = his right, -deg = his left,
+   * 180° = directly ahead of his view. Stable ordering (array order),
+   * blocked slots mirror once before the caller falls back to closing in.
+   * Returns {x,z} or null when no standable slot exists.
+   */
+  _followSlot(s) {
+    const p = this._playerPos();
+    const cy = this.game.controls?.yaw ?? 0;
+    const mates = this.soldiers.filter((q) => q.state === STATE.FOLLOW && q.assigned && !q.stowed);
+    const k = mates.indexOf(s);
+    if (k < 0) return null;
+    // wedge layout: two flankers, rear centre, wide pair, then the outer ring
+    const SLOTS = [[24, 2.1], [-24, 2.1], [0, 3.3], [42, 3.5], [-42, 3.5], [64, 4.6], [-64, 4.6], [180, 4.2]];
+    const [deg, r] = SLOTS[k % SLOTS.length];
+    const a = (deg * Math.PI) / 180;
+    const bx = Math.sin(cy), bz = Math.cos(cy);   // behind the player (the camera looks forward)
+    const at = (ang) => ({
+      x: p.x + (bx * Math.cos(ang) + bz * Math.sin(ang)) * r,
+      z: p.z + (-bx * Math.sin(ang) + bz * Math.cos(ang)) * r,
+    });
+    const t = at(a);
+    if (isWalkable(t.x, t.z) && !insideRect(this.game.obstacles, t.x, t.z, 0.6)) return t;
+    const m = at(-a);                              // mirror: other side of the wedge
+    if (isWalkable(m.x, m.z) && !insideRect(this.game.obstacles, m.x, m.z, 0.6)) return m;
+    return null;
+  }
+
   update(dt) {
     if (!this.soldiers.length) return;
     const p = this._playerPos();
@@ -676,7 +705,15 @@ export class Soldiers {
         }
       } else if (s.state === STATE.FOLLOW) {
         const d = distP;
-        if (d > 2.4 && !reloc) {
+        // Phase 3 formation: every follower owns a wedge slot behind the
+        // player (flankers, rear centre, wide pair) — nobody walks onto his
+        // feet, nobody stands in someone else's spot.
+        const slot = this._followSlot(s);
+        if (slot && Math.hypot(slot.x - s.pos.x, slot.z - s.pos.z) > 1.1 && !reloc) {
+          speed = d > 12 ? 6.6 : d > 5 ? 4.4 : 3.0;
+          moved = this._step(s, slot.x, slot.z, speed, dt);
+        } else if (slot === null && d > 2.4 && !reloc) {
+          // slot unreachable (blocked both sides): close on the player
           speed = d > 9 ? 6.6 : 3.4;
           moved = this._step(s, p.x, p.z, speed, dt);
         }
@@ -752,6 +789,34 @@ export class Soldiers {
         rig?.update(far ? dt * 0.5 : dt, 0, moved ? (speed > 5 ? 6.8 : 3.2) : 0, speed > 5);
       }
       s.gSpeed = moved ? speed : 0;
+    }
+
+    // ---- Phase 3 squad spacing: two bodies never share one spot, and a
+    // follower never parks ON the player. Cheap O(n²) with the squad cap at 6.
+    if (this.soldiers.length > 1) {
+      const alive = this.soldiers.filter((q) => q.state !== STATE.DEAD && !q.vault && !q.stowed);
+      for (let i = 0; i < alive.length; i++) {
+        for (let j = i + 1; j < alive.length; j++) {
+          const a = alive[i], b = alive[j];
+          const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 1.1 || d < 1e-4) continue;
+          const push = (1.1 - d) * 0.5, ux = dx / d, uz = dz / d;
+          const ax = a.pos.x - ux * push, az = a.pos.z - uz * push;
+          const bx2 = b.pos.x + ux * push, bz2 = b.pos.z + uz * push;
+          if (isWalkable(ax, az) && !insideRect(this.game.obstacles, ax, az, 0.5)) { a.pos.x = ax; a.pos.z = az; }
+          if (isWalkable(bx2, bz2) && !insideRect(this.game.obstacles, bx2, bz2, 0.5)) { b.pos.x = bx2; b.pos.z = bz2; }
+        }
+      }
+      for (const q of alive) {
+        if (q.state !== STATE.FOLLOW) continue;
+        const dx = q.pos.x - p.x, dz = q.pos.z - p.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 1.15 && d > 1e-4) {
+          const nx = p.x + (dx / d) * 1.15, nz = p.z + (dz / d) * 1.15;
+          if (isWalkable(nx, nz) && !insideRect(this.game.obstacles, nx, nz, 0.5)) { q.pos.x = nx; q.pos.z = nz; }
+        }
+      }
     }
 
     this._tickMags(dt);
