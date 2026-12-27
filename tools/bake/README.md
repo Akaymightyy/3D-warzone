@@ -10,6 +10,11 @@ Runtime: `src/player/animlib.js` (clips) + `src/player/animctl.js` (state machin
 * `retarget.js` – bone name tables per rig type, world-delta retarget for torso/head, aim-retarget for limbs (A-pose vs T-pose safe).
 * Add a rig: add its GLB to `RIGS` in run.mjs and a name table in `retarget.js` (`table()` + `rigType()`).
 * Add a clip: add a line to `SET` in run.mjs (`z_*` clips go to zombie rigs, `s_*` to soldier rigs).
+* **Motion Lab clips (MIT, patch.gg/blendi/motion-lab):** `add_mlab.mjs` bakes ONE
+  new clip from `assets-src/animation-packs/MotionLab/MotionLab_Mira_walk.glb`
+  (source table `motionlab` in retarget.js) and MERGES it into the existing rig
+  JSONs — it never overwrites an existing clip entry (hard-fails instead).
+  Usage: `node tools/bake/add_mlab.mjs s_pistol_walk army_frank army_lowpoly`.
 * `army_lowpoly` (RECRUIT) bakes on the `lowpoly` table — the old "136 deg thigh
   facing" report was actually the rotated export: the file ships lying on its
   back and the game stands it up with `OPERATORS.recruit.fix`; buildSoldier

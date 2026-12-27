@@ -59,6 +59,13 @@ function table(type) {
       add('clav'+S,'bip01'+s+'clavicle'); add('uarm'+S,s+'upperarm'); add('farm'+S,s+'forearm'); add('hand'+S,s+'hand');
       add('thigh'+S,s+'thigh'); add('calf'+S,s+'calf'); add('foot'+S,s+'foot'); add('toe'+S,s+'toe0');
     }
+  } else if (type === 'motionlab') {   // Motion Lab human rigs (patch.gg/blendi, MIT): Hips/Spine/Spine1/Spine2/LeftArm...
+    add('hips','hips'); add('s1','spine'); add('s2','spine1'); add('s3','spine2');
+    add('neck','neck'); add('head','head');
+    for (const [S, s] of [['L','left'],['R','right']]) {
+      add('clav'+S,s+'shoulder'); add('uarm'+S,s+'arm'); add('farm'+S,s+'forearm'); add('hand'+S,s+'hand');
+      add('thigh'+S,s+'upleg'); add('calf'+S,s+'leg'); add('foot'+S,s+'foot'); add('toe'+S,s+'toebase');
+    }
   } else if (type === 'autorig') {   // runtime autoRig (src/player/autorig.js): Bip01/Pelvis/Spine/'L Thigh' names, identity local rotations
     add('hips','pelvis'); add('s1','spine'); add('neck','neck'); add('head','head');
     for (const [S, s] of [['L','l'],['R','r']]) {
