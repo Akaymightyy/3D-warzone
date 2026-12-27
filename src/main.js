@@ -41,6 +41,7 @@ import { ThirdPerson } from './player/tps.js';
 import { FpBody } from './player/fpbody.js';
 import { Dragon } from './player/dragon.js';
 import { Shield } from './player/shield.js';
+import { wallDistance } from './player/ballistics.js';
 const DRAGON_TEST = /[?&]dragon\b/.test(location.search);
 import { ZombieManager } from './player/zombies.js';
 import { Soldiers } from './player/soldiers.js';
@@ -88,6 +89,7 @@ const zoneRt = zoneRuntime(zoneId);
 const isAshford = zoneId === 'ashford' || zoneId === 'salvage';   // salvage reuses Ashford's enterable houses
 if (zoneRt) applyZone(CONFIG, zoneId);
 const { renderer, scene, camera, applyTier } = createRenderer(container, quality);
+const _hdgV = new THREE.Vector3();
 scene.add(camera);
 
 hud.setProgress(0.03, 'compiling world...');
@@ -251,7 +253,9 @@ const game = {
     const rc = new THREE.Raycaster(new THREE.Vector3(x, y, z), dir, 0.05, len - 0.25);
     // cached solid-mesh list (the old path re-flattened every shootable on
     // EVERY call — ballistics.targets() keeps the same content, cached)
-    return rc.intersectObjects(this.ballistics ? this.ballistics.targets() : weapon._solidTargets(), false).length === 0;
+    if (rc.intersectObjects(this.ballistics ? this.ballistics.targets() : weapon._solidTargets(), false).length > 0) return false;
+    // buildings the mesh test misses: a round never goes through a solid wall
+    return wallDistance(this.obstacles, x, y, z, dir.x, dir.y, dir.z, len) >= len - 0.25;
   },
   /** sprint / slide = DODGE: a moving target is hard to claw. Zombies ask
    *  this right before their strike lands; 'slide' evades more than 'sprint'. */
@@ -1398,6 +1402,8 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
     portFx?.update(dt, t, camera, renderer);
     world.lights.followPlayer(game.playerPos.x, game.playerPos.z);
     hud.setStats(game.kills, game.survived);
+    camera.getWorldDirection(_hdgV); hud.setHeading(Math.atan2(_hdgV.x, -_hdgV.z) * 57.29578);
+    hud.syncLoadout(weapon, game);
     hud.setDistrict(districtAt(game.playerPos.x, game.playerPos.z));
 
     // adaptive quality

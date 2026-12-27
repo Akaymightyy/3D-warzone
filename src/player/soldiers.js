@@ -107,19 +107,18 @@ export class Soldiers {
   /* --------------------------------------------- squad command chip + button */
   _buildChip() {
     const wrap = document.createElement('div');
-    wrap.style.cssText = 'position:fixed;left:calc(14px + env(safe-area-inset-left));top:52px;z-index:30;display:none;flex-direction:column;gap:5px;pointer-events:none';
+    wrap.className = 'sqwrap';
+    wrap.style.display = 'none';
     const label = document.createElement('div');
     label.id = 'squadChip';
-    label.style.cssText = 'background:rgba(8,12,10,.72);border:1px solid rgba(120,200,140,.5);color:#9fe0a8;'
-      + 'font:700 10px/1 system-ui;letter-spacing:.14em;padding:6px 9px;border-radius:3px;width:max-content';
+    label.className = 'sqchip';
     const btn = document.createElement('button');
     btn.id = 'squadCmd';
-    btn.style.cssText = 'background:rgba(8,12,10,.72);border:1px solid rgba(120,200,140,.5);color:#cfe8d2;'
-      + 'font:700 10px/1 system-ui;letter-spacing:.14em;padding:7px 9px;border-radius:3px;width:max-content;pointer-events:auto';
+    btn.className = 'sqcmd';
     btn.textContent = 'SQUAD: HOLD';
     btn.addEventListener('click', () => this.cycleCommand());
     wrap.append(label, btn);
-    document.body.appendChild(wrap);
+    (document.getElementById('lstack') || document.body).appendChild(wrap);
     this.chip = wrap;
     this.chipLabel = label;
     this.chipBtn = btn;

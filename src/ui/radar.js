@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 
 const RANGE = 45;        // metres to the rim
-const SIZE = 92;         // css px
+const SIZE = 112;        // css px (CoD-style rounded-square minimap)
 const DEAD = 3;
 const FIRE_PULSE_MS = 1200;   // a soldier who fired this recently blinks
 
@@ -50,16 +50,17 @@ export class Radar {
 
     // face
     g.save();
-    g.beginPath(); g.arc(R, R, R - 1, 0, Math.PI * 2); g.clip();
-    g.fillStyle = 'rgba(8,22,26,0.62)'; g.fillRect(0, 0, S, S);
-    g.strokeStyle = 'rgba(120,190,190,0.18)'; g.lineWidth = 1 * k;
-    for (const f of [0.34, 0.67]) { g.beginPath(); g.arc(R, R, (R - 2) * f, 0, Math.PI * 2); g.stroke(); }
+    const rr = 10 * k;
+    g.beginPath(); g.roundRect(1, 1, S - 2, S - 2, rr); g.clip();
+    g.fillStyle = 'rgba(10,14,16,0.72)'; g.fillRect(0, 0, S, S);
+    g.strokeStyle = 'rgba(255,255,255,0.10)'; g.lineWidth = 1 * k;
+    for (const f of [0.5]) { g.strokeRect(R - (R - 2) * f, R - (R - 2) * f, (R - 2) * f * 2, (R - 2) * f * 2); }
     g.beginPath(); g.moveTo(R, 2); g.lineTo(R, S - 2); g.moveTo(2, R); g.lineTo(S - 2, R); g.stroke();
 
     // view cone (the camera's field of view, pointing up)
     const half = THREE.MathUtils.degToRad(this.camera.fov * this.camera.aspect * 0.5);
     const wedge = Math.min(1.0, half);
-    g.fillStyle = 'rgba(90,200,190,0.10)';
+    g.fillStyle = 'rgba(255,255,255,0.11)';
     g.beginPath(); g.moveTo(R, R);
     g.arc(R, R, R - 2, -Math.PI / 2 - wedge, -Math.PI / 2 + wedge); g.closePath(); g.fill();
 
@@ -80,7 +81,8 @@ export class Radar {
       let v = dx * nfx + dz * nfz;                 // screen up
       let d = Math.hypot(u, v);
       let edge = false;
-      if (d > RANGE) { u *= RANGE / d; v *= RANGE / d; d = RANGE; edge = true; }
+      const mx = Math.max(Math.abs(u), Math.abs(v));
+      if (mx > RANGE) { u *= RANGE / mx; v *= RANGE / mx; edge = true; }
       const px = R + (u / RANGE) * (R - 5 * k);
       const py = R - (v / RANGE) * (R - 5 * k);
       const chase = z.state === 1 || z.state === 2;
@@ -146,8 +148,8 @@ export class Radar {
       const dx = p.x - pp.x, dz = p.z - pp.z;
       let u = dx * rx + dz * rz;
       let v = dx * nfx + dz * nfz;
-      const d = Math.hypot(u, v);
-      if (d > RANGE) { u *= RANGE / d; v *= RANGE / d; }
+      const mx = Math.max(Math.abs(u), Math.abs(v));
+      if (mx > RANGE) { u *= RANGE / mx; v *= RANGE / mx; }
       const px = R + (u / RANGE) * (R - 5 * k);
       const py = R - (v / RANGE) * (R - 5 * k);
       g.globalAlpha = Math.max(0.15, 1 - (pnow - p.t) / 1200);
@@ -157,11 +159,11 @@ export class Radar {
     g.globalAlpha = 1;
 
     // you
-    g.fillStyle = '#e8f2f0';
+    g.fillStyle = '#ffc43c';
     g.beginPath(); g.moveTo(R, R - 5 * k); g.lineTo(R + 3.6 * k, R + 4 * k); g.lineTo(R - 3.6 * k, R + 4 * k); g.closePath(); g.fill();
     g.restore();
 
-    g.strokeStyle = 'rgba(120,190,190,0.55)'; g.lineWidth = 1.5 * k;
-    g.beginPath(); g.arc(R, R, R - 1, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 2 * k;
+    g.beginPath(); g.roundRect(1, 1, S - 2, S - 2, 10 * k); g.stroke();
   }
 }

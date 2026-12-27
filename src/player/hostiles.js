@@ -20,6 +20,7 @@
  * distance-based update throttling, pooled tracers, zero allocations in
  * the hot path.
  */
+import { wallDistance } from './ballistics.js';
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { isWalkable } from '../world/nav.js';
@@ -392,16 +393,32 @@ export class Hostiles {
         ? { pos: p, eyeRel: true, crouch: !!this.game.controls?.crouched }
         : { pos: tgt.pos, footY: tgt.footY ?? (tgt.pos.y || 0), scale: 1 };
       const res = B.shot(muzzle, aim, rank.acc * 1.3, capsule);
+      // the tracer ends exactly where the round died (cover, target or sky)
       this._tracer(muzzle, res.end);
+      // far shots are less accurate: full accuracy inside 22 m, falling to 35 % at 110 m+
+      const flight = res.t;
+      const farMiss = flight > 22 && Math.random() > Math.max(0.35, 1 - (flight - 22) / 135);
       if (res.kind === 'hit') {
         if (isPlayer) {
-          const dist = Math.hypot(p.x - s.pos.x, p.z - s.pos.z);
-          // rounds lose bite with range; dodge was removed from the game
+          // sprinting / sliding makes you a hard target (no on-screen text, only a whoosh)
+          const dc = this.game.dodgeChance?.() || 0;
+          if (farMiss || (dc > 0 && Math.random() < dc)) { this.game.onDodge?.(); return; }
           const dmg = Math.max(1, Math.round(rank.dmg * this.dmgMult * 0.65
-            * (0.85 + Math.random() * 0.3) * (dist > 30 ? 0.8 : 1)));
+            * (0.85 + Math.random() * 0.3) * (flight > 30 ? 0.8 : 1)));
           this.game.damagePlayer(dmg, s.pos);
-        } else {
+        } else if (!farMiss) {
           this.game.soldiers?.damage(tgt, Math.round(rank.dmg * this.dmgMult * 0.9), s.pos);
+        }
+      } else if (isPlayer && res.kind === 'miss') {
+        // whizz-by: a round that flew past without touching a capsule
+        const dx = aim.x - muzzle.x, dz = aim.z - muzzle.z;
+        const l = Math.hypot(dx, dz) || 1;
+        const ux = dx / l, uz = dz / l;
+        const vx = p.x - muzzle.x, vz = p.z - muzzle.z;
+        const t = vx * ux + vz * uz;
+        if (t > 0.3) {
+          const perp = Math.hypot(vx - ux * t, vz - uz * t);
+          if (perp < 1.3) this.game.onDodge?.();   // the round cracked past the ear
         }
       }
     } else {
@@ -413,14 +430,18 @@ export class Hostiles {
       dir.y += (Math.random() - 0.5) * spread * 0.6;
       dir.z += (Math.random() - 0.5) * spread;
       dir.normalize();
-      this._tracer(muzzle, muzzle.clone().addScaledVector(dir, Math.min(dist + 6, 60)));
+      // the tracer stops at the first wall: no streaks drawn through buildings
+      const wd = wallDistance(this.game.obstacles, muzzle.x, muzzle.y, muzzle.z, dir.x, dir.y, dir.z, Math.min(dist + 6, 60));
+      this._tracer(muzzle, muzzle.clone().addScaledVector(dir, Math.min(dist + 6, 60, wd)));
       if (isPlayer && this.game.canReach(muzzle.x, muzzle.y, muzzle.z, aim)
           && this.game.canReach(s.pos.x, 1.5, s.pos.z, aim)) {
         const vx = p.x - muzzle.x, vz = p.z - muzzle.z;
         const t = vx * dir.x + vz * dir.z;
         if (t > 0.3 && t < 90) {
           const perp = Math.hypot(vx - dir.x * t, vz - dir.z * t);
-          if (perp < 0.62) this.game.damagePlayer(rank.dmg, s.pos);
+          const farMiss = t > 22 && Math.random() > Math.max(0.35, 1 - (t - 22) / 135);
+          if (perp < 0.62 && !farMiss) this.game.damagePlayer(rank.dmg, s.pos);
+          else if (perp < 1.3) this.game.onDodge?.();
         }
       }
     }
