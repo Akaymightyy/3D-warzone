@@ -276,7 +276,26 @@ export function wallDistance(obstacles, ox, oy, oz, dx, dy, dz, len) {
   let best = Infinity;
   for (let i = 0; i < obstacles.length; i++) {
     const o = obstacles[i], r = o.rect;
-    if (!r || o.low) continue;
+    if (o.low) continue;
+    if (!r) {
+      // round obstacles: cars, trucks, jeeps, crates, trunks. Big ones stand ~2.2 m, small ones ~1.4 m, so
+      // you can hide behind a car and a barrel-high thing covers a crouch but not a standing chest.
+      if (o.r === undefined || o.r < 0.45) continue;
+      const h = o.r >= 1.2 ? 2.2 : 1.4;
+      const cx = o.x - ox, cz = o.z - oz;
+      const horiz = dx * dx + dz * dz;
+      if (horiz < 1e-9) continue;
+      const tc = (cx * dx + cz * dz) / horiz;                 // closest approach along the ray (horizontal units)
+      const dist2 = cx * cx + cz * cz - tc * tc * horiz;
+      if (dist2 >= o.r * o.r) continue;
+      const half = Math.sqrt((o.r * o.r - dist2) / horiz);
+      const t0 = tc - half, t1 = tc + half;
+      if (t0 <= 0.02 || t0 > len) continue;                   // behind us, past the end, or the shooter is inside it
+      const yHit = oy + dy * t0;
+      if (yHit > h || yHit < -0.2) continue;                  // over the roof / under it
+      if (t0 < best) best = t0;
+      continue;
+    }
     let t0 = 0, t1 = len;
     if (Math.abs(dx) < 1e-6) { if (ox < r[0] || ox > r[2]) continue; }
     else { let a = (r[0] - ox) / dx, b = (r[2] - ox) / dx; if (a > b) { const c = a; a = b; b = c; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) continue; }
