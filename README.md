@@ -56,10 +56,15 @@ head scans, hunt sweeps toward the player's sector, advance to firing
 positions, cover seeking behind real obstacles, suppression fire on the last
 known spot, magazine management with visible reloads, trained flankers,
 per-rank hp/damage/speed difficulty tiers, GET-READY grace before first
-contact. Death removes them from the radar immediately.
+contact. Death removes them from the radar immediately. **Near-miss
+suppression**: your rounds slamming into cover beside an enemy — or cracking
+past his ear — flinch him, and sustained pressure breaks him off the firing
+line into cover (no damage dealt — suppression ≠ wounding).
 
-**Friendly squad** (`src/player/soldiers.js`) — follow, formation spacing,
-engage hostiles, duck under robot bolts, take cover under fire.
+**Friendly squad** (`src/player/soldiers.js`) — follow with a real wedge
+formation (each recruit owns a slot behind your facing: flankers, rear
+centre, wide pair), mutual body separation so nobody overlaps or stands on
+you, engage hostiles, duck under robot bolts, take cover under fire.
 
 **Game modes** — Zombie Survival waves (5 zombie variants + hunters + brutes
 + dragon boss), SOLDIER COMBAT (hostile military squads + killbots), and 11
@@ -99,7 +104,16 @@ auto-rigged), battle pass tiers, daily challenges, rank XP.
 **Sound** — small CC0 sample set (`public/sfx/`, 43 files) blended with
 WebAudio synth fallbacks: per-weapon gunshots, reloads, bolt cycles, dry fire,
 impacts, footsteps, zombie groans/screams, robot servos, explosions, engine +
-rotor loops, storm ambience.
+rotor loops, storm ambience. **Everything an NPC does is audible-positioned**:
+their gunshots, footsteps and screams attenuate with distance, darken through
+a lowpass and stereo-pan toward the source; past earshot they are honest
+silences. Grenades and rockets alert squads and the horde at the blast site.
+
+**Asset pipeline extras** — USDZ inspection + conversion tooling
+(`scripts/inspect_usdz.py`, `scripts/usdz_to_glb.py`) with an in-engine
+gltf-loader QC (`scripts/qc_usdz_glb.mjs`); see
+`assets-src/uploads-2026-12/WAREHOUSE_EVALUATION.md` for the evaluated
+warehouse/robot conversions (not integrated — licence + approval gate).
 
 ---
 
@@ -187,13 +201,31 @@ Measured in-browser (`renderer.info`), static world batched by `merge.js`:
 - **AI LOD** — far zombies think at 4 Hz; soldier skeletons update at half
   rate past 55 m while their brains stay full-rate.
 - **Pooled everything** — tracers, sparks, dust, decals, rockets, blood,
-  robot bolts: zero per-shot allocation.
+  robot bolts: zero per-shot allocation. Verified by `scripts/qc_perf.mjs`:
+  20 hostile kills + 40 shots + 3 explosions leave the geometry/texture pools
+  exactly at baseline (no leak).
 - **One shadow light** per scene, tight frustum following the player; zombie
   shadows off on mobile tiers.
 - **Adaptive quality** — 3 tiers + AUTO (shadow size, pixel ratio, caps,
   smoke budget, vegetation density), switched by smoothed FPS.
 - **PWA** — installable; the build writes a hashed precache manifest so
   phones can play offline.
+
+## Verification suite
+
+Deterministic QC probes (Playwright against the dev server; the sandbox
+renders ~1 fps, so the probes drive game logic with fixed timesteps):
+
+| probe | verifies |
+| --- | --- |
+| `scripts/qc_zombie.js` | waves, melee damage, pickups, truck, 7 guns, death/respawn (10 checks) |
+| `scripts/qc_player_cover.mjs` | rect walls stop player bullets, vehicle world colliders, LOS parity |
+| `scripts/qc_suppress.mjs` | NPC gunfire distance+pan wiring, near-miss suppression → cover, no damage |
+| `scripts/qc_formation.mjs` | squad wedge slots, pairwise separation, no follower on the player |
+| `scripts/qc_audio6.mjs` | NPC footsteps + screams attenuate/pan, silent past earshot |
+| `scripts/qc_perf.mjs` | draw calls, pool bounds, spawn/kill/prune churn leak check |
+| `scripts/qc_usdz_glb.mjs` | converted GLBs parse in the game's three r170 loader |
+| `server/test.mjs` (`npm test` in `server/`) | 41-check two-client co-op + deathmatch suite: server-owned damage (spam/cheats rejected), respawn timing, spawn protection, kill limit, rematch, reconnect with score preserved |
 
 ---
 
