@@ -326,7 +326,7 @@ export class Weapon {
     this.audio[def.sound]();
     this.hud.setAmmo(st.mag, st.reserve);
     this.hud.flashCrosshair();
-    this.game.onGunshot();                      // zombies hear it
+    this.game.onGunshot(true);                  // zombies hear it (true = real bullet: drives the body's shot clip)
 
     // co-op: everyone else sees this shot (tracer from my gun, muffled by distance)
     if (window.__online?.running?.()) {
@@ -622,6 +622,10 @@ export class Weapon {
     t.mesh.visible = true;
     t.life = 0.07;
   }
+
+  /** public entry for AI ballistics: pooled sparks/dust/decal on whatever
+   *  cover just ate an AI round (same pools the player's shots use) */
+  spawnImpactAt(point, normal, object) { this._spawnImpact(point, normal, object); }
 
   _spawnImpact(point, normal, object) {
     const s = this.sparks.find((x) => x.life <= 0) || this.sparks[0];

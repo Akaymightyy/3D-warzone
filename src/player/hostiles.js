@@ -40,6 +40,22 @@ export const RANKS = {
   boss:    { hp: 620, acc: 0.011, dmg: 15, speed: 3.6, detect: 44, pay: 300, mag: 20, cd: 0.5,  name: 'FIELD COMMANDER' }
 };
 
+/**
+ * combat roles — five trainable doctrines, mixed inside every squad so the
+ * player meets a force that pushes, pins, flanks and holds, never fourteen
+ * clones of the same behaviour. Rank still owns hp/damage; role owns how he
+ * fights: when to close distance, when to hold, how much he flanks and
+ * how long his trigger bursts run.
+ */
+export const ROLES = {
+  rifleman: { label: 'RIFLEMAN',  advTo: 11, flank: 0.35, sprint: 1.0,  keepMin: 6,  keepMax: 15, burst: 2, sup: 0.5 },
+  assault:  { label: 'ASSAULT',   advTo: 7,  flank: 0.2,  sprint: 1.42, keepMin: 3,  keepMax: 9,  burst: 3, sup: 0.25 },
+  support:  { label: 'SUPPORT',   advTo: 16, flank: 0.12, sprint: 1.0,  keepMin: 12, keepMax: 24, burst: 5, sup: 0.85 },
+  flanker:  { label: 'FLANKER',   advTo: 10, flank: 0.95, sprint: 1.35, keepMin: 5,  keepMax: 12, burst: 2, sup: 0.2 },
+  marksman: { label: 'MARKSMAN',  advTo: 21, flank: 0.08, sprint: 1.0,  keepMin: 14, keepMax: 28, burst: 1, sup: 0.15 }
+};
+const ROLE_POOL = ['rifleman', 'rifleman', 'rifleman', 'assault', 'assault', 'support', 'flanker', 'marksman'];   // weighted draw
+
 const MAX_HOSTILES = 14;     // perf budget (phones included)
 
 /* pooled tracer streaks (same look as the allies — muzzle flash reads the same) */
@@ -69,6 +85,7 @@ export class Hostiles {
     this.tracers = buildTracers(this.scene);
     this._v = new V();
     this._v2 = new V();
+    this._v3 = new V();
     this._ma = null; this._mb = null; this._mc = null;
     this._uid = 1;
     this.diffMult = 1;           // hp multiplier from the difficulty tier
@@ -120,6 +137,8 @@ export class Hostiles {
       o.material = Array.isArray(o.material) ? o.material.map(dye) : dye(o.material);
     });
     const hp = Math.round(rank.hp * this.diffMult * (opts.hpMult || 1));
+    const role = ROLES[opts.role] ? opts.role
+      : (opts.rank === 'boss' ? 'support' : ROLE_POOL[(Math.random() * ROLE_POOL.length) | 0]);
     const s = {
       id: this._uid++,
       body,
@@ -129,6 +148,7 @@ export class Hostiles {
       hp,
       maxHp: hp,
       rank: opts.rank || 'regular',
+      role,                          // rifleman | assault | support | flanker | marksman
       state: STATE.HOLD,
       post: new V(x, 0, z),          // the sector he starts holding
       moveTgt: null,
@@ -148,7 +168,11 @@ export class Hostiles {
       anim: null,
       _useBaked: false,
       _flankCd: 6 + Math.random() * 6,
-      _advanceCd: 4 + Math.random() * 5
+      _advanceCd: 4 + Math.random() * 5,
+      _patrolT: 0.5 + Math.random() * 1.5,   // patrol clock (HOLD doctrine)
+      _patrolX: 0, _patrolZ: 0,
+      _scanT: 0, _scanDir: 1,                // head-scan while paused on patrol
+      _noLosT: 0                             // how long the contact has been broken
     };
     body.position.set(x, 0, z);
     body.rotation.y = s.yaw + Math.PI;
@@ -290,7 +314,13 @@ export class Hostiles {
       if (dy > 1.15) return false;                       // ~132° cone
     }
     if (this._losBlocked(this._v.set(s.pos.x, 1.4, s.pos.z), this._v2.set(p.x, 1.5, p.z))) return false;
-    return true;
+    // real line of sight (walls, buildings, containers), refreshed ~3x a second per soldier
+    s._losT = (s._losT ?? 0) - 1 / 60;
+    if (s._losT <= 0 || s._losOk === undefined) {
+      s._losT = 0.33;
+      s._losOk = this.game.canReach ? this.game.canReach(s.pos.x, 1.5, s.pos.z, this._v2.set(p.x, 1.5, p.z)) : true;
+    }
+    return s._losOk;
   }
 
   /** pick the closest visible allied soldier (targets when the player is hidden) */
@@ -334,48 +364,64 @@ export class Hostiles {
     return out.copy(da > db ? a : b);
   }
 
-  /** one aimed shot at the current target (player or ally) with rank spread */
+  /**
+   * one aimed shot at the current target (player or ally).
+   * The round is a REAL ray resolved by Ballistics: cover between muzzle and
+   * target stops it (impact FX on the car/wall/sandbag), torso/head capsules
+   * catch it when the line is clear, and the tracer ends exactly where the
+   * round dies — the visual and the damage can never disagree.
+   */
   _shoot(s, rank) {
     const tgt = s.target;
     if (!tgt) return;
     const isPlayer = tgt === 'player';
     const p = isPlayer ? this.game.playerPos : tgt.pos;
-    const aimY = isPlayer ? (this.game.controls?.position?.y ?? 1.6) : 1.35;
     const muzzle = this._gunMuzzle(s, this._v);
-    const aim = this._v2.set(p.x, aimY, p.z);
-    const dir = aim.clone().sub(muzzle);
-    const dist = dir.length();
-    dir.normalize();
-    dir.x += (Math.random() - 0.5) * rank.acc;
-    dir.y += (Math.random() - 0.5) * rank.acc * 0.6;
-    dir.z += (Math.random() - 0.5) * rank.acc;
-    dir.normalize();
+    // centre mass: chest of the target. When contact is broken the soldier
+    // lays fire on the LAST KNOWN spot (suppression) — he never magically
+    // tracks you through a wall; only a ray that physically reaches a
+    // capsule can still hurt (walked into the line of fire = fair).
+    const known = (isPlayer && s._fireLosOk === false) ? (s.threat || p) : p;
+    const aimY = isPlayer ? Math.max(0.6, p.y - 0.7) : 1.1;
+    const aim = this._v2.set(known.x, aimY, known.z);
+    s._fireT = performance.now();                 // radar firing pulse
     this.audio.gunshot?.();
-    this._tracer(muzzle, muzzle.clone().addScaledVector(dir, Math.min(dist + 6, 60)));
-    if (isPlayer) {
-      // ray-vs-player: perpendicular distance of the player from the ray
-      const vx = p.x - muzzle.x, vy = aimY - muzzle.y, vz = p.z - muzzle.z;
-      const t = vx * dir.x + vy * dir.y + vz * dir.z;
-      if (t > 0.3 && t < 90 && this.game.canReach(muzzle.x, muzzle.y, muzzle.z, aim)) {
-        const perp = Math.hypot(vx - dir.x * t, vz - dir.z * t);
-        if (perp < 0.62) {                              // soldiers are smaller than zombies
-          // sprinting / sliding makes you a hard target (bullets: a bit lower odds than zombie claws)
-          const dd = this.game.dodgeState?.();
-          if (dd && Math.random() < (dd === 'slide' ? 0.65 : 0.45)) { this.game.onDodge?.(); }
-          else {
-            const dmg = Math.round(rank.dmg * this.dmgMult * (0.85 + Math.random() * 0.3));
-            this.game.damagePlayer(dmg, s.pos);
-          }
-        } else if (perp < 1.3 && Math.random() < 0.3) {
-          this.game.hud?.notify?.('CLOSE ONE');          // round cracked past the ear
+    const B = this.game.ballistics;
+    if (B) {
+      const capsule = isPlayer
+        ? { pos: p, eyeRel: true, crouch: !!this.game.controls?.crouched }
+        : { pos: tgt.pos, footY: tgt.footY ?? (tgt.pos.y || 0), scale: 1 };
+      const res = B.shot(muzzle, aim, rank.acc * 1.3, capsule);
+      this._tracer(muzzle, res.end);
+      if (res.kind === 'hit') {
+        if (isPlayer) {
+          const dist = Math.hypot(p.x - s.pos.x, p.z - s.pos.z);
+          // rounds lose bite with range; dodge was removed from the game
+          const dmg = Math.max(1, Math.round(rank.dmg * this.dmgMult * 0.65
+            * (0.85 + Math.random() * 0.3) * (dist > 30 ? 0.8 : 1)));
+          this.game.damagePlayer(dmg, s.pos);
+        } else {
+          this.game.soldiers?.damage(tgt, Math.round(rank.dmg * this.dmgMult * 0.9), s.pos);
         }
       }
     } else {
-      // shot at an allied soldier (they can be hurt and killed)
-      const t = (p.x - muzzle.x) * dir.x + (p.z - muzzle.z) * dir.z;
-      if (t > 0.3) {
-        const perp = Math.hypot(p.x - muzzle.x - dir.x * t, p.z - muzzle.z - dir.z * t);
-        if (perp < 0.7) this.game.soldiers?.damage(tgt, Math.round(rank.dmg * this.dmgMult * 0.9), s.pos);
+      // legacy fallback (ballistics not constructed yet — first frames only)
+      const dir = aim.clone().sub(muzzle);
+      const dist = dir.length(); dir.normalize();
+      const spread = rank.acc * 1.3;
+      dir.x += (Math.random() - 0.5) * spread;
+      dir.y += (Math.random() - 0.5) * spread * 0.6;
+      dir.z += (Math.random() - 0.5) * spread;
+      dir.normalize();
+      this._tracer(muzzle, muzzle.clone().addScaledVector(dir, Math.min(dist + 6, 60)));
+      if (isPlayer && this.game.canReach(muzzle.x, muzzle.y, muzzle.z, aim)
+          && this.game.canReach(s.pos.x, 1.5, s.pos.z, aim)) {
+        const vx = p.x - muzzle.x, vz = p.z - muzzle.z;
+        const t = vx * dir.x + vz * dir.z;
+        if (t > 0.3 && t < 90) {
+          const perp = Math.hypot(vx - dir.x * t, vz - dir.z * t);
+          if (perp < 0.62) this.game.damagePlayer(rank.dmg, s.pos);
+        }
       }
     }
   }
@@ -554,35 +600,87 @@ export class Hostiles {
         }
       }
 
-      /* ---- shooting ---- */
+      /* ---- shooting: raise the weapon, fire real bursts, respect the mag ---- */
       s.shotCd -= dt;
-      if (s.target && s.shotCd <= 0 && s.reloadT <= 0) {
-        const tp = s.target === 'player' ? p : s.target.pos;
+      // fresh line-of-fire verdict ~3x/s: aimed fire when the ray is clear,
+      // blind suppression on the last known spot when it is not
+      if (s.target) {
+        s._fireLosT = (s._fireLosT ?? 0) - dt;
+        if (s._fireLosT <= 0) {
+          s._fireLosT = 0.3;
+          const tp = s.target === 'player' ? p : s.target.pos;
+          s._fireLosOk = this.game.canReach(s.pos.x, 1.5, s.pos.z, this._v3.set(tp.x, 1.4, tp.z));
+        }
+      }
+      if (s.target && s.shotCd <= 0 && s.reloadT <= 0 && s.mag > 0) {
+        const los = s._fireLosOk !== false;
+        const tp = los ? (s.target === 'player' ? p : s.target.pos) : (s.threat || p);
         const ty = Math.atan2(tp.x - s.pos.x, tp.z - s.pos.z);
         let dy = ty - s.yaw;
         dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         const facing = Math.abs(dy) <= 0.3;
         if (!facing) { s.yaw += dy * Math.min(1, 7 * dt); s.shotCd = 0.08; }
         else {
+          const role = ROLES[s.role] || ROLES.rifleman;
           s.yaw += dy * 0.6;
-          if (s._useBaked && s.anim && s.gSpeed < 0.35) s.anim.shoot();
+          const moving = s.gSpeed > 0.35;
+          // fire while moving: the upper-body shot rides over the legs;
+          // standing shots play the full-body clip
+          if (s._useBaked && s.anim) {
+            if (moving && s.anim.shootMove) s.anim.shootMove();
+            else s.anim.shoot();
+          }
           s.mag--;
           this._shoot(s, rank);
           if (s.mag <= 0) { s.mag = rank.mag; s.reloadT = 2.3; if (s._useBaked && s.anim) s.anim.reload(); }
-          s.shotCd = rank.cd * (s.burst > 0 ? 0.28 : 1) * (0.85 + Math.random() * 0.3);
-          s.burst = s.burst > 0 ? s.burst - 1 : (Math.random() < (s.rank === 'elite' || s.rank === 'boss' ? 0.5 : 0.22) ? 2 : 0);
+          s.shotCd = rank.cd * (s.burst > 0 ? 0.28 : 1) * (los ? 1 : 1.8) * (0.85 + Math.random() * 0.3);
+          // role-driven burst length; suppression bursts stretch with role.sup
+          const roll = Math.random() < (s.rank === 'elite' || s.rank === 'boss' ? 0.5 : 0.22 + role.sup * 0.2);
+          s.burst = s.burst > 0 ? s.burst - 1
+            : (roll ? (los ? role.burst : Math.round(role.burst * role.sup) + 1) : 0);
         }
+      } else if (s.target && s.mag <= 0 && s.reloadT <= 0) {
+        s.mag = rank.mag; s.reloadT = 2.3;
+        if (s._useBaked && s.anim) s.anim.reload();
       }
 
       /* ---- movement doctrine ---- */
       let moved = false, speed = rank.speed;
+      const role = ROLES[s.role] || ROLES.rifleman;
       if (s.state === STATE.HOLD) {
-        // stand the post, face the last threat direction if any
-        if (s.threat) {
+        if (s.threat && s.alertT > 0) {
+          // stand the post, face the last threat direction if any
           const ty = Math.atan2(s.threat.x - s.pos.x, s.threat.z - s.pos.z);
           let dy = ty - s.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
           s.yaw += dy * Math.min(1, 3 * dt);
         } else {
+          /* patrol doctrine: a soldier who has never made contact walks a
+           * lazy loop around his post — pauses, scans, moves on. Never a
+           * statue; never the same pattern twice (random ring + random
+           * pause lengths per soldier). */
+          s._patrolT -= dt;
+          if (s._patrolX) {
+            moved = this._step(s, s._patrolX, s._patrolZ, rank.speed * 0.55, dt);
+            if (!moved || Math.hypot(s._patrolX - s.pos.x, s._patrolZ - s.pos.z) < 0.5) {
+              s._patrolX = 0; s._patrolZ = 0;
+              s._patrolT = 1.6 + Math.random() * 2.6;
+              s._scanT = 2 + Math.random() * 1.5;
+              s._scanDir = Math.random() < 0.5 ? 1 : -1;
+            }
+          } else if (s._scanT > 0) {
+            s._scanT -= dt;
+            s.yaw += s._scanDir * 1.1 * dt;          // look around while paused
+          } else if (s._patrolT <= 0) {
+            for (let pi = 0; pi < 6; pi++) {          // next patrol spot on a ring around the post
+              const a = Math.random() * Math.PI * 2;
+              const rr = 2.2 + Math.random() * 4;
+              const px = s.post.x + Math.cos(a) * rr, pz = s.post.z + Math.sin(a) * rr;
+              if (isWalkable(px, pz) && !insideRect(this.game.obstacles, px, pz, 0.6)) {
+                s._patrolX = px; s._patrolZ = pz; break;
+              }
+            }
+            if (!s._patrolX) s._patrolT = 2 + Math.random() * 2;
+          }
           // hunting doctrine: the squad is the attacking force — sweep toward
           // the player's sector until contact (never camps forever)
           if (this.calmT > 0) { s._huntCd = Math.max(s._huntCd ?? 0, 2); } // no sweeping during grace
@@ -600,6 +698,11 @@ export class Hostiles {
         }
       } else if (s.state === STATE.COVER) {
         s.coverT -= dt;
+        // top the magazine up behind the obstacle before re-engaging
+        if (s.mag < rank.mag * 0.45 && s.reloadT <= 0 && s.mag > 0) {
+          s.reloadT = 2.3;
+          if (s._useBaked && s.anim) s.anim.reload();
+        }
         if (!s._coverSpot) s._coverSpot = this._pickCover(s);
         if (s._coverSpot && s._coverSpot.distanceTo(s.pos) > 0.8) {
           moved = this._step(s, s._coverSpot.x, s._coverSpot.z, rank.speed * 1.25, dt);
@@ -613,28 +716,65 @@ export class Hostiles {
         // swing wide around the contact, then re-engage
         const fl = s._flankTgt;
         if (fl && Math.hypot(fl.x - s.pos.x, fl.z - s.pos.z) > 1.2) {
-          moved = this._step(s, fl.x, fl.z, rank.speed * 1.15, dt);
+          moved = this._step(s, fl.x, fl.z, rank.speed * role.sprint, dt);
         } else {
           s.state = STATE.COMBAT; s.flanker = false; s._flankTgt = null;
         }
       } else if (s.state === STATE.ADVANCE || s.state === STATE.COMBAT) {
-        // pressure the contact: advance to a firing position ~12 m out
-        if (s._advanceCd <= 0 && s.threat) {
+        const tgtPos = s.target === 'player' ? p : (s.target ? s.target.pos : s.threat);
+        const contactD = tgtPos ? Math.hypot(tgtPos.x - s.pos.x, tgtPos.z - s.pos.z) : 99;
+        // keep-distance roles (support/marksman) back off when the contact
+        // closes inside their comfort band — they fight from range
+        if (tgtPos && contactD < role.keepMin && s._fireLosOk !== false) {
+          s._backCd = (s._backCd ?? 0) - dt;
+          if (s._backCd <= 0) {
+            s._backCd = 1.4;
+            const ax = s.pos.x - tgtPos.x, az = s.pos.z - tgtPos.z;
+            const al = Math.hypot(ax, az) || 1;
+            const bx = s.pos.x + (ax / al) * (role.keepMax - contactD);
+            const bz = s.pos.z + (az / al) * (role.keepMax - contactD);
+            s.moveTgt = isWalkable(bx, bz) && !insideRect(this.game.obstacles, bx, bz, 0.6)
+              ? new V(bx, 0, bz) : null;
+          }
+        }
+        // broken contact for over a second: push to the LAST KNOWN spot and
+        // search it (investigation, not magic tracking)
+        s._noLosT = (s.target && s._fireLosOk === false) ? s._noLosT + dt : 0;
+        if (s._noLosT > 1.2 && s.threat && !s.hunting) {
+          if (!s.moveTgt || !s._investigating) {
+            s.moveTgt = isWalkable(s.threat.x, s.threat.z)
+              && !insideRect(this.game.obstacles, s.threat.x, s.threat.z, 0.6)
+              ? new V(s.threat.x, 0, s.threat.z) : null;
+            s._investigating = !!s.moveTgt;
+            if (!s.moveTgt) s._noLosT = 0;           // unreachable spot: stop trying
+          }
+        } else if (s._advanceCd <= 0 && s.threat) {
+          // pressure the contact: advance to a firing position per role range
           s._advanceCd = 4 + Math.random() * 5;
-          const d = Math.hypot(s.threat.x - s.pos.x, s.threat.z - s.pos.z);
-          if (d > 12) {
-            const k = (d - 10) / d;
-            const tx = s.pos.x + (s.threat.x - s.pos.x) * k;
-            const tz = s.pos.z + (s.threat.z - s.pos.z) * k;
+          if (contactD > role.advTo) {
+            const k = (contactD - Math.max(6, role.advTo - 2)) / contactD;
+            const tx = s.pos.x + (tgtPos.x - s.pos.x) * k;
+            const tz = s.pos.z + (tgtPos.z - s.pos.z) * k;
             s.moveTgt = isWalkable(tx, tz) ? new V(tx, 0, tz) : null;
+            s._investigating = false;
           } else s.moveTgt = null;
         }
         if (s.moveTgt && Math.hypot(s.moveTgt.x - s.pos.x, s.moveTgt.z - s.pos.z) > 0.9) {
-          moved = this._step(s, s.moveTgt.x, s.moveTgt.z, rank.speed, dt);
+          // short sprint bursts when the gap is long (assault closes fastest)
+          const sprint = contactD > 16 ? role.sprint : 1.0;
+          moved = this._step(s, s.moveTgt.x, s.moveTgt.z, rank.speed * sprint, dt);
         } else {
           s.moveTgt = null;
-          // hunt sweep arrived without contact: back to hold, re-hunt shortly
-          if (s.state === STATE.ADVANCE && s.hunting) { s.state = STATE.HOLD; s._huntCd = 1.2 + Math.random(); }
+          if (s._investigating) {
+            // arrived at the last known position: sweep the area, then hold
+            s._investigating = false;
+            s._scanT = 2.5; s._scanDir = Math.random() < 0.5 ? 1 : -1;
+            s.state = STATE.HOLD;
+            s._huntCd = 3 + Math.random() * 3;
+          } else if (s.state === STATE.ADVANCE && s.hunting) {
+            // hunt sweep arrived without contact: back to hold, re-hunt shortly
+            s.state = STATE.HOLD; s._huntCd = 1.2 + Math.random();
+          }
         }
         // squad radio: become the flanker when the pick lands on you
         if (s.flanker && !s._flankTgt && s.threat) {
@@ -647,12 +787,16 @@ export class Hostiles {
         }
       }
 
-      /* ---- squad flank pick (leader behaviour, cheap) ---- */
+      /* ---- squad flank pick (leader behaviour, cheap; trained flankers
+       *      volunteer first, everyone else by role chance) ---- */
       if (s._flankCd <= 0 && s.state === STATE.COMBAT && s.threat) {
         s._flankCd = 8 + Math.random() * 6;
         let mate = null;
         for (const q of this.squads) {
-          if (q !== s && q.state === STATE.COMBAT && !q.flanker && q.pos.distanceTo(s.pos) < 24) { mate = q; break; }
+          if (q === s || q.state !== STATE.COMBAT || q.flanker || q.pos.distanceTo(s.pos) > 24) continue;
+          const qr = ROLES[q.role] || ROLES.rifleman;
+          if (qr.flank > 0.6) { mate = q; break; }          // a trained flanker always takes the job
+          if (!mate && Math.random() < qr.flank) mate = q;
         }
         if (mate) mate.flanker = true;
       }
@@ -665,11 +809,18 @@ export class Hostiles {
         s.anim.update(farAnim);
         if (!s.anim.busy) {
           const g = moved ? speed : 0;
-          const crouched = s.state === STATE.COVER && speed === 0;
+          const crouched = (s.state === STATE.COVER && speed === 0)
+            || (s.role === 'marksman' && !moved && !!s.target && distP > 15 && s.reloadT <= 0);
           if (g < 0.35 && s.target && distP < 45 && s.reloadT <= 0 && !crouched) {
             s.anim.play('aim', { fade: 0.16 });
+            s.anim.aimHold?.(false);
           } else {
             s.anim.locomotion(g, { crouch: crouched, walkTop: 2.4, runTop: 5.8 });
+            // advancing with a live contact: keep the weapon shouldered
+            // (upper-body aim over the legs — never stomps a mid-play shot)
+            if (!s.anim.uBusy) {
+              s.anim.aimHold(!!(s.target && s._fireLosOk !== false && g >= 0.35 && distP < 45));
+            }
           }
         }
         s.body.userData.aimArms?.(s.anim.armIKW);   // hands follow the clip while it owns the arms

@@ -68,6 +68,7 @@ export class Truck {
     this.obj = obj;
     this.scene.add(obj);
     this.game.shootables.push(obj);
+    this.game.invalidateBallistics?.();   // new solid cover in the world
 
     // roof-mounted gun (best effort: the truck still works without it)
     try {

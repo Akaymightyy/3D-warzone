@@ -28,6 +28,7 @@ import { GamepadInput } from './player/gamepad.js';
 import { applyControlLayout } from './ui/controls-editor.js';
 import { createSupplies } from './player/supplies.js';
 import { createGrenades } from './player/grenades.js';
+import { Ballistics } from './player/ballistics.js';
 import { createOperators } from './ui/operators.js';
 import { createSoldierSelect } from './ui/soldiers-ui.js';
 import { operatorPerks, loadOpState, saveOpState, OPERATORS, OP_EVENT } from './ui/opview.js';
@@ -106,9 +107,12 @@ const game = {
   survived: 0,                  // seconds
   dead: false,
   paused: false,
+  _lastShotAt: 0,               // last loud noise (bullets AND grenade blasts) — AI ears
+  _firedAt: 0,                  // last real bullet — drives the body's shot clip (tps.js)
   playerPos: controls_pos(),
   obstacles: [],                // world obstacles + effects (shared with AI)
   shootables: [],               // set by buildWorld
+  ballistics: null,             // AI bullet authority (one ray for damage + tracer + FX)
   zombieMgr: null,
   truck: null,
   driveVeh: null,               // active drivable (truck or HMMWV)
@@ -119,11 +123,14 @@ const game = {
       ? this.zombieMgr.zombies.filter((z) => z.active && z.state !== 3)
       : [];
   },
-  onGunshot() {
+  onGunshot(bullet = false) {
     this.zombieMgr?.alert(this.playerPos);
     this.robots?.alert(this.playerPos);
     this.hostiles?.alert?.(this.playerPos);   // enemy squads hear it too
     this._lastShotAt = performance.now();
+    // only a real bullet drives the body's shot animation — a grenade blast
+    // also calls onGunshot (noise) and must not replay the rifle pose (tps.js)
+    if (bullet) this._firedAt = this._lastShotAt;
   },
   robotTargets() { return this.robots?.targets() || []; },
   robotHit(r, amount, point, head) { return this.robots ? this.robots.damage(r, amount, point, head) : false; },
@@ -219,21 +226,38 @@ const game = {
     const len = dir.length();
     if (len < 0.8) return true;
     dir.divideScalar(len);
+    // buildings / big containers are 2D obstacle rectangles too, and not every prop is a raycast target:
+    // a segment through one of those (unless an end sits inside it) is blocked
+    const obs = game.obstacles;
+    if (obs) {
+      for (const o of obs) {
+        const r = o.rect;
+        if (!r || (r[2] - r[0]) * (r[3] - r[1]) < 6) continue;
+        const inA = x > r[0] && x < r[2] && z > r[1] && z < r[3];
+        const inB = to.x > r[0] && to.x < r[2] && to.z > r[1] && to.z < r[3];
+        if (inA || inB) continue;
+        let t0 = 0, t1 = 1;
+        const dx = to.x - x, dz = to.z - z;
+        for (const [p, q, lo, hi] of [[dx, x, r[0], r[2]], [dz, z, r[1], r[3]]]) {
+          if (Math.abs(p) < 1e-9) { if (q < lo || q > hi) { t0 = 2; break; } continue; }
+          let a = (lo - q) / p, b = (hi - q) / p;
+          if (a > b) [a, b] = [b, a];
+          t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+          if (t0 > t1) break;
+        }
+        if (t0 <= t1) return false;
+      }
+    }
     const rc = new THREE.Raycaster(new THREE.Vector3(x, y, z), dir, 0.05, len - 0.25);
-    return rc.intersectObjects(weapon._solidTargets(), false).length === 0;
+    // cached solid-mesh list (the old path re-flattened every shootable on
+    // EVERY call — ballistics.targets() keeps the same content, cached)
+    return rc.intersectObjects(this.ballistics ? this.ballistics.targets() : weapon._solidTargets(), false).length === 0;
   },
   /** sprint / slide = DODGE: a moving target is hard to claw. Zombies ask
    *  this right before their strike lands; 'slide' evades more than 'sprint'. */
-  dodgeState() {
-    const ms = controls?.moveState;
-    if (!ms) return null;
-    if (ms.sliding) return 'slide';
-    if (ms.sprinting) return 'sprint';
-    return null;
-  },
-  onDodge() {
-    hud.notify('DODGED');
-  },
+  // the dodge mechanic was removed: running no longer dodges anything and nothing shows "DODGED"
+  dodgeState() { return null; },
+  onDodge() {},
   damagePlayer(dmg, src, kind = 'bullet') {
     if (this.dead || this.mode === 'drive' || this.mode === 'heli') return;
     this._lastHurtT = this.survived;             // shield + health regen clocks restart
@@ -433,6 +457,8 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   }, loader);
   game.shootables = world.shootables;
   game.obstacles = world.obstacles;
+  game.ballistics = new Ballistics(game);   // after shootables/obstacles exist
+  game.invalidateBallistics = () => game.ballistics?.invalidate();
   if (zoneRt?.extras) {
     hud.setProgress(0.5, 'raising the structures...');
     zoneRt.extras(scene, world.shootables, game.obstacles);
@@ -534,7 +560,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
         y: (p.state.y ?? 1.7) - 1.7,          // storey foot height for vertical maps
         ry: p.state.yaw, hp: p.hp, kills: p.kills, weapon: p.weapon,
         alive: p.alive, mode: p.state.anim || 'walk',
-        sh: p.state.sh,                       // shield % for the remote bubble (display-only)
+        sh: p.state.sh, so: p.state.so,       // shield % + ON flag for the remote bubble (display-only)
         op: p.op, sld: p.sld                  // soldier identity travels with the player record
       })));
     }
@@ -767,6 +793,9 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   hud.onCamToggle = () => tps.toggle();
   window.__tps = tps;
   addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat) tps.toggle(); });
+  // ENERGY SHIELD is manual: T key / SHIELD button / pad BACK
+  hud.onShield = () => game.shield?.toggle();
+  addEventListener('keydown', (e) => { if (e.code === 'KeyT' && !e.repeat && !e.ctrlKey && !/INPUT|TEXTAREA/.test(e.target?.tagName || '') && !game.dead) game.shield?.toggle(); });
 
   hud.setProgress(0.62, 'staging ammunition...');
   pickups = new AmmoPickups({ scene, game, audio }, loader);
@@ -1202,7 +1231,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   if (import.meta.env.DEV) window.__dbg = { game, controls, houses, hud }; window.__r = renderer;   // dev probe
 
   // debug hook
-  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, hud, THREE, lockon, nav: { isWalkable, isRoad, districtAt }, heights: { heightStats, groundAt, nearestStair, snapY }, get avatars() { return avatars; } };
+  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, hud, THREE, lockon, nav: { isWalkable, isRoad, districtAt }, heights: { heightStats, groundAt, nearestStair, snapY }, get ballistics() { return game.ballistics; }, get avatars() { return avatars; } };
 
   /* ----------------------------------------------------------- loop */
   const clock = new THREE.Clock();
@@ -1354,7 +1383,8 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
       MP.mpTick({
         x: coop.x, y: camera.position.y, z: coop.z, yaw: coop.ry,
         anim: animState(),   // full pose set: down/nade/jump/slide/melee/reload/cwalk/crouch/sprint/run/aim/idle
-        sh: Math.round(game.shield?.ep ?? 100)   // shield % travels with the state feed (display-only)
+        sh: Math.round(game.shield?.ep ?? 100),   // shield % travels with the state feed (display-only)
+        so: game.shield?.on ? 1 : 0
       });
     }
     game.shield?.update(dt);

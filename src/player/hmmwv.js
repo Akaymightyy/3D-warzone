@@ -120,6 +120,7 @@ export class HMMWVs {
     obj.position.z = h.pos.z;
     this.scene.add(obj);
     this.game.shootables.push(obj);
+    this.game.invalidateBallistics?.();   // new solid cover in the world
     this.saveHome(h);
     this.vehicles.push(h);
     if (this.game.obstacles?.length) this._settle(h);   // never park inside dressing

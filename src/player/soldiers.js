@@ -464,7 +464,35 @@ export class Soldiers {
   _shoot(s, z, dt) {
     const muzzle = this._gunMuzzle(s, this._v)
       || this._v.set(s.pos.x + Math.sin(s.yaw) * 0.35, 1.42, s.pos.z + Math.cos(s.yaw) * 0.35);
-    const aim = this._v2.set(z.pos.x, s.targetIsHostile ? 1.3 : 1.0, z.pos.z);
+    const aim = this._v2.set(z.pos.x, s.targetIsHostile ? 1.1 : 1.0, z.pos.z);
+    s._fireT = performance.now();
+    this.audio.gunshot?.();
+    // the round is a REAL ray (Ballistics): walls, cars and sandbags stop it,
+    // the tracer ends where the round dies, capsules catch it in the clear
+    const B = this.game.ballistics;
+    if (B) {
+      const isZ = !s.targetIsHostile && !s.targetIsRobot;
+      const sc = isZ ? (z.holder?.scale.y || 1) : 1;
+      const capsule = s.targetIsHostile
+        ? { pos: z.pos, footY: z.footY ?? (z.pos.y || 0), scale: 1 }
+        : isZ ? { pos: z.pos, footY: z.footY ?? (z.pos.y - 1.0), scale: sc,
+                  torso: 0.62 * sc, head: 0.3 * sc }
+        : { pos: z.pos, footY: z.footY ?? 0, scale: z.boss ? 1.42 : 1,     // robots: same spheres as the weapon
+            torso: 0.6 * (z.boss ? 1.42 : 1), head: 0.3 * (z.boss ? 1.42 : 1) };
+      const res = B.shot(muzzle, aim, 0.04, capsule);
+      this._tracer(muzzle, res.end);
+      if (res.kind === 'hit') {
+        const at = { x: res.end.x, y: res.end.y, z: res.end.z };
+        if (s.targetIsHostile) this.game.hitHostile(z, 20, at);
+        else if (s.targetIsRobot) this.game.robotHit(z, 20, at);
+        else this.game.zombieDamage(z, 24, at);
+      } else {
+        this.game.zombieMgr?.alert(s.pos);   // gunfire draws attention
+        this.game.hostiles?.alert?.(s.pos, 30);
+      }
+      return;
+    }
+    // legacy fallback (ballistics not constructed yet — first frames only)
     const dir = aim.clone().sub(muzzle);
     const dist = dir.length();
     dir.normalize();
@@ -472,7 +500,6 @@ export class Soldiers {
     dir.x += (Math.random() - 0.5) * 0.04;
     dir.z += (Math.random() - 0.5) * 0.04;
     dir.normalize();
-    this.audio.gunshot?.();
     this._tracer(muzzle, muzzle.clone().addScaledVector(dir, Math.min(dist, 40)));
     // hitscan: nearest target along the ray within 1.05 m
     let hit = null, bestT = 42, hitHostile = false;

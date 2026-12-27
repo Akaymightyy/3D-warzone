@@ -2,12 +2,17 @@
  * Small circular radar (top-left). "Up" is where you are looking, so a zombie
  * dot at the bottom is behind you. Red = chasing you, dim orange = wandering,
  * dots past the range stick to the rim. Redrawn ~12x/s (cheap 2D canvas).
+ *
+ * Contacts: zombies (round dots, orange/red), hostile soldiers (red diamonds,
+ * pulse bright white-red the moment they fire), allied soldiers (green dots),
+ * DM enemy-fire pings. All reuse the same camera-heading projection.
  */
 import * as THREE from 'three';
 
 const RANGE = 45;        // metres to the rim
 const SIZE = 92;         // css px
 const DEAD = 3;
+const FIRE_PULSE_MS = 1200;   // a soldier who fired this recently blinks
 
 export class Radar {
   constructor({ hud, game, camera }) {
@@ -67,6 +72,7 @@ export class Radar {
     const pp = this.game.playerPos;
 
     const now = performance.now() / 1000;
+    const nowMs = performance.now();
     for (const z of this.game.zombieTargets()) {
       if (z.state === DEAD) continue;
       const dx = z.pos.x - pp.x, dz = z.pos.z - pp.z;
@@ -83,6 +89,53 @@ export class Radar {
       g.globalAlpha = (edge ? 0.45 : 1) * pulse;
       g.fillStyle = chase ? '#ff3b2a' : '#c98a3a';
       g.beginPath(); g.arc(px, py, (near ? 3.2 : 2.5) * k, 0, Math.PI * 2); g.fill();
+    }
+
+    // hostile soldiers (SOLDIER COMBAT): red diamonds, bigger when close,
+    // bright pulse for ~1.2 s after they fire. Dead / despawned drop out.
+    const hs = this.game.hostiles?.squads;
+    if (hs) {
+      for (const s of hs) {
+        if (s.state === 5) continue;               // Hostiles STATE.DEAD
+        const dx = s.pos.x - pp.x, dz = s.pos.z - pp.z;
+        let u = dx * rx + dz * rz;
+        let v = dx * nfx + dz * nfz;
+        let d = Math.hypot(u, v);
+        let edge = false;
+        if (d > RANGE) { u *= RANGE / d; v *= RANGE / d; d = RANGE; edge = true; }
+        const px = R + (u / RANGE) * (R - 5 * k);
+        const py = R - (v / RANGE) * (R - 5 * k);
+        const near = d < 14;
+        const r = (near ? 3.4 : 2.6) * k;
+        const firing = s._fireT && (nowMs - s._fireT < FIRE_PULSE_MS);
+        const pulse = firing ? 0.55 + 0.45 * Math.sin(now * 14) : 1;
+        g.globalAlpha = (edge ? 0.5 : 1) * pulse;
+        g.fillStyle = firing ? '#ff2213' : '#e03325';
+        g.beginPath();
+        g.moveTo(px, py - r * 1.25); g.lineTo(px + r, py); g.lineTo(px, py + r * 1.25); g.lineTo(px - r, py);
+        g.closePath(); g.fill();
+        if (firing) {                              // white-hot centre while shooting
+          g.fillStyle = '#ffd9c8';
+          g.beginPath(); g.arc(px, py, r * 0.38, 0, Math.PI * 2); g.fill();
+        }
+      }
+    }
+
+    // allied soldiers: green dots — never read as hostiles
+    const as = this.game.soldiers?.soldiers;
+    if (as) {
+      for (const a of as) {
+        if (a.state === 5) continue;               // Soldiers STATE.DEAD
+        const dx = a.pos.x - pp.x, dz = a.pos.z - pp.z;
+        let u = dx * rx + dz * rz;
+        let v = dx * nfx + dz * nfz;
+        const d = Math.hypot(u, v);
+        const px = R + (u / RANGE) * (R - 5 * k);
+        const py = R - (v / RANGE) * (R - 5 * k);
+        g.globalAlpha = d > RANGE ? 0.5 : 1;
+        g.fillStyle = '#3ddc6a';
+        g.beginPath(); g.arc(px, py, 2.4 * k, 0, Math.PI * 2); g.fill();
+      }
     }
     g.globalAlpha = 1;
 
