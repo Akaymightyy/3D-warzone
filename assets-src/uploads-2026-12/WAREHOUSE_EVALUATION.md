@@ -2,8 +2,10 @@
 
 The user's task for this asset: investigate whether `Abandoned_Warehouse_Interior_Scene.usdz`
 can become a usable GLB, and propose (not build) an indoor warzone. The original
-file is untouched; converted output lives in `converted/` and is NOT committed
-or served by the game until the owner approves.
+file is untouched. Converted output lives in `converted/` and is versioned in the
+repo for inspection only (committed 2026-12-27 at the owner's request so the
+artifacts are not lost) — it is still NOT loaded, served or referenced by the
+game; integration remains behind the licence + owner-approval gate.
 
 ## What the file actually is (verified, not guessed)
 
