@@ -35,6 +35,7 @@ export class Ballistics {
     this._rc = new THREE.Raycaster();
     this._rc.near = 0.02;
     this._cache = null;              // flattened solid meshes
+    this._rect = null;               // reused rectDistance result
     this._out = { kind: 'miss', t: MAX_RANGE, head: false, obj: null,
       end: new THREE.Vector3() };    // reused result
     this._v1 = new THREE.Vector3();
@@ -75,31 +76,10 @@ export class Ballistics {
     // exact mesh face is used for the impact point below.
     const obs = this.game.obstacles;
     if (obs) {
-      for (const o of obs) {
-        const r = o.rect;
-        if (!r || (r[2] - r[0]) * (r[3] - r[1]) < 6) continue;   // tiny footprints are poles, not walls
-        const inA = a.x > r[0] && a.x < r[2] && a.z > r[1] && a.z < r[3];
-        const inB = b.x > r[0] && b.x < r[2] && b.z > r[1] && b.z < r[3];
-        if (inA || inB) continue;
-        let t0 = 0, t1 = 1;
-        let nx = 0, nz = 0;
-        for (const [p, q, lo, hi, axis] of [[dx, a.x, r[0], r[2], 0], [dz, a.z, r[1], r[3], 1]]) {
-          if (Math.abs(p) < 1e-9) { if (q < lo || q > hi) { t0 = 2; break; } continue; }
-          let ta = (lo - q) / p, tb = (hi - q) / p;
-          if (ta > tb) { const tmp = ta; ta = tb; tb = tmp; }
-          t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
-          if (t0 > t1) break;
-          // remember which slab faces we entered through (normal bookkeeping)
-          if (ta === t0 && ta > 0) { if (axis === 0) nx = p > 0 ? -1 : 1; else nz = p > 0 ? -1 : 1; }
-        }
-        if (t0 <= t1 && t0 > 0 && t0 < 1) {
-          const hy = a.y + dy * t0;
-          if (hy < 2.55 && hy > -0.5) {                 // ray passes under the rect's block height
-            const tt = t0 * len;
-            if (tt < bestT) { bestT = tt; bestNx = nx; bestNy = 0; bestNz = nz; bestObj = null; }
-          }
-        }
-      }
+      const lenInv = 1 / len;
+      this._v1.set(dx * lenInv, dy * lenInv, dz * lenInv);   // normalised dir
+      const rd = rectDistance(obs, a.x, a.y, a.z, this._v1.x, this._v1.y, this._v1.z, len, this._rect);
+      if (rd) { bestT = rd.t; bestNx = rd.nx; bestNy = 0; bestNz = rd.nz; bestObj = null; }
     }
 
     // ---- 2. exact mesh geometry (cars, containers, sandbags, props...) ----
@@ -237,6 +217,59 @@ export class Ballistics {
  * fire, but the export stays for any caller that wants the rect-only answer.
  * ------------------------------------------------------------------------- */
 export const ROOF_Y = 7.5;
+
+/**
+ * distance along a NORMALISED ray (dx,dy,dz) from (ox,oy,oz) to the first
+ * obstacle-RECT wall it enters, or null when the ray is clear of every rect.
+ *
+ * This is the single shared rect-block authority: Ballistics.block() uses it
+ * for AI fire and the player weapon/rocket paths use it for THEIR fire, so a
+ * bullet can never disagree with itself about where a wall begins.
+ *
+ * Same rules Ballistics has always enforced:
+ *   - footprints under 6 m² are poles/fences, not walls — ignored,
+ *   - a ray whose START or END sits inside the footprint is not blocked by it
+ *     (you may stand and shoot from within a doorway/roof footprint),
+ *   - height-aware: the bite only lands when the ray's height at entry is
+ *     between -0.5 m and 2.55 m (container roof) — shooting over low cover,
+ *     across container tops and off rooftops still works.
+ *
+ * Returns a REUSED result (copy t/nx/nz out before the next call) or null:
+ *   { t: metres along the ray, nx, nz: axis-aligned entry normal }
+ */
+export function rectDistance(obstacles, ox, oy, oz, dx, dy, dz, len, out = null) {
+  let bestT = Infinity, bestNx = 0, bestNz = 0;
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i], r = o.rect;
+    if (!r || (r[2] - r[0]) * (r[3] - r[1]) < 6) continue;   // tiny footprints are poles, not walls
+    const ex = ox + dx * len, ez = oz + dz * len;            // segment end point
+    const inA = ox > r[0] && ox < r[2] && oz > r[1] && oz < r[3];
+    const inB = ex > r[0] && ex < r[2] && ez > r[1] && ez < r[3];
+    if (inA || inB) continue;
+    // slab clip in METRES (dir is normalised, so (lo-q)/p is metres along the ray)
+    let t0 = 0, t1 = len;
+    let nx = 0, nz = 0;
+    for (const [p, q, lo, hi, axis] of [[dx, ox, r[0], r[2], 0], [dz, oz, r[1], r[3], 1]]) {
+      if (Math.abs(p) < 1e-9) { if (q < lo || q > hi) { t0 = len + 1; break; } continue; }
+      let ta = (lo - q) / p, tb = (hi - q) / p;
+      if (ta > tb) { const tmp = ta; ta = tb; tb = tmp; }
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+      if (t0 > t1) break;
+      // remember which slab faces we entered through (normal bookkeeping)
+      if (ta === t0 && ta > 0) { if (axis === 0) nx = p > 0 ? -1 : 1; else nz = p > 0 ? -1 : 1; }
+    }
+    if (t0 <= t1 && t0 > 0 && t0 < len) {
+      const hy = oy + dy * t0;
+      if (hy < 2.55 && hy > -0.5) {                 // ray passes under the rect's block height
+        if (t0 < bestT) { bestT = t0; bestNx = nx; bestNz = nz; }
+      }
+    }
+  }
+  if (bestT === Infinity) return null;
+  if (!out) out = { t: 0, nx: 0, nz: 0 };
+  out.t = bestT; out.nx = bestNx; out.nz = bestNz;
+  return out;
+}
 
 /** distance along the ray to the first solid wall it enters, or Infinity. (dx,dy,dz) must be normalised. */
 export function wallDistance(obstacles, ox, oy, oz, dx, dy, dz, len) {

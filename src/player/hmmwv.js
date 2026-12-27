@@ -120,6 +120,12 @@ export class HMMWVs {
     obj.position.z = h.pos.z;
     this.scene.add(obj);
     this.game.shootables.push(obj);
+    // world collider circle (walkers slide around the hull, soldiers use it
+    // as cover, it blocks LOS); vehicle-dyn skips veh-circles so the HMMWV
+    // never fights its own collider while driving
+    h.obst = { x: h.pos.x, z: h.pos.z, r: 1.9, veh: h };
+    (this.game.obstacles ||= []).push(h.obst);
+    (this.game.vehColliders ||= []).push(h.obst);
     this.game.invalidateBallistics?.();   // new solid cover in the world
     this.saveHome(h);
     this.vehicles.push(h);
@@ -561,6 +567,7 @@ export class HMMWVs {
     h.obj.position.x = h.pos.x;
     h.obj.position.z = h.pos.z;
     h.obj.rotation.y = h.heading;
+    if (h.obst) { h.obst.x = h.pos.x; h.obst.z = h.pos.z; }
     h.obj.position.y = h.driver
       ? Math.sin(performance.now() * 0.02) * 0.008 * Math.min(1, Math.abs(h.speed)) : 0;
     // damaged rattle

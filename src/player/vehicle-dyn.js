@@ -35,8 +35,11 @@ export function bodyCircles(x, z, heading, half = 1.6, r = 1.1) {
   return [[x - sx * half, z - sz * half, r], [x, z, r], [x + sx * half, z + sz * half, r]];
 }
 
-/** does this obstacle block a GROUND vehicle? (skip upper floors / roof bits) */
+/** does this obstacle block a GROUND vehicle? (skip upper floors / roof bits;
+ *  vehicle collider circles are skipped too — a truck must not push against
+ *  its own walker-collision circle, or parked vehicles would jitter forever) */
 function blocksVehicle(o) {
+  if (o.veh) return false;
   if (o.y0 === undefined) return true;
   return o.y0 < 2.4;                     // ground vehicle is ~2.4 m tall incl. turret
 }

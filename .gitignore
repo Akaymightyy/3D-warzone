@@ -4,3 +4,5 @@ dist/
 .env.*
 *.local
 assets-src/animation-packs/_scratch/
+tool-results/
+upload/

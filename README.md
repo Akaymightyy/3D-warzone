@@ -1,15 +1,14 @@
-# 3D WARZONE: OUTBREAK — Zombie Apocalypse FPS (Three.js)
+# 3D WARZONE: OUTBREAK — Post-Apocalyptic FPS (Three.js)
 
-An AAA-style, post-apocalyptic **zombie outbreak warzone** for first-person
-survival combat, in the visual spirit of *The Last of Us* meets *Warface/Tarkov*:
-ivy-choked buildings, abandoned vehicles, sandbag checkpoints, sagging power
-lines, fire-lit wreckage — all under an overcast storm sky, now overrun by
-animated zombies across five districts (City Core, Military Zone, Industrial
-Docks, Residential, Danger Zone).
+An AAA-style, post-apocalyptic **warzone FPS** for first-person combat, in the
+visual spirit of *The Last of Us* meets *Warface/Tarkov*: ivy-choked buildings,
+abandoned vehicles, sandbag checkpoints, sagging power lines, fire-lit
+wreckage — all under an overcast storm sky. Six districts, animated zombies,
+killbot squads, trained hostile soldiers you fight like real operators, a
+drivable convoy, an Apache, an MLRS battery and a dragon boss.
 
-Everything is self-contained: textures are procedurally generated at runtime,
-audio is synthesized with WebAudio, and all 24 GLB props (10 environment,
-4 zombies, 4 weapons, 2 pickups, truck, FP arms) are bundled in `public/models/`.
+Runs as a **Vite SPA on Vercel** with a **Colyseus multiplayer server on
+Render** and a **Firebase backend** (accounts, cloud saves, leaderboards).
 
 ---
 
@@ -18,33 +17,89 @@ audio is synthesized with WebAudio, and all 24 GLB props (10 environment,
 ```bash
 npm install
 npm run dev        # dev server on http://localhost:3000
-npm run build      # production build to dist/
+npm run build      # production build to dist/ (writes the offline PWA cache)
 npm run preview    # serve the production build
+npm run qc         # zombie + combat QC (Playwright)
 ```
 
 Requires Node 18+. Click **TAP TO DEPLOY** and survive.
 
 ---
 
-## Cloud backend — accounts, cloud saves, zone ranks & co-op multiplayer
+## What is in the game (all verified in-engine)
 
-The game ships with a Firebase backend (project `d-warzone`) for **accounts**
-(Google, Email/Password + reset, Phone SMS, frictionless guests), **cloud
-saves**, a global **RANKS** leaderboard and **co-op multiplayer presence** (see
-other operators live in the zone, with callsign tags and join/leave alerts).
-Guests upgrade to a real account without losing progress. It degrades
-gracefully: until the console steps are done, the game plays fully offline and
-the menu says exactly what to do. ~3 minutes — see
-**[BACKEND_SETUP.md](./BACKEND_SETUP.md)**, rules in
-[`firestore.rules`](./firestore.rules).
+**7-weapon arsenal** — 7.62 bolt-action (animated bolt cycle), AKM, AR-15,
+RPG-7 (pooled rockets), M9 pistol, MP5 SMG, pump shotgun (pellet spread).
+FP-arms viewmodel, ADS, sway/bob, recoil, muzzle flash, tracers, sparks, dust,
+bullet decals, reload, per-weapon handling. Hit detection is analytic
+ray-vs-capsule (cheap on mobile) with 2x headshot multipliers.
 
-| Layer | Files |
-|---|---|
-| Init, guest auth, status chip | `src/backend/index.js`, `src/backend/config.js` |
-| Accounts: Google / Email / Phone / guest linking | `src/backend/auth.js` |
-| Cloud saves + leaderboard | `src/backend/save.js` |
-| Co-op presence & remote operators | `src/backend/net.js`, `src/backend/avatars.js` |
-| UI (ACCOUNT tab, CALLSIGN, RANKS tab, ONLINE chip) | `src/ui/menus.js`, `src/ui/menus.css` |
+**One ballistics authority** (`src/player/ballistics.js`) — every AI bullet is
+a real 3D ray resolved once: obstacle-rect walls + exact solid-mesh geometry
+(cars, trucks, buses, jeeps, containers, sandbags) block it, torso/head
+capsules catch it only when the line is clear, the tracer ends exactly where
+the round dies and the impact FX spawn on the cover that ate it. Enemy
+accuracy falls off with range; sprinting/sliding makes you a hard target.
+The player's own hitscan, rockets and the co-op fire wall-cap share the same
+blocker logic — what stops their bullets stops yours.
+
+**Radar / minimap** — CoD-style rounded square, camera-heading projection:
+zombies as orange/red dots (pulsing when chasing), hostile soldiers as red
+diamonds that pulse white-hot for 1.2 s after they fire, allied soldiers as
+green dots, deathmatch fire pings. Redrawn ~12x/s on a 2D canvas.
+
+**Enemy soldiers with tactical AI** (`src/player/hostiles.js`) — dark-uniform
+squads with 5 combat roles (rifleman, assault, support gunner, flanker,
+marksman). Vision cone + range + line-of-sight detection (never omniscient),
+gunshot/injury alerting with squad radio sharing, patrol loops with pauses and
+head scans, hunt sweeps toward the player's sector, advance to firing
+positions, cover seeking behind real obstacles, suppression fire on the last
+known spot, magazine management with visible reloads, trained flankers,
+per-rank hp/damage/speed difficulty tiers, GET-READY grace before first
+contact. Death removes them from the radar immediately.
+
+**Friendly squad** (`src/player/soldiers.js`) — follow, formation spacing,
+engage hostiles, duck under robot bolts, take cover under fire.
+
+**Game modes** — Zombie Survival waves (5 zombie variants + hunters + brutes
++ dragon boss), SOLDIER COMBAT (hostile military squads + killbots), and 11
+campaign missions across Sector 7 / Ashford / Ironcast with 11 objective types
+(goto, kill, collect, escort, hold, killbots, boss, drive, board, capture,
+support). Granite and Foundry/Salvage are free-roam combat zones.
+
+**Six zones** — SECTOR 7 (city base), ASHFORD (residential), IRONCAST (military
+base with the drivable HMMWV convoy), GRANITE (burnt skyline), FOUNDRY (sodium
+yard), SALVAGE YARD (wet asphalt, burning container stacks, planted C4). Every
+zone registers its own solid geometry into the shared collision/ballistics
+world.
+
+**Vehicles** — drivable zombie pickup truck with a roof turret (ray-casts skip
+its own hull) and roadkill physics; two drivable HMMWVs on Ironcast (460 HP,
+claw/crash damage, soldier passengers); Apache patrol gunship (mission
+support + extraction flights); capturable M270 MLRS battery that fires
+artillery salvos. All drivables are world colliders — walkers slide around
+them, soldiers take cover behind them.
+
+**Multiplayer** — co-op zombie survival through Colyseus rooms (host-relayed
+zombie state, remote operators with callsigns, hostile squad mirroring) plus a
+**server-authoritative Deathmatch**: clients only send aim rays, the server
+does lag-compensated hit verification against a 150 ms position history, head
+spheres and crouch-aware capsules, fire-rate gating, spawn protection, lobby →
+countdown → run → end flow, token-bucket rate limits and reconnection with
+seat takeover. Firebase legacy rooms remain available as a fallback path.
+
+**Backend** — Firebase accounts (Google / Email / Phone / guest with linking),
+12 s-throttled cloud saves, global RANKS leaderboard, admin panel
+(`admin.html`, gated by an `admins/{uid}` doc). Degrades gracefully to fully
+offline play.
+
+**Progression** — Warzone Credits economy, armoury, operator skins (rigged +
+auto-rigged), battle pass tiers, daily challenges, rank XP.
+
+**Sound** — small CC0 sample set (`public/sfx/`, 43 files) blended with
+WebAudio synth fallbacks: per-weapon gunshots, reloads, bolt cycles, dry fire,
+impacts, footsteps, zombie groans/screams, robot servos, explosions, engine +
+rotor loops, storm ambience.
 
 ---
 
@@ -52,223 +107,111 @@ the menu says exactly what to do. ~3 minutes — see
 
 | Action | Desktop | Mobile |
 |---|---|---|
-| Move | `W A S D` | left virtual joystick (always visible) |
+| Move | `W A S D` | left virtual joystick |
 | Look | mouse | drag right half of screen |
 | Sprint | `Shift` | RUN button |
+| Crouch / slide | `C` / slide while sprinting | dedicated buttons |
 | Fire | Left click (hold = auto) | FIRE button |
 | Aim (ADS) | Right click (hold) | AIM button |
 | Reload | `R` | R button |
-| Switch weapon | `1 2 3 4` | SWAP button |
-| Lock-on toggle | `Q` / LOCK button | LOCK button |
-| Enter / exit truck | `E` near the truck | USE button |
+| Switch weapon | `1-7` / wheel | SWAP button |
+| Lock-on toggle | `Q` | LOCK button |
+| Energy shield | `T` | SHIELD button |
+| Grenade / melee / medkit | `G` / `V` / `H` | NADE / MELEE / MED buttons |
+| Enter / exit vehicle | `E` near it | USE button |
 | Drive / reverse | `W` / `S` | DRIVE / REVERSE pedals |
-| Medkit | `H` | MED button |
+| Gamepad | supported (Xbox layout) | supported |
 | Pause | `Esc` | ⏸ button |
 
 ---
 
-## Campaign (SECTOR 7)
+## Campaign (SECTOR 7 → ASHFORD → IRONCAST)
 
-Data-driven missions with objective banners, world beacons and a screen-space
-marker. Sequential unlocks; rewards land in **Warzone Credits** for the armoury.
-Clearing the whole campaign pays a **+500 bonus** and pins a gold strip in the
-CAMPAIGN pane.
+Data-driven missions with objective banners, world beacons and screen-space
+markers. Sequential unlocks; rewards pay **Warzone Credits**. Clearing the
+campaign pays a **+500 bonus**. Mission definitions are data in
+`src/missions/missions.js` — new missions need no game rewrite.
 
-| # | Operation | Flow | Reward |
+| # | Operation | Zone | Flow |
 |---|---|---|---|
-| M01 | **THE RESCUE OPERATION** | reach the rescue house → clear 4 house guards → rescue the survivor → escort to extraction | 150 |
-| M02 | **SUPPLY RUN** | reach the military depot → recover 3 supply crates → survive a 5-zombie ambush → haul to the safe zone | 200 |
-| M03 | **THE LOST SQUAD** | find the squad's last known position at the burnt jeep → purge 4 infected scavengers → recover 2 gear caches → escort the survivor from the wreck | 250 |
-| M04 | **NIGHTFALL** | reach the docks switchyard → purge 6 infected → hold the yard to restore power (progress %, drains if you leave) → escape an 8-zombie horde | 300 |
+| M01 | THE RESCUE OPERATION | sector-7 | reach the safehouse → clear guards → rescue the hostage → escort to extraction |
+| M02 | SUPPLY RUN | sector-7 | depot → 3 supply crates → 5-zombie ambush → haul to the safe zone |
+| M03 | THE LOST SQUAD | sector-7 | burnt jeep LKP → purge scavengers → 2 gear caches → escort |
+| M04 | NIGHTFALL | sector-7 | docks switchyard → purge → hold to restore power → horde escape |
+| M05-M06 | Ashford operations | ashford | house-clearing + survivor escort chains |
+| M07-M11 | Ironcast operations | ironcast | robot purge, HMMWV boarding runs, Apache support, MLRS capture |
 
-Objective types: `goto` (beacon), `kill` (counted, can spawn its own party),
-`collect` (pooled military crates with glowing pickup markers), `escort`
-(follower NPC, `survivorAt` reveal), `hold` (stay-in-zone timer),
-`goto + needsUse` (interaction-gated rescue).
-New missions = new entries in `MISSIONS` (`src/missions/missions.js`) — no game rewrite.
-
-**M01 hostage rescue**: the hostage is the rigged `male-nurse.glb` hiding
-INSIDE the two-room safehouse (real door gaps, interior, partial roof).
-It idles frightened (shiver + cower), turns to face nearby zombies, and is
-freed with the **RESCUE SURVIVOR** USE button / `E` — then follows you out
-through the doors (waypoint routing with 2-hop lookahead + anti-wedge
-sidestep), sprinting when zombies close in, feet vertex-grounded like the
-zombies. M03's escort survivor is the rigged `female-doctor.glb`.
-
----
-
-## Feature tour
-
-**Zombie apocalypse (5 variants, all from your GLB assets)**
-- `zombie_a.glb` — fully rigged, 10 clips: idle / walk / run / **attack** /
-  **death (falling back & forward)** via `AnimationMixer`
-- `zombie_b.glb`, `zombie_c.glb` — rigged walkers (c gets a rotten-green tint)
-- `zombie_hunter.glb` — static crawler that **sleeps until you're within 8 m**,
-  then burst-crawls and lunges (procedural)
-- `super_human.glb` — **THE BRUTE**: static slab of muscle, lazy-loaded
-  (never blocks boot), 2.15 m, ~385 HP, 4.5 m/s charge, 1.7x damage lunges,
-  red marker so you can spot it coming; joins waves from wave 3 (2 from wave 6)
-  and hunts the M01 escort
-- Wander → detect (22 m) → chase (varied speeds 2.0–3.4) → attack → death
-- Gunshots attract every zombie within 45 m; corpses linger ~12 s, then sink
-- Spawn points spread across the whole street; pool size scales with quality tier
-- Campaign spawn slots reuse corpse slots, so back-to-back missions never lose spawns
-- Zombies collide with the world, each other, and the truck — no clipping
-
-**Arsenal (weapon switching, `1-4` / SWAP)**
-1. **7.62 bolt-action** — one-shot kills, animated bolt cycle
-2. **AKM** — full-auto 600 RPM
-3. **AR-15** — full-auto, lighter recoil
-4. **RPG-7** — pooled rocket projectiles, AoE explosion (6.5 m) that clears hordes
-- All guns: FP-arms viewmodel, ADS zoom, sway/bob, recoil, muzzle flash,
-  tracers, sparks, dust, bullet decals, reload, synthesized SFX
-- Zombie hit detection uses an analytic ray-capsule test (cheap on mobile)
-
-**Lock-on targeting**
-- LOCK button / `Q`: snaps aim assist to the nearest target in view;
-  aim direction tracks the locked zombie until you toggle off
-
-**Drivable zombie pickup truck + roof gun**
-- `zombie_pickup_truck.glb` parked near spawn — battle-worn grime pass
-- `E` to enter, arcade drive (accel / brake / reverse / steering), chase camera
-- Mobile gets dedicated **DRIVE / REVERSE** pedals while driving
-- **Roof turret**: while driving, fire a mounted machine gun (tap-fire on mobile,
-  ∞ ammo HUD, "ROOF GUN — TAP FIRE" label) — ray-casts skip the truck body so it
-  never blocks its own shots
-- **Roadkill**: hit zombies above 3.5 m/s to flatten them; slow pushes shove them
-- The truck is a solid obstacle — zombies grind against it, player collides when
-  on foot; `E` again to exit
-
-**Warzone Credits, medkits & armoury**
-- Kills and missions earn credits; spend them in the armoury (medkits, supplies)
-- MED button uses a medkit for **+HEALTH**; loadout pane shows per-weapon stats
-
-**Survival HUD**
-- Health bar (+ damage vignette + grunt), ammunition, weapon name
-- Persistent objective chip with live distance + world-space marker diamond
-- Zombie kill counter + survival timer; **K.I.A. screen** with stats + REDEPLOY
-- Radar sweep, cinematic banner queue (mission / objective / warning / success)
-- Mobile buttons: FIRE / AIM / R / RUN / SWAP / USE / LOCK / MED / DRIVE / REVERSE
-
-**Apocalypse dressing**
-- Fire effects at the wreckage (flickering sprites + point lights on HIGH tier)
-- Two burnt-out car husks, three abandoned military jeeps, far-end military
-  roadblock, smoke columns, scorched-ground decals, embers
-- Darker storm mood: denser fog, dimmer sun, lower exposure
-
-**Mobile optimization**
-- 3 adaptive quality tiers (LOW/MED/HIGH) + AUTO: shadow size, pixel ratio,
-  zombie cap (8/12/16), smoke budget, grass/ivy density
-- Distance LOD: zombies beyond 42 m think at 4 Hz; no zombie shadows
-- All effects pooled (tracers, sparks, dust, decals, rockets, blood) — zero
-  per-shot allocation; no per-frame allocations in hot paths
-- PWA: installable, service-worker asset caching (`sw.template.js`)
+The M01 hostage is the rigged `male-nurse.glb` hiding inside the two-room
+safehouse (real door gaps, interior, partial roof); M03's escort is
+`female-doctor.glb`. Followers route through door gaps with waypoint lookahead
+and sprint when enemies close in.
 
 ---
 
 ## Project structure
 
 ```
-warzone-fps/
-├── package.json            three ^0.170, vite ^5.4
-├── vite.config.js          host 0.0.0.0, base './'
-├── index.html
-├── public/models/          24 GLB assets (see feature tour)
+├── package.json            three ^0.170, vite ^5.4, colyseus.js, firebase
+├── vite.config.js          host 0.0.0.0, base './', PWA precache writer
+├── index.html / admin.html / viewer.html
+├── server/                 Colyseus room (WarzoneRoom.js) + zone spawn data
+├── public/models/          GLB world + character assets (game only ships /public)
+├── public/anims/           baked rig clip packs (9 rigs)
+├── assets-src/             raw source uploads + archives (not served)
 └── src/
-    ├── config.js           ← every placement / mood / weapon / AI number
+    ├── config.js           every placement / mood / weapon / AI number
     ├── main.js             boot, game state, wiring, loop, adaptive quality
-    ├── core/renderer.js    renderer factory + quality tiers
-    ├── core/audio.js       WebAudio synth: guns, explosions, groans, engine, fanfare
-    ├── missions/missions.js  campaign: MISSIONS data + objectives manager
-    ├── world/              sky, lighting, ground, buildings, vegetation,
-    │                       vehicles, props, powerlines, smoke, effects,
-    │                       pickups, textures, wreckfx, merge, index
-    ├── player/zombies.js   zombie AI: spawn/wander/chase/attack/death
-    ├── player/weapon.js    4-weapon arsenal + FP arms + rockets
-    ├── player/truck.js     drivable pickup truck + roof turret
-    ├── player/lockon.js    lock-on aim assist
-    ├── player/supplies.js  credits, medkits, armoury shop
-    ├── player/controls.js  FP controller (desktop + touch), death/respawn
-    ├── player/animations.js / arms.js
-    └── ui/                 hud.js (HUD, banners, touch UI), menus.js (main
-                            menu, campaign, loadout), radar.js, wave.js, menus.css
+    ├── core/               renderer factory + audio (samples + synth)
+    ├── player/             weapon, ballistics, zombies, hostiles, soldiers,
+    │                       robots, dragon, truck, hmmwv, shield, grenades,
+    │                       controls, actoranim, locomotion
+    ├── world/              6 zones, buildings, houses, containers, structures,
+    │                       props, nature, vehicles, lighting, merge (batching)
+    ├── missions/           campaign data + objectives manager
+    ├── net2/               Colyseus client (co-op + deathmatch)
+    ├── backend/            Firebase auth / saves / leaderboard / avatars
+    └── ui/                 hud, radar, menus, lobby, operators, cod-icons
 ```
 
 ---
 
-## Integration guide
+## Performance profile
 
-**1. Copy `src/` + `public/models/`** into your Vite project, add `"three"`.
+Measured in-browser (`renderer.info`), static world batched by `merge.js`:
 
-**2. Rebuild the world inside your scene:**
+| Zone | Draw calls | Triangles | Geometries |
+| --- | --- | --- | --- |
+| SECTOR 7 — Market Street | ~12 | ~36,500 | ~375 |
+
+- **Static batching** — every non-dynamic mesh merges per material at boot.
+- **AI LOD** — far zombies think at 4 Hz; soldier skeletons update at half
+  rate past 55 m while their brains stay full-rate.
+- **Pooled everything** — tracers, sparks, dust, decals, rockets, blood,
+  robot bolts: zero per-shot allocation.
+- **One shadow light** per scene, tight frustum following the player; zombie
+  shadows off on mobile tiers.
+- **Adaptive quality** — 3 tiers + AUTO (shadow size, pixel ratio, caps,
+  smoke budget, vegetation density), switched by smoothed FPS.
+- **PWA** — installable; the build writes a hashed precache manifest so
+  phones can play offline.
+
+---
+
+## Integration notes
+
+`window.__WZ__` exposes every subsystem for console debugging:
+`{ scene, camera, renderer, quality, world, audio, weapon, controls, zombies,
+truck, effects, game, hud, THREE, lockon, nav, ballistics }`.
+
+World + collision + ballistics wire together like this:
 
 ```js
 const world = await buildWorld({ scene, quality }, onProgress, loader);
-// world.shootables / world.obstacles feed the weapon + AI + truck
+game.shootables = world.shootables;     // solid meshes bullets stop at
+game.obstacles = world.obstacles;       // walk circles + building rects
+game.ballistics = new Ballistics(game); // the one AI-ray authority
 ```
 
-**3. Zombie system** — needs a small game-state object:
-
-```js
-const game = {
-  playerPos, obstacles, mode,
-  zombieTargets: () => zombies.filter(z => z.active && z.state !== 3),
-  zombieDamage: (z, dmg, pt) => zombieMgr.damage(z, dmg, pt),
-  onGunshot: () => zombieMgr.alert(playerPos),
-  onZombieKilled: () => kills++,
-  damagePlayer: (dmg) => { /* your health logic */ },
-  bloodTexture, truckCollider
-};
-const zombieMgr = new ZombieManager({ scene, quality, audio, game }, loader, onProgress);
-await zombieMgr.load();
-// per frame: zombieMgr.update(dt, playerPos, playerAlive)
-```
-
-**4. Campaign** — instantiate the missions manager and drive it per frame:
-
-```js
-const missions = new Missions({ scene, game, hud, zombieMgr, camera, audio, nav, onDone });
-// per frame: missions.update(dt); on kill: missions.onKill()
-// mission defs live in MISSIONS — objectives are data, not code
-```
-
-**5. Tune everything from `src/config.js`** — zombie caps/speeds/damage,
-weapon stats, pickup points, truck physics, districts, fire/roadblock
-placement, mood.
-
-**6. Mobile-first defaults are already set** — tier caps zombie counts and
-disables zombie shadows; tier switching is automatic via smoothed FPS.
-
-`window.__WZ__` exposes every subsystem for console debugging:
-`{ scene, camera, renderer, quality, world, weapon, controls, zombies, truck, pickups, effects, game, THREE, lockon, nav }`.
-
----
-
-# Performance report (item 8)
-
-Measured in-browser (`renderer.info`) on the deployed-quality tier, static
-world fully batched by `merge.js`:
-
-| Zone | Draw calls | Triangles | Geometries | Textures |
-| --- | --- | --- | --- | --- |
-| SECTOR 7 — Market Street | 12 | 36,491 | 375 | 175 |
-| ASHFORD — Residential | 12 | 36,491 | 330 | 120 |
-
-Both districts render in ~12 draw calls (sky, static batch, ground,
-characters, effects) — the entire static world merges into a handful of
-buffers, so phone GPUs submit per-screen, not per-prop.
-
-Already in place and verified:
-- **Static batching** (`src/world/merge.js`) — every non-dynamic mesh is
-  merged per material at boot; that is where the 12-call figure comes from.
-- **Zombie LOD** — far zombies (> 42 m) think at 4 Hz and animate only.
-- **AI throttling** — hearing/detect checks are distance-gated; pooled
-  zombies are recycled, never reallocated mid-run.
-- **No per-frame allocations** — hot paths use scratch vectors (`_v1`,
-  `_box`), pooled objects and cached clips.
-- **Loading screen with progress** — per-asset GLB progress drives the boot
-  bar; Ashford shows "walking the abandoned streets..." while the zone
-  applies.
-
-Textures are generated canvases (1024px or less) plus the shared GLB set;
-one shadow-casting light per scene, zombie shadows off on mobile tiers.
+See `BACKEND_SETUP.md` for the Firebase console steps and
+`server/` for the Colyseus deployment (Render). Licence/attribution notes for
+every third-party asset live in `CREDITS.md` and `assets-src/uploads-2026-12/README.md`.

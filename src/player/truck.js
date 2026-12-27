@@ -68,6 +68,13 @@ export class Truck {
     this.obj = obj;
     this.scene.add(obj);
     this.game.shootables.push(obj);
+    // world collider circle: walkers (zombies, allied + hostile soldiers)
+    // slide around the hull, hostile cover-picking can hide behind it, and
+    // it blocks line of sight. vehicle-dyn skips veh-circles so the truck
+    // never collides with itself.
+    this._obst = { x: this.pos.x, z: this.pos.z, r: 2.0, veh: this };
+    (this.game.obstacles ||= []).push(this._obst);
+    (this.game.vehColliders ||= []).push(this._obst);
     this.game.invalidateBallistics?.();   // new solid cover in the world
 
     // roof-mounted gun (best effort: the truck still works without it)
@@ -406,6 +413,7 @@ export class Truck {
     this.obj.position.x = this.pos.x;
     this.obj.position.z = this.pos.z;
     this.obj.rotation.y = this.heading;
+    if (this._obst) { this._obst.x = this.pos.x; this._obst.z = this.pos.z; }
     // suspension squat with speed
     this.obj.position.y = this.driver
       ? Math.sin(performance.now() * 0.02) * 0.008 * Math.min(1, Math.abs(this.speed)) : 0;

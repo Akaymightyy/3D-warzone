@@ -15,6 +15,7 @@ import { armSkinId, SOLDIER_EVENT, SOLDIER_ARM_SKINS } from '../ui/soldierdefs.j
 import { buildPoses } from './animations.js';
 import { buildGun } from './procguns.js';
 import { flashTexture, dustTexture, bulletHoleTexture } from '../world/textures.js';
+import { rectDistance } from './ballistics.js';
 
 const MUZZLE_FLASH_TIME = 0.055;
 
@@ -341,6 +342,11 @@ export class Weapon {
         this.raycaster.set(o, d);
         const wh = this.raycaster.intersectObjects(this._solidTargets(), false);
         if (wh.length) fd = wh[0].distance;
+        // rect walls too — the server caps the shot at the first blocker of
+        // ANY kind, matching what the local hitscan would have done
+        const rd = rectDistance(this.game.obstacles || [], o.x, o.y, o.z, d.x, d.y, d.z, 140,
+          this._rectRes ||= { t: 0, nx: 0, nz: 0 });
+        if (rd && (fd === undefined || rd.t < fd)) fd = rd.t;
       } catch (e) { /* wall cap is best-effort */ }
       window.__online.fireFrom?.(o, d, this.cur ?? (this.hud?.menus?.s?.weapon || 0), fd);
     }
@@ -390,6 +396,20 @@ export class Weapon {
     let hitNormal = hits.length && hits[0].face
       ? hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld)
       : dir.clone().negate();
+
+    // obstacle-rect walls block MY bullets exactly like they block AI bullets
+    // (Ballistics authority parity): a building/container footprint the mesh
+    // list misses still stops the round, and the tracer + impact + decal land
+    // ON the wall instead of streaking through it.
+    if (this.game.obstacles) {
+      const rd = rectDistance(this.game.obstacles, origin.x, origin.y, origin.z,
+        dir.x, dir.y, dir.z, 140, this._rectRes ||= { t: 0, nx: 0, nz: 0 });
+      if (rd && rd.t < hitDist) {
+        hitDist = rd.t;
+        hitPoint = origin.clone().addScaledVector(dir, rd.t);
+        hitNormal = new THREE.Vector3(rd.nx, 0, rd.nz);
+      }
+    }
 
     // zombies: analytic ray-vs-capsule (cheap, no skinned-mesh raycast)
     let zHit = null, zDist = Infinity, zHead = false;
@@ -489,7 +509,7 @@ export class Weapon {
       if (killed) this.hud.hitMarker(true);
     } else if (hitPoint) {
       this._spawnTracer(origin, dir, hitDist, hitPoint);
-      this._spawnImpact(hitPoint, hitNormal, hits[0].object);
+      this._spawnImpact(hitPoint, hitNormal, hits.length ? hits[0].object : null);
       this.hud.hitMarker();
       this.audio.hitThud();
     } else {
@@ -847,6 +867,18 @@ export class Weapon {
       this.raycaster.far = Math.max(step, 0.5);
       const hits = this.raycaster.intersectObjects(this._solidTargets(), false);
       let boom = hits.length ? hits[0].point : null;
+      // rockets die on rect walls too (same blocker the bullets use) —
+      // an unmeshed building footprint can no longer be tunnelled through
+      if (!boom && this.game.obstacles) {
+        const sd = r.obj.position.clone().sub(prev);
+        const sl = sd.length();
+        if (sl > 0.01) {
+          sd.divideScalar(sl);
+          const rd = rectDistance(this.game.obstacles, prev.x, prev.y, prev.z, sd.x, sd.y, sd.z, sl,
+            this._rectRes ||= { t: 0, nx: 0, nz: 0 });
+          if (rd) boom = prev.clone().addScaledVector(sd, rd.t);
+        }
+      }
       for (const z of this.game.zombieTargets()) {
         if (r.obj.position.distanceTo(z.pos.clone().setY(z.pos.y + 1)) < 1.1) {
           boom = r.obj.position.clone(); break;

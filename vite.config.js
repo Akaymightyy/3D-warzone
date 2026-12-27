@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 /** models that are in the repo but not used by the game yet: don't make phones download them for offline play */
 const NOT_IN_USE_YET = [
-  'models/vehicles/',
-  'models/skins/business_male_01', 'models/skins/military_male_03',
-  'models/skins/scifi_soldier', 'models/skins/robot_soldier'
+  // NOTE: models/vehicles/ (apache, hmmwv, mlrs) and every operator skin ARE
+  // used now — ironcast spawns the convoy, operators/soldiers use the skins —
+  // so they are precached for offline play on purpose.
 ];
 
 /** write dist/sw.js with a hash of every built file */

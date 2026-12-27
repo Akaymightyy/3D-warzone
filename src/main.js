@@ -41,7 +41,7 @@ import { ThirdPerson } from './player/tps.js';
 import { FpBody } from './player/fpbody.js';
 import { Dragon } from './player/dragon.js';
 import { Shield } from './player/shield.js';
-import { wallDistance } from './player/ballistics.js';
+import { wallDistance, rectDistance } from './player/ballistics.js';
 const DRAGON_TEST = /[?&]dragon\b/.test(location.search);
 import { ZombieManager } from './player/zombies.js';
 import { Soldiers } from './player/soldiers.js';
@@ -1235,7 +1235,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   if (import.meta.env.DEV) window.__dbg = { game, controls, houses, hud }; window.__r = renderer;   // dev probe
 
   // debug hook
-  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, hud, THREE, lockon, nav: { isWalkable, isRoad, districtAt }, heights: { heightStats, groundAt, nearestStair, snapY }, get ballistics() { return game.ballistics; }, get avatars() { return avatars; } };
+  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, hud, THREE, lockon, nav: { isWalkable, isRoad, districtAt }, heights: { heightStats, groundAt, nearestStair, snapY }, get ballistics() { return game.ballistics; }, get avatars() { return avatars; }, rectDistance };
 
   /* ----------------------------------------------------------- loop */
   const clock = new THREE.Clock();

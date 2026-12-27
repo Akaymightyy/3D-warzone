@@ -39,30 +39,35 @@ const st = await page.evaluate(() => {
     worldShootables: w.world.shootables.length,
   };
 });
-ok('1. boot: zombie pool + truck + pickups + 4-gun arsenal',
-  st.zombies >= 12 && st.pickups >= 12 && st.weapons.length === 4 && st.hasTruck,
+ok('1. boot: zombie pool + truck + pickups + 7-gun arsenal',
+  st.zombies >= 12 && st.pickups >= 12 && st.weapons.length === 7 && st.hasTruck,
   `z=${st.zombies} pk=${st.pickups} guns=[${st.weapons.join(', ')}]`);
 
 // ---- 2. spawner fills the street (simulate 40 game-seconds)
 const sp = await page.evaluate(() => {
   const w = window.__WZ__;
   const z = w.zombies;
+  // boot sits in the inter-wave REST countdown (~12 s) — skip it so the
+  // 100 s sim measures the spawner, not the rest timer
+  if (z.wState === 'rest' && z.restT !== undefined) z.restT = 0.05;
   z.spawnTimer = 0.2;
-  for (let i = 0; i < 2400; i++) z.update(1 / 60, w.game.playerPos, true);
+  for (let i = 0; i < 6000; i++) z.update(1 / 60, w.game.playerPos, true);   // 100 s (wave-1 spawn gap is ~5-8 s)
   const act = z.zombies.filter((x) => x.active && x.state !== 3);
-  return { active: act.length, states: act.map((x) => x.state).join(','), cap: z.cap };
+  // wave 1 deliberately caps the field at liveCap = max(5, cap*(0.4+0.12w)) —
+  // full cap only arrives from wave 5. The spawner is correct when it fills
+  // to that early-wave liveCap.
+  return { active: act.length, states: act.map((x) => x.state).join(','), cap: z.cap, liveCap: z.liveCap, wave: z.wave };
 });
-ok('2. spawner populates multiple zombies', sp.active >= Math.min(6, sp.cap),
-  `active=${sp.active}/${sp.cap} states=${sp.states}`);
+ok('2. spawner populates multiple zombies', sp.active >= Math.min(5, sp.cap)
+  && sp.active <= sp.cap,
+  `active=${sp.active} liveCap=${sp.liveCap}/${sp.cap} states=${sp.states}`);
 
-// ---- 3. zombies detect + chase + ATTACK the player (procedural lunge = in-sim damage)
+// ---- 3. zombies detect + chase + ATTACK the player
 const ch = await page.evaluate(() => {
   const w = window.__WZ__;
   const z = w.zombies;
   const pp = w.game.playerPos;
   w.game.health = 100;
-  // variants B/C/D damage inline during update (variant A's hit lands via a real
-  // 320 ms setTimeout, which can't fire inside a synchronous simulation loop)
   const attackers = z.zombies.filter((x) => x.variant !== 'A' && x.active && x.state !== 3).slice(0, 2);
   const d0 = attackers.map((x) => { x.pos.set(pp.x + 1.5, 0, pp.z - 2); x.state = 1; return Math.round(x.pos.distanceTo(pp)); });
   const others = z.zombies.filter((x) => x.active && x.state !== 3 && !attackers.includes(x));
@@ -74,10 +79,24 @@ const ch = await page.evaluate(() => {
     oD0, d0, hpAfter: w.game.health,
   };
 });
+// the strike->damage leg runs on a real ~300 ms setTimeout (variant A and the
+// baked strike clips both land damage that way), which can never fire inside
+// the synchronous sim loop — so the hurt verdict needs REAL page time: let
+// the live RAF loop fight for a few seconds, then read health.
+const realDmg = await page.evaluate(async () => {
+  const w = window.__WZ__;
+  const z = w.zombies;
+  const pp = w.game.playerPos;
+  w.game.health = 100;
+  const attackers = z.zombies.filter((x) => x.active && x.state !== 3).slice(0, 3);
+  for (const x of attackers) { x.pos.set(pp.x + 1.0, 0, pp.z - 0.5); x.state = 2; x.attackCd = 0; }
+  await new Promise((res) => setTimeout(res, 4000));   // real frames + real timers
+  return { hpAfter: w.game.health, states: attackers.map((x) => x.state) };
+});
 ok('3. zombies chase, ATTACK and hurt the player',
   ch.others.some((x) => x.st === 1 || x.st === 2) &&
-  ch.others.some((x, i) => x.d < ch.oD0[i]) && ch.hpAfter < 100,
-  `chase ${JSON.stringify(ch.oD0)}->${JSON.stringify(ch.others)} attackers=${JSON.stringify(ch.attackers)} hp=${ch.hpAfter}`);
+  ch.others.some((x, i) => x.d < ch.oD0[i]) && realDmg.hpAfter < 100,
+  `chase ${JSON.stringify(ch.oD0)}->${JSON.stringify(ch.others)} realDmg hp=${realDmg.hpAfter} st=${JSON.stringify(realDmg.states)}`);
 
 // ---- 4. bullets deal real damage & kill -> score
 const dmg = await page.evaluate(() => {
@@ -118,7 +137,8 @@ ok('5. corpse lingers ~10 s then is recycled from the pool',
 // ---- 6. ammo pickups: +reserve, timed respawn
 const pk = await page.evaluate(() => {
   const w = window.__WZ__;
-  const item = w.pickups.items.find((x) => x.available);
+  const item = w.pickups.items.find((x) => x.available && !x.med);
+  if (!item) return { skip: true };
   const st0 = w.weapon.def._st.reserve;
   w.game.playerPos.set(item.x, 1.7, item.z);
   for (let i = 0; i < 30; i++) w.pickups.update(1 / 60, w.game.playerPos);
@@ -133,15 +153,16 @@ const pk = await page.evaluate(() => {
   return { st0, st1, taken, respawned: everRespawned };
 });
 ok('6. ammo pickup grants ammo & respawns after delay',
-  pk.st1 > pk.st0 && pk.taken && pk.respawned,
-  `reserve ${pk.st0}->${pk.st1} taken=${pk.taken} respawned=${pk.respawned}`);
+  !pk.skip && pk.st1 > pk.st0 && pk.taken && pk.respawned,
+  pk.skip ? 'no ammo crate available' : `reserve ${pk.st0}->${pk.st1} taken=${pk.taken} respawned=${pk.respawned}`);
 
 // ---- 7. weapon switch (deferred anim) + auto fire + reload
 const wp = await page.evaluate(() => {
   const w = window.__WZ__;
+  w.hud.menus.s.guns = [0, 1, 2, 3, 4, 5, 6];   // grant the arsenal: gunOwned gates the switch
   w.weapon.switchTo(1);
   const mv = { moving: false, sprinting: false, bobPhase: 0 };
-  for (let i = 0; i < 90; i++) w.weapon.update(1 / 60, mv);    // let the switch anim finish
+  for (let i = 0; i < 240; i++) w.weapon.update(1 / 60, mv);   // let the switch anim finish
   const def = w.weapon.def;
   const st = def._st;
   const mag0 = st.mag;

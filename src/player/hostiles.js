@@ -288,14 +288,15 @@ export class Hostiles {
   }
 
   /* ------------------------------------------------------------- sensing */
-  /** cheap 2D line-of-sight vs obstacle circles (nearest 24) */
+  /** cheap 2D line-of-sight vs obstacle circles (ALL of them — the old
+   *  24-check cap walked the array in insertion order, so a car/blocker that
+   *  happened to sit past the cap never blocked vision and soldiers shot
+   *  "through" it; the maths per circle is trivial, correctness first) */
   _losBlocked(a, b) {
     const obs = this.game.obstacles;
     const dx = b.x - a.x, dz = b.z - a.z;
     const len2 = dx * dx + dz * dz || 1e-6;
-    let checked = 0;
     for (const o of obs) {
-      if (checked++ > 24) break;
       if (o.rect) continue;
       const t = Math.max(0, Math.min(1, ((o.x - a.x) * dx + (o.z - a.z) * dz) / len2));
       const cx = a.x + dx * t - o.x, cz = a.z + dz * t - o.z;

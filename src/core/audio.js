@@ -1,6 +1,8 @@
 /**
- * WebAudio SFX — everything synthesized, zero audio files.
- * gunshot / bolt cycle / reload / hit thud / ambient storm wind.
+ * WebAudio SFX — hybrid: small CC0 sample set (public/sfx/*.mp3) with
+ * synthesized fallbacks for everything else.
+ * gunshot / bolt cycle / reload / hit thud / impacts / footsteps /
+ * zombie groans / robot servo / explosion / ambient storm wind.
  */
 export class AudioFX {
   constructor() {

@@ -518,10 +518,15 @@ export class ZombieManager {
     // random point that is far from the nearest player and clear of obstacles,
     // the truck and other zombies. None free: try again shortly.
     const pp = this._spawnCenter();
-    const truck = this.game.truckCollider;
+    const truck = this.game.truckCollider;   // {x, z, r} or null (kept for compat)
+    // every drivable blocks spawns: truck + both HMMWVs
+    const vcols = this.game.vehColliders?.length
+      ? this.game.vehColliders : (truck ? [truck] : []);
     const clear = (x, z, minDist = 24, fy = 0) => {
       if (Math.hypot(x - pp.x, z - pp.z) < minDist) return false;
-      if (truck && Math.hypot(x - truck.x, z - truck.z) < truck.r + 2) return false;
+      for (const vc of vcols) {
+        if (Math.hypot(x - vc.x, z - vc.z) < vc.r + 2) return false;
+      }
       for (const o of this.game.obstacles) {
         if (o.rect) {
           if (o.truckOnly) continue;
@@ -1014,7 +1019,9 @@ export class ZombieManager {
       this.game.onWaveCount?.(this.wave, left, this.wState);
     }
 
-    const truck = this.game.truckCollider;   // {x, z, r} or null
+    // every drivable is a solid body zombies grind against
+    const vcols = this.game.vehColliders?.length
+      ? this.game.vehColliders : (this.game.truckCollider ? [this.game.truckCollider] : []);
 
     for (const z of this.zombies) {
       if (!z.active) continue;
@@ -1157,8 +1164,8 @@ export class ZombieManager {
         }
       }
 
-      // -------- collisions: obstacles + truck + player spacing
-      this._collide(z, truck);
+      // -------- collisions: obstacles + drivables + player spacing
+      this._collide(z, vcols);
       // never leave the walkable district network
       if (!isWalkable(z.pos.x, z.pos.z)) { z.pos.x = prevX; z.pos.z = prevZ; }
 
@@ -1261,7 +1268,7 @@ export class ZombieManager {
     z.holder.rotation.z = Math.sin(t) * 0.05;
   }
 
-  _collide(z, truck) {
+  _collide(z, vcols) {
     // obstacle circles + building rectangles (static world).
     // y-ranged rects only block bodies standing on their own floor.
     for (const o of this.game.obstacles) {
@@ -1280,15 +1287,17 @@ export class ZombieManager {
         z.pos.z = o.z + (dz / d) * r;
       }
     }
-    // the truck is a solid body zombies grind against
-    if (truck && z.variant !== 'X') {
-      const dx = z.pos.x - truck.x, dz = z.pos.z - truck.z;
-      const d2 = dx * dx + dz * dz;
-      const r = truck.r + 0.4;
-      if (d2 < r * r && d2 > 1e-6) {
-        const d = Math.sqrt(d2);
-        z.pos.x = truck.x + (dx / d) * r;
-        z.pos.z = truck.z + (dz / d) * r;
+    // the truck + HMMWVs are solid bodies zombies grind against
+    if (z.variant !== 'X') {
+      for (const vc of vcols) {
+        const dx = z.pos.x - vc.x, dz = z.pos.z - vc.z;
+        const d2 = dx * dx + dz * dz;
+        const r = vc.r + 0.4;
+        if (d2 < r * r && d2 > 1e-6) {
+          const d = Math.sqrt(d2);
+          z.pos.x = vc.x + (dx / d) * r;
+          z.pos.z = vc.z + (dz / d) * r;
+        }
       }
     }
     // personal space from other zombies (cheap: only nearby pool members)
