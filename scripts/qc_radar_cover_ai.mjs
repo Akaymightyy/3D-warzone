@@ -1,6 +1,6 @@
 // QC: hostile radar + ballistic cover + soldier combat AI
 // Run: node scripts/qc_radar_cover_ai.mjs
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[qc]', ...a);
 const fails = [];

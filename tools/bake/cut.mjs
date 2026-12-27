@@ -6,7 +6,7 @@
      clipName e.g. s_rpg_kneel   (must match ActorAnim._name: s_<class>_<state>)
      flag     'plant' = geometric foot plant (root-motion drift fix), same as run.mjs
    requires `npx vite --port 5199` running from the repo root (the bake page). */
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from '../../scripts/lib/pw.mjs';
 import fs from 'fs';
 
 const [rig, clipName, fileArg, t0s, t1s, loopArg, spdArg, flagArg] = process.argv.slice(2);

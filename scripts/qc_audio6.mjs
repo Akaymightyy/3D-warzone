@@ -2,7 +2,7 @@
 // Verifies wiring (distance+pan travel through walkStep / zombie mgr) and
 // the attenuation math (near audible, far silent) in the REAL game page.
 // Run: node scripts/qc_audio6.mjs   (dev server on :3000)
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[qc-audio6]', ...a);
 const fails = [];

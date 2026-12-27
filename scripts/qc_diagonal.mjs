@@ -3,7 +3,7 @@
      any body with the diagonal clips; military falls back to strafes)
    - pure W stays forward, pure A/D stay strafes (regression)
    - a RECRUIT peer's reload rolls the baked variants s_pistol_reload[2/3] */
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[diagqc]', ...a);
 const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });

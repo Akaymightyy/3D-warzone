@@ -1,5 +1,5 @@
 /* Capture everything around post-deploy death: console, errors, state. */
-import { chromium } from 'playwright';
+import { chromium } from './lib/pw.mjs';
 
 const log = (...a) => console.log('[x]', ...a);
 const browser = await chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader', '--disable-dev-shm-usage', '--disable-gpu-sandbox'] });

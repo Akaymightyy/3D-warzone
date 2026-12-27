@@ -1,6 +1,6 @@
 // screenshot a baked clip at several times for a given operator/clip
 // usage: node scripts/probe_anim.mjs <op> <clip> [cls] [wIdx]
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 const [op, clip, cls, w] = process.argv.slice(2);
 const url = `http://localhost:5199/tools/dbg/anim.html?op=${op}&clip=${clip || 'idle'}${cls ? '&cls=' + cls : ''}${w ? '&w=' + w : ''}`;
 const b = await pw.chromium.launch();

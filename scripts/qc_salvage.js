@@ -7,7 +7,7 @@
  *   - saves the best shot as public/img/zone-salvage.jpg (zone card)
  * SwiftShader ~1fps: drive controls.update manually, render manually.
  */
-import { chromium } from 'playwright';
+import { chromium } from './lib/pw.mjs';
 import fs from 'fs';
 
 const results = [];

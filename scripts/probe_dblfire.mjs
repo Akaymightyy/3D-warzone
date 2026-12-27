@@ -1,5 +1,5 @@
 /* Probe 5: why does ONE LMB click call tryFire twice? Capture the stacks. */
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[probe5]', ...a);
 const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });

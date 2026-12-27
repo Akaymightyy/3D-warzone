@@ -1,5 +1,5 @@
 /* QC shield part B: recharge, interrupt, remote avatars, integrity. */
-import { chromium } from 'playwright';
+import { chromium } from './lib/pw.mjs';
 
 const results = [];
 const ok = (name, pass, detail = '') => {

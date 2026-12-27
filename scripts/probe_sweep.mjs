@@ -1,5 +1,5 @@
 /* Minimal: force uRestore sweep directly on a healthy shield. */
-import { chromium } from 'playwright';
+import { chromium } from './lib/pw.mjs';
 
 const log = (...a) => console.log('[t]', ...a);
 const browser = await chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader', '--disable-dev-shm-usage', '--disable-gpu-sandbox'] });

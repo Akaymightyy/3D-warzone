@@ -1,5 +1,5 @@
 /* QC: lock-on acquires the BLACK DRAGON, bracket tracks its head, shots path hits it */
-import { chromium } from 'playwright';
+import { chromium } from './lib/pw.mjs';
 
 const results = [];
 const ok = (name, pass, detail = '') => {

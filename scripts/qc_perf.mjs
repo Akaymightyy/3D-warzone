@@ -4,7 +4,7 @@
 //    (no geometry/texture growth = no leak in the combat loop)
 // C. 40 weapon shots + explosions: pooled FX must not grow the renderer stats
 // Run: node scripts/qc_perf.mjs   (dev server on :3000)
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[qc-perf]', ...a);
 const fails = [];

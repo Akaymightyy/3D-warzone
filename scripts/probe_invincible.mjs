@@ -1,6 +1,6 @@
 /* Probe v3: exact same-tick aim (no render-loop staleness), frozen zombie,
    pre-shot LOS readout -> decisive split between occlusion bug vs test artifact. */
-import { chromium } from 'playwright';
+import { chromium } from './lib/pw.mjs';
 
 const log = (...a) => console.log('[probe]', ...a);
 const browser = await chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });

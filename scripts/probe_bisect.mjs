@@ -1,5 +1,5 @@
 /* Bisect the page crash: v1 full scenario, v2 no audio, v3 no HUD shield writes. */
-import { chromium } from 'playwright';
+import { chromium } from './lib/pw.mjs';
 
 const log = (...a) => console.log('[bisect]', ...a);
 const ARGS = ['--no-sandbox', '--use-gl=swiftshader', '--disable-dev-shm-usage', '--disable-gpu-sandbox'];

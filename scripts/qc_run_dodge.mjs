@@ -1,5 +1,5 @@
 /* QC: run/sprint toggle, sprint speed, dodge mechanic, passive regen, difficulty config */
-import { chromium } from 'playwright';
+import { chromium } from './lib/pw.mjs';
 
 const results = [];
 const ok = (name, pass, detail = '') => {

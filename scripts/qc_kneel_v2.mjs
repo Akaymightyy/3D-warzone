@@ -1,7 +1,7 @@
 /* Kneel QC v2 — numeric axis check (idle vs kneel hips world XYZ on the RECRUIT
    avatar), tight multi-angle captures, and a MOVING cwalk check (the peer must
    actually advance: frame-locked 0.175 m/frame like the MP QC feeder). */
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[kneel2]', ...a);
 const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });

@@ -1,5 +1,5 @@
 /* Probe v5: full identity of the deploy-point occluder + visibility audit. */
-import { chromium } from 'playwright';
+import { chromium } from './lib/pw.mjs';
 
 const log = (...a) => console.log('[probe]', ...a);
 const browser = await chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });

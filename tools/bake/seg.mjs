@@ -1,6 +1,6 @@
 // Segment the long "pack" clips (one FBX = many concatenated actions) by pose-discontinuity + dump per-segment stick sheets.
 //   node tools/bake/seg.mjs <dir> <outprefix> [fbx name filter]
-import pw from '/opt/npm-tools/node_modules/playwright/index.js';
+import pw from '../../scripts/lib/pw.mjs';
 import fs from 'node:fs';
 const [dir, out, filt] = [process.argv[2], process.argv[3], process.argv[4]];
 const files = fs.readdirSync(dir).filter((f) => /\.fbx$/i.test(f) && (!filt || f.includes(filt))).sort();

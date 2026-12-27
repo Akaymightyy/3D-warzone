@@ -1,5 +1,5 @@
 // find the chromium flags that give a working WebGL context on this build
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 const combos = [
   ['--no-sandbox', '--use-gl=swiftshader'],
   ['--no-sandbox', '--use-angle=swiftshader'],

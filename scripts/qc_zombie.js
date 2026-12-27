@@ -5,7 +5,7 @@
  * timestep inside page.evaluate — this tests the actual gameplay logic.
  * Visual output is verified separately via screenshots.
  */
-import { chromium } from 'playwright';
+import { chromium } from './lib/pw.mjs';
 
 const results = [];
 const ok = (name, pass, detail = '') => {
@@ -230,7 +230,7 @@ await page.evaluate(() => {
   act.slice(0, 3).forEach((z, i) => { z.pos.set(pp.x + (i - 1) * 2, 0, pp.z - 6 - i); z.state = 1; });
 });
 await page.waitForTimeout(4000);
-await page.screenshot({ path: '/home/z/my-project/download/qc_combat.png' });
+await page.screenshot({ path: new URL('../download/qc_combat.png', import.meta.url).pathname });
 
 await page.evaluate(() => {
   const w = window.__WZ__;
@@ -239,7 +239,7 @@ await page.evaluate(() => {
   w.game.tryInteract();
 });
 await page.waitForTimeout(3000);
-await page.screenshot({ path: '/home/z/my-project/download/qc_drive.png' });
+await page.screenshot({ path: new URL('../download/qc_drive.png', import.meta.url).pathname });
 
 console.log('\n==== ' + results.filter((r) => r.pass).length + '/' + results.length + ' PASS ====');
 await browser.close();

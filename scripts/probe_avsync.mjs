@@ -1,5 +1,5 @@
 /* Probe 6: why doesn't __avatars.sync create REMOTE1? Step-by-step introspection. */
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[probe6]', ...a);
 const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });

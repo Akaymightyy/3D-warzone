@@ -1,4 +1,4 @@
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 const b = await pw.chromium.launch();
 const p = await b.newPage();
 await p.goto('http://localhost:5199/tools/bake/index.html');

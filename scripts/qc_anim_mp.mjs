@@ -6,7 +6,7 @@
    NOTE: in solo mode the game's own onRemoteUpdate feed runs with the empty
    roster and disposes any stale avatar (sync's cleanup) — so the fake peer MUST
    be re-fed continuously (~400ms), exactly like a real peer feed. */
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[mpqc]', ...a);
 const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });

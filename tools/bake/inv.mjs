@@ -1,6 +1,6 @@
 // Inventory of animation FBX files: clip names, durations, skeleton, motion metrics + stick-figure contact sheets.
 //   node tools/bake/inv.mjs <dir-under-repo-root> <out-prefix>      (vite on :5199 must be running)
-import pw from '/opt/npm-tools/node_modules/playwright/index.js';
+import pw from '../../scripts/lib/pw.mjs';
 import fs from 'node:fs';
 const [dir, out] = [process.argv[2], process.argv[3] || '/tmp/inv'];
 const files = fs.readdirSync(dir).filter((f) => /\.fbx$/i.test(f)).sort();

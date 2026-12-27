@@ -1,6 +1,6 @@
 /* QC section 2 against the lightweight dbg page (no world boot, no game loop):
    RPG class clips, upper-body shot layer, held-aim layer, death + reset. */
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 const log = (...a) => console.log('[animunit2]', ...a);
 const b = await pw.chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });
 const p = await b.newPage({ viewport: { width: 500, height: 640 } });

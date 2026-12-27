@@ -1,5 +1,5 @@
 // diagnose why the TPS baked layer did not attach
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 const log = (...a) => console.log('[diag]', ...a);
 const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });

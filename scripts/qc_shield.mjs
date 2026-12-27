@@ -1,6 +1,6 @@
 /* QC: ADVANCED ENERGY SHIELD — absorb-before-health, depletion, regen, kinds,
    HUD, visual rig, remote avatar bubbles. Zombie mode deploy. */
-import { chromium } from 'playwright';
+import { chromium } from './lib/pw.mjs';
 
 const results = [];
 const ok = (name, pass, detail = '') => {

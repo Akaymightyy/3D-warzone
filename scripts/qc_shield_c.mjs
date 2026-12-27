@@ -1,7 +1,7 @@
 /* QC shield part C (synthetic): regen-to-full + restore, interrupt, remote avatars.
    Every evaluate is short — regen is driven by calling shield.update(dt) directly
    (the exact function the game loop calls), so no real-time polling is needed. */
-import { chromium } from 'playwright';
+import { chromium } from './lib/pw.mjs';
 
 const results = [];
 const ok = (name, pass, detail = '') => {

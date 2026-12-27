@@ -1,5 +1,5 @@
 /* QC: SOLDIER COMBAT + soldier selection + mode select + zombie mode intact */
-import { chromium } from 'playwright';
+import { chromium } from './lib/pw.mjs';
 
 const results = [];
 const ok = (name, pass, detail = '') => {

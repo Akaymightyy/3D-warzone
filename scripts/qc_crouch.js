@@ -12,7 +12,7 @@
  * real game code. That proves the wiring works end to end; it is NOT
  * "two humans played it".
  */
-import { chromium } from 'playwright';
+import { chromium } from './lib/pw.mjs';
 
 const results = [];
 const ok = (name, pass, detail = '') => {

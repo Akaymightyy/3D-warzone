@@ -1,5 +1,5 @@
 // probe makeRetargeter internals for army_lowpoly
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 const b = await pw.chromium.launch();
 const p = await b.newPage();
 p.on('pageerror', (e) => console.log('ERR', e.message));

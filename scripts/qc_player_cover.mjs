@@ -2,7 +2,7 @@
 // the DM wall-cap must respect the same blockers as AI fire, and every
 // drivable must be a solid world collider for walkers.
 // Run: node scripts/qc_player_cover.mjs   (needs the dev server on :3000)
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[qc-player]', ...a);
 const fails = [];

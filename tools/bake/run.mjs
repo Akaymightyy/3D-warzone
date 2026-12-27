@@ -1,5 +1,5 @@
 // usage: node tools/bake/run.mjs   (needs `npx vite --port 5199` running from the repo root)
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from '../../scripts/lib/pw.mjs';
 import fs from 'fs';
 const KQ = '/assets-src/animation-packs/KinemIQ_CC0/FBX/', HS = '/assets-src/animation-packs/HumanSoldier_FREE/Animations_Male/';
 const H = (p) => HS + p;

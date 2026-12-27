@@ -1,5 +1,5 @@
 // debug: zombie melee damage path, ammo pickup grant target, weapon switch gating
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 const log = (...a) => console.log('[dbg]', ...a);
 const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });
 const page = await (await browser.newContext({ viewport: { width: 800, height: 450 } })).newPage();

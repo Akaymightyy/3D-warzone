@@ -1,7 +1,7 @@
 // QC: PHASE 4 — the converted USDZ assets must actually parse in the game's
 // own three.js (r170 GLTFLoader), with sane bounds, before anyone talks about
 // integration. Run: node scripts/qc_usdz_glb.mjs   (dev server on :3000)
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 import { readFileSync } from 'node:fs';
 
 const log = (...a) => console.log('[qc-usdz-glb]', ...a);
@@ -28,7 +28,7 @@ for (const [file, minTris] of FILES) {
   const b64 = buf.toString('base64');
   const res = await page.evaluate(async (b64) => {
     const T = window.__WZ__.THREE;
-    const { GLTFLoader } = await import('/@fs/home/z/my-project/node_modules/three/examples/jsm/loaders/GLTFLoader.js');
+    const { GLTFLoader } = await import('/@id/three/examples/jsm/loaders/GLTFLoader.js');
     const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
     const gl = await new Promise((res, rej) => new GLTFLoader().parse(bin, '', res, rej));
     let tris = 0, meshes = 0, mats = new Set();

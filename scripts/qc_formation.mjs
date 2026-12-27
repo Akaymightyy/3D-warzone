@@ -3,7 +3,7 @@
 // loop renders ~1 fps under SwiftShader, so squad.update(dt) is driven
 // manually with a fixed timestep inside page.evaluate.
 // Run: node scripts/qc_formation.mjs   (needs the dev server on :3000)
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[qc-formation]', ...a);
 const fails = [];

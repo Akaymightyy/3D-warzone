@@ -1,5 +1,5 @@
 /* Probe 4: pin down what fires a shot on RMB down after the click->reload->melee->nade sequence. */
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[probe4]', ...a);
 const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });

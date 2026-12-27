@@ -1,6 +1,6 @@
 /* Probe: jump -> land -> what does the local TPS baked state machine do?
    Samples {cur, busy, jumping, vy} every ~600ms wall for 90s after Space. */
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[probe]', ...a);
 const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });

@@ -1,5 +1,5 @@
 // measure the live recruit body: hips/feet world positions while playing a baked clip
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 const b = await pw.chromium.launch();
 const p = await b.newPage({ viewport: { width: 500, height: 640 } });
 p.on('pageerror', (e) => console.log('ERR', e.message));

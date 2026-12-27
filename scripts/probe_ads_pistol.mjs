@@ -1,5 +1,5 @@
 /* Probe 2: what plays s_shoot during RMB ADS hold? And does slot-5 switch to pistol clips? */
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[probe2]', ...a);
 const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });

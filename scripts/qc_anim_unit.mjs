@@ -1,7 +1,7 @@
 /* QC: deterministic ActorAnim state-machine checks driven in-page (no keyboard
    timing races under SwiftShader). Tests locomotion bands, one-shots, armIKW
    blending, class clips (pistol/rpg), upper-layer aim-hold, death + reset. */
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[animunit]', ...a);
 const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });

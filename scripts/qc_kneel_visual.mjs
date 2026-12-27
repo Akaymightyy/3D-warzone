@@ -3,7 +3,7 @@
    'cidle' -> CLASS_ALIAS resolves s_rpg_kneel; mode 'idle' -> s_rpg_aim.
    Captures multi-angle screenshots + numeric pose evidence (hips height,
    lowest body point). The orbit hook drives the game camera pre-render. */
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[kneelqc]', ...a);
 const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });

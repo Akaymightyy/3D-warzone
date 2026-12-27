@@ -5,7 +5,7 @@
 //   3. panTo geometry: enemy at +X of the camera-yaw-0 player pans right
 //   4. three near misses (no damage!) flinch + then force the enemy into cover
 // Run: node scripts/qc_suppress.mjs   (needs the dev server on :3000)
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[qc-suppress]', ...a);
 const fails = [];

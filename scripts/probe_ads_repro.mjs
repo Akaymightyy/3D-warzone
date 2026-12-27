@@ -1,6 +1,6 @@
 /* Probe 3: reproduce the QC sequence shot -> reload -> melee -> nade -> ADS hold,
    trace cur/busy/kick/shotAgo to see whether s_shoot re-appears during ADS. */
-import pw from '/home/z/.npm-global/lib/node_modules/playwright/index.js';
+import pw from './lib/pw.mjs';
 
 const log = (...a) => console.log('[probe3]', ...a);
 const browser = await pw.chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });
