@@ -6,6 +6,7 @@
 import './ui/tokens.css';
 import './style.css';
 import * as THREE from 'three';
+import { MuzzleFX } from './player/muzzlefx.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { CONFIG, applyWeaponUpgrades } from './config.js';
@@ -819,6 +820,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   window.__dragon = game.dragon;
 
   hud.setProgress(0.9, 'briefing the squad...');
+  game.muzzleFx = new MuzzleFX(scene, quality);
   game.soldiers = new Soldiers({ scene, game, audio });
   game.soldiers.spawnZoneSquad(zoneId);   // patrol the military posts (ironcast)
 
@@ -1399,6 +1401,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
     world.wreckfx.update(dt, t);
     world.portfire?.update(dt, t);
     effects.update(dt, t);
+    game.muzzleFx?.update(dt);
     portFx?.update(dt, t, camera, renderer);
     world.lights.followPlayer(game.playerPos.x, game.playerPos.z);
     hud.setStats(game.kills, game.survived);

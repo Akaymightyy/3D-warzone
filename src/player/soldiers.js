@@ -312,11 +312,16 @@ export class Soldiers {
     s.hurtT = 0.5;
     if (src && s.hp > 0) this.duck(s, { x: src.x - s.pos.x, z: src.z - s.pos.z });
     if (s._useBaked && s.anim) s.anim.hurt(false);   // flinch (never interrupts shoot/reload/death)
+    if (s.hp > 0 && Math.random() < 0.35 && performance.now() - (s._hurtV || 0) > 1500) {
+      s._hurtV = performance.now();
+      const pp = this.game.playerPos; this.audio.soldierHurt?.(pp ? Math.hypot(pp.x - s.pos.x, pp.z - s.pos.z) : 0, panTo(this.game, s.pos.x, s.pos.z));
+    }
     if (src && s.state !== STATE.COVER) s.threat = src.clone ? src.clone() : new V(src.x, 0, src.z);
     if (s.hp <= 0) {
       s.hp = 0;
       s.state = STATE.DEAD;
       s.assigned = false;
+      { const pp = this.game.playerPos; this.audio.soldierDeath?.(pp ? Math.hypot(pp.x - s.pos.x, pp.z - s.pos.z) : 0, panTo(this.game, s.pos.x, s.pos.z)); }
       if (s._useBaked && s.anim) s.anim.die();   // baked fall + clamp, the pose stays
       else s.body.userData.rig?.setDown(true);
       this.game.hud?.notify?.('SOLDIER DOWN');
@@ -557,6 +562,7 @@ export class Soldiers {
   }
 
   _tracer(a, b) {
+    if (this.game.muzzleFx) { const d = (this._fxd ||= new V()).copy(b).sub(a); if (d.lengthSq() > 0.01) this.game.muzzleFx.fire(a, d, 1); }
     const t = this.tracers.find((x) => x.life <= 0) || this.tracers[0];
     const len = a.distanceTo(b);
     if (len < 0.3) return;              // degenerate shot: skip (avoids NaN quaternion)

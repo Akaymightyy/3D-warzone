@@ -224,6 +224,8 @@ export class Hostiles {
     for (const t of this.tracers) { t.life = 0; t.m.visible = false; }
   }
 
+  _distP(s) { const p = this.game.playerPos; return Math.hypot(p.x - s.pos.x, p.z - s.pos.z); }
+
   /** soft targets for the weapon's ray-sphere tests (same contract as zombies/robots) */
   targets() {
     return this.squads.filter((s) => s.state !== STATE.DEAD);
@@ -240,6 +242,10 @@ export class Hostiles {
     s.hp -= amount * (head ? 1.7 : 1);
     s.hurtT = 0.5;
     if (s._useBaked && s.anim) s.anim.hurt(false);
+    if (s.hp > 0 && Math.random() < 0.4 && performance.now() - (s._hurtV || 0) > 1400) {   // a human grunt, not a zombie one
+      s._hurtV = performance.now();
+      this.audio.soldierHurt?.(this._distP(s), panTo(this.game, s.pos.x, s.pos.z));
+    }
     const src = point || this.game.playerPos;
     if (s.state !== STATE.COMBAT) s.state = STATE.COMBAT;
     s.alertT = Math.max(s.alertT, 9);
@@ -253,7 +259,7 @@ export class Hostiles {
       if (s.body.userData.mark) s.body.userData.mark.visible = false;
       if (s._useBaked && s.anim) s.anim.die();          // baked fall + clamp
       else s.body.userData.rig?.setDown(true);
-      this.audio.deathGrunt?.();
+      this.audio.soldierDeath?.(this._distP(s), panTo(this.game, s.pos.x, s.pos.z));
       this.onKilled?.(s);
       return true;
     }
@@ -484,6 +490,7 @@ export class Hostiles {
   }
 
   _tracer(a, b) {
+    if (this.game.muzzleFx) { const d = (this._fxd ||= new V()).copy(b).sub(a); if (d.lengthSq() > 0.01) this.game.muzzleFx.fire(a, d, 1); }
     const t = this.tracers.find((x) => x.life <= 0) || this.tracers[0];
     const len = a.distanceTo(b);
     if (len < 0.3) return;

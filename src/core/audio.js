@@ -470,6 +470,23 @@ export class AudioFX {
     }
   }
 
+  /** dull body impact — NO voice (soldiers, players) */
+  hitBody() {
+    this._noiseBurst({ dur: 0.1, freq: 520, gain: 0.45, type: 'lowpass' });
+    this._click(1500, 0.03, 0.18);
+  }
+  /** a wounded soldier: short human grunt (same male samples as the player's), never a zombie sample */
+  soldierHurt(dist = 0, pan = 0) {
+    const n = this._pick('hu', ['01', '03', '05']);
+    if (!n) return;
+    this._play(n, { gain: Math.max(0.25, 0.75 - dist * 0.015), rate: 0.9 + Math.random() * 0.2, pan, lp: dist > 10 ? Math.max(900, 5000 - dist * 140) : 0 });
+  }
+  soldierDeath(dist = 0, pan = 0) {
+    const n = this._pick('hu', ['01', '03', '05']);
+    if (n) this._play(n, { gain: Math.max(0.3, 0.9 - dist * 0.015), rate: 0.78 + Math.random() * 0.1, pan, wet: dist > 12 ? 0.25 : 0.1, lp: dist > 10 ? Math.max(900, 5000 - dist * 140) : 0 });
+    this._noiseBurst({ dur: 0.25, freq: 240, gain: 0.35, type: 'lowpass' });   // body hitting the ground
+  }
+
   hurtGrunt() {
     const n = this._pick('hu', ['01', '03', '05']);
     if (n && this._play(n, { gain: 0.9 })) return;

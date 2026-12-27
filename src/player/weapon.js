@@ -105,6 +105,18 @@ export class Weapon {
       model.updateMatrixWorld(true);
       box.setFromObject(model);
       const muzzleZ = box.min.z;
+      // barrel-tip centre (x,y) from the vertices at the front end, so the flash sits IN the mouth of the barrel
+      let tx = 0, ty = 0, tn = 0;
+      const _pv = new THREE.Vector3();
+      model.traverse((o) => {
+        const pa = o.isMesh && o.geometry?.attributes?.position;
+        if (!pa) return;
+        for (let i = 0; i < pa.count; i++) {
+          _pv.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld);
+          if (_pv.z <= muzzleZ + 0.05) { tx += _pv.x; ty += _pv.y; tn++; }
+        }
+      });
+      const muzzleX = tn ? tx / tn : 0, muzzleY = tn ? ty / tn : 0.02;
 
       model.traverse((o) => {
         if (o.isMesh) {
@@ -123,7 +135,7 @@ export class Weapon {
       const boltNodes = [];
       model.traverse((o) => { if (/bolt_a|bolt_b/.test(o.name)) boltNodes.push(o); });
 
-      this.models.push({ model, muzzleZ, boltNodes });
+      this.models.push({ model, muzzleZ, muzzleX, muzzleY, boltNodes });
       def._st = { mag: def.magSize, reserve: def.reserve, reloading: false, reloadT: 0 };
     }
 
@@ -132,7 +144,7 @@ export class Weapon {
     const m0 = this.models[0];
     this.modelObj = m0.model;
     this.gun.add(this.modelObj);
-    this.muzzleZ = m0.muzzleZ;
+    this.muzzleZ = m0.muzzleZ; this.muzzleX = m0.muzzleX; this.muzzleY = m0.muzzleY;
     this.boltNodes = m0.boltNodes;
     this.arms = await loadArms(loader);
     const poses = buildPoses(this.arms);
@@ -181,12 +193,13 @@ export class Weapon {
       depthWrite: false, blending: THREE.AdditiveBlending, rotation: 0
     }));
     this.flash.scale.set(0.34, 0.34, 1);
-    this.flash.position.set(0, 0, this.muzzleZ * 0.62 - 0.05);
+    this._placeFlash();
     this.gun.add(this.flash);
 
     this.flashLight = new THREE.PointLight(0xffc070, 0, 7, 2);
     this.flashLight.castShadow = false;
     this.gun.add(this.flashLight);
+    this._placeFlash();
 
     this._applyPose(0);
     this.hud.setWeapon(this.def.name);
@@ -359,7 +372,7 @@ export class Weapon {
     // muzzle flash
     this._flashTimer = MUZZLE_FLASH_TIME;
     this.flash.material.rotation = Math.random() * Math.PI * 2;
-    const fs = def.flashSize * (0.85 + Math.random() * 0.4);
+    const fs = def.flashSize * (0.36 + Math.random() * 0.22);   // smaller core: the world-space flame jet (MuzzleFX) adds the length
     this.flash.scale.set(fs, fs, 1);
     if (CONFIG.quality.muzzleLight[this.quality.current]) {
       this.flashLight.intensity = def.flashSize > 0.4 ? 10 : 8;
@@ -478,14 +491,14 @@ export class Weapon {
       this.game.playerHit(pHit.uid, def.damage * (pHead ? 2 : 1), pHead);
       this._spawnTracer(origin, dir, pDist, p);
       this.hud.hitMarker(pHead);
-      this.audio.hitFlesh();
+      this.audio.hitBody();
       if (pHead) this.audio.headshot();
     } else if (hHit && hDist < rDist && hDist < zDist && hDist < hitDist) {
       const p = origin.clone().addScaledVector(dir, hDist);
       const killed = this.game.hitHostile(hHit, def.damage * (hHead ? 2 : 1), p, hHead);
       this._spawnTracer(origin, dir, hDist, p);
       this.hud.hitMarker(killed || hHead);
-      this.audio.hitFlesh();
+      this.audio.hitBody();
       if (hHead) this.audio.headshot();
       if (killed) this.hud.notify('HOSTILE DOWN');
     } else if (rHit && rDist < zDist && rDist < hitDist) {
@@ -529,6 +542,18 @@ export class Weapon {
         }
       }
     }
+  }
+
+  /** flash sprite + light go exactly to the barrel tip of the current model */
+  _placeFlash() {
+    const x = this.muzzleX || 0, y = this.muzzleY ?? 0.02, z = this.muzzleZ - 0.03;
+    this.flash.position.set(x, y, z);
+    if (this.flashLight) this.flashLight.position.set(x, y, z - 0.1);
+  }
+
+  /** world position of the barrel tip (first-person) */
+  _muzzleWorld(out) {
+    return this.camera.localToWorld(this.gun.localToWorld(out.set(this.muzzleX || 0, this.muzzleY ?? 0.02, this.muzzleZ - 0.03)));
   }
 
   _launchRocket() {
@@ -625,10 +650,10 @@ export class Weapon {
     const m = this.models[0];
     this.cur = 0;
     this.modelObj = m.model;
-    this.muzzleZ = m.muzzleZ;
+    this.muzzleZ = m.muzzleZ; this.muzzleX = m.muzzleX; this.muzzleY = m.muzzleY;
     this.boltNodes = m.boltNodes;
     this.gun.add(this.modelObj);
-    this.flash.position.z = this.muzzleZ * 0.62 - 0.05;
+    this._placeFlash();
     this.switching = this.pendingSwitch = this.boltAnim = -1;
     this.cooldown = 0;
     this.fireHeld = false;
@@ -650,7 +675,9 @@ export class Weapon {
   /* -------------------------------------------------------------- fx */
   _spawnTracer(origin, dir, dist, hitPoint) {
     const end = hitPoint ? hitPoint.clone() : origin.clone().add(dir.clone().multiplyScalar(dist));
-    const start = this.camera.localToWorld(this.gun.localToWorld(new THREE.Vector3(0, 0.02, this.muzzleZ * 0.62 - 0.1)));
+    const start = this._muzzleWorld(new THREE.Vector3());
+    const fxm = this.game.muzzleFx;
+    if (fxm && !this.def.projectile) { fxm.fire(start, dir, Math.min(1.4, (this.def.flashSize || 0.35) / 0.4) * 0.75, false); fxm.smoke(start, dir, true); }
     const t = this.tracers.find((x) => x.life <= 0) || this.tracers[0];
     const len = start.distanceTo(end);
     t.mesh.scale.set(1, 1, Math.max(0.4, len));
@@ -741,9 +768,9 @@ export class Weapon {
         this.gun.remove(this.modelObj);
         this.modelObj = m.model;
         this.gun.add(this.modelObj);
-        this.muzzleZ = m.muzzleZ;
+        this.muzzleZ = m.muzzleZ; this.muzzleX = m.muzzleX; this.muzzleY = m.muzzleY;
         this.boltNodes = m.boltNodes;
-        this.flash.position.z = this.muzzleZ * 0.62 - 0.05;
+        this._placeFlash();
         this.cur = this.pendingSwitch;
         this.pendingSwitch = -1;
         this.arms.left.group.visible = !this.def.oneHand;

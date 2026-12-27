@@ -14,6 +14,7 @@ import { SOLDIER_BY_ID, tintBody } from '../ui/soldierdefs.js';
 import { ActorAnim } from '../player/actoranim.js';
 import { makeShieldRig } from '../player/shield.js';
 import { CONFIG } from '../config.js';
+import { gunTip } from '../player/muzzlefx.js';
 
 const TINTS = [0xd97b29, 0x4f9d8b, 0xa9553b, 0x7f6fb0, 0x8fae3d, 0xc9b458];
 const HUMANS = ['/models/female-doctor-with-tablet.glb', '/models/male-nurse.glb'];
@@ -409,6 +410,11 @@ export class RemoteAvatars {
     const dir = new THREE.Vector3(d[0], d[1], d[2]);
     if (dir.lengthSq() < 1e-6) return;
     dir.normalize();
+    const fxm = window.__WZ__?.game?.muzzleFx;
+    if (fxm) {
+      const tip = a.gun ? gunTip(a.gun, a.root.position, new THREE.Vector3()) : null;
+      fxm.fire(tip || from, dir, 1, true, tip ? a.gun : null, a.root.position);
+    }
     const to = from.clone().addScaledVector(dir, 30);
     const len = from.distanceTo(to);
     const mat = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.85 });

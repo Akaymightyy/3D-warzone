@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { isWalkable, circleRectOverlap } from '../world/nav.js';
 import { buildSoldier } from '../ui/opview.js';
+import { gunTip } from './muzzlefx.js';
 import { bodyOpId, equippedSoldier, tintBody } from '../ui/soldierdefs.js';
 import { RemoteAvatars } from '../backend/avatars.js';
 
@@ -86,6 +87,11 @@ export class ThirdPerson {
       if (g._firedAt !== this._ls) {                        // a shot: recoil kick + shot clip
         this._ls = g._firedAt;
         const gs = this.body.userData.gunState; if (gs) gs.kick = 1;
+        const fx = g.muzzleFx, gunObj = this.body.userData.gunInfo?.gun;
+        if (fx && gunObj && !w.def?.projectile) {            // flash + smoke at the real barrel tip of the body gun
+          const tip = gunTip(gunObj, this.root.position, (this._tip ||= new THREE.Vector3()));
+          if (tip) { camera.getWorldDirection(this._fdir ||= new THREE.Vector3()); fx.fire(tip, this._fdir, Math.min(1.6, (w.def?.flashSize || 0.35) / 0.35), true, gunObj, this.root.position); }
+        }
         const prof = this.body.userData.weaponProfile;
         if (!av.anim.busy && mode !== 'reload' && mode !== 'melee' && mode !== 'nade') {
           if (prof?.upperShot === false) {
