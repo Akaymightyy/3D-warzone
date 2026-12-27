@@ -20,6 +20,7 @@
  * distance-based update throttling, pooled tracers, zero allocations in
  * the hot path.
  */
+import { wallDistance } from './ballistics.js';
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { isWalkable } from '../world/nav.js';
@@ -358,7 +359,9 @@ export class Hostiles {
     dir.z += (Math.random() - 0.5) * spread;
     dir.normalize();
     this.audio.gunshot?.();
-    this._tracer(muzzle, muzzle.clone().addScaledVector(dir, Math.min(dist + 6, 60)));
+    // the tracer stops at the first wall: no streaks drawn through buildings
+    const wd = wallDistance(this.game.obstacles, muzzle.x, muzzle.y, muzzle.z, dir.x, dir.y, dir.z, Math.min(dist + 6, 60));
+    this._tracer(muzzle, muzzle.clone().addScaledVector(dir, Math.min(dist + 6, 60, wd)));
     if (isPlayer) {
       // ray-vs-player: perpendicular distance of the player from the ray
       const vx = p.x - muzzle.x, vy = aimY - muzzle.y, vz = p.z - muzzle.z;
@@ -366,22 +369,22 @@ export class Hostiles {
       // the round must clear the wall at the soldier's body AND at his muzzle (a muzzle poking through a wall must not shoot through it)
       if (t > 0.3 && t < 90 && this.game.canReach(muzzle.x, muzzle.y, muzzle.z, aim) && this.game.canReach(s.pos.x, 1.5, s.pos.z, aim)) {
         const perp = Math.hypot(vx - dir.x * t, vz - dir.z * t);
-        if (perp < 0.62) {                              // soldiers are smaller than zombies
-          // sprinting / sliding makes you a hard target (bullets: a bit lower odds than zombie claws)
-          const dd = this.game.dodgeState?.();
-          if (dd && Math.random() < (dd === 'slide' ? 0.65 : 0.45)) { this.game.onDodge?.(); }
+        // far shots are less accurate: full accuracy inside 22 m, falling to 35 % at 110 m+
+        const farMiss = t > 22 && Math.random() > Math.max(0.35, 1 - (t - 22) / 135);
+        if (perp < 0.62 && !farMiss) {                  // soldiers are smaller than zombies
+          // sprinting / sliding makes you a hard target (no on-screen text, only a whoosh)
+          const dc = this.game.dodgeChance?.() || 0;
+          if (dc > 0 && Math.random() < dc) { this.game.onDodge?.(); }
           else {
             const dmg = Math.max(1, Math.round(rank.dmg * this.dmgMult * 0.65 * (0.85 + Math.random() * 0.3)));   // 0.65: enemy rounds were out-damaging yours
             this.game.damagePlayer(dmg, s.pos);
           }
-        } else if (perp < 1.3 && Math.random() < 0.3) {
-          this.game.hud?.notify?.('CLOSE ONE');          // round cracked past the ear
-        }
+        } else if (perp < 1.3) { this.game.onDodge?.(); }    // a round cracks past the ear: sound only
       }
     } else {
       // shot at an allied soldier (they can be hurt and killed)
       const t = (p.x - muzzle.x) * dir.x + (p.z - muzzle.z) * dir.z;
-      if (t > 0.3) {
+      if (t > 0.3 && wallDistance(this.game.obstacles, muzzle.x, muzzle.y, muzzle.z, dir.x, dir.y, dir.z, t) >= t - 0.3) {
         const perp = Math.hypot(p.x - muzzle.x - dir.x * t, p.z - muzzle.z - dir.z * t);
         if (perp < 0.7) this.game.soldiers?.damage(tgt, Math.round(rank.dmg * this.dmgMult * 0.9), s.pos);
       }

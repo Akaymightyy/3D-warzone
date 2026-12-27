@@ -40,6 +40,7 @@ import { ThirdPerson } from './player/tps.js';
 import { FpBody } from './player/fpbody.js';
 import { Dragon } from './player/dragon.js';
 import { Shield } from './player/shield.js';
+import { wallDistance } from './player/ballistics.js';
 const DRAGON_TEST = /[?&]dragon\b/.test(location.search);
 import { ZombieManager } from './player/zombies.js';
 import { Soldiers } from './player/soldiers.js';
@@ -247,7 +248,9 @@ const game = {
       }
     }
     const rc = new THREE.Raycaster(new THREE.Vector3(x, y, z), dir, 0.05, len - 0.25);
-    return rc.intersectObjects(weapon._solidTargets(), false).length === 0;
+    if (rc.intersectObjects(weapon._solidTargets(), false).length > 0) return false;
+    // buildings the mesh test misses: a round never goes through a solid wall
+    return wallDistance(this.obstacles, x, y, z, dir.x, dir.y, dir.z, len) >= len - 0.25;
   },
   /** sprint / slide = DODGE: a moving target is hard to claw. Zombies ask
    *  this right before their strike lands; 'slide' evades more than 'sprint'. */

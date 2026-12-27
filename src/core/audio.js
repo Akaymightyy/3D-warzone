@@ -435,6 +435,8 @@ export class AudioFX {
     this.zombieGroan(0.4, 1.8);
   }
 
+  whiz() { this._noiseBurst({ dur: 0.18, freq: 2400, gain: 0.35, type: 'bandpass', q: 3, decay: 7 }); }
+
   crashThud() { this._noiseBurst({ dur: 0.3, freq: 260, gain: 0.8 }); }
   roadkillThud() { this._noiseBurst({ dur: 0.22, freq: 200, gain: 0.9 }); }
 
