@@ -510,10 +510,24 @@ export class Weapon {
     } else if (hitPoint) {
       this._spawnTracer(origin, dir, hitDist, hitPoint);
       this._spawnImpact(hitPoint, hitNormal, hits.length ? hits[0].object : null);
+      // rounds slamming into cover right next to an enemy suppress him
+      // (Phase 2): flinch first, sustained pressure forces him into cover
+      this.game.hostiles?.suppress?.(hitPoint.x, hitPoint.z);
       this.hud.hitMarker();
       this.audio.hitThud();
     } else {
       this._spawnTracer(origin, dir, 120, null);
+      // near-miss suppression: a round that cracks past an enemy without
+      // touching anything still scares him off the firing line
+      for (const h of this.game.hostileTargets?.() || []) {
+        const ox = h.pos.x - origin.x, oz = h.pos.z - origin.z;
+        const t = ox * dir.x + oz * dir.z;
+        if (t <= 0.5 || t > 60) continue;
+        if (Math.hypot(ox - dir.x * t, oz - dir.z * t) < 1.4) {
+          this.game.hostiles?.suppress?.(h.pos.x, h.pos.z);
+          break;
+        }
+      }
     }
   }
 

@@ -22,6 +22,23 @@ const V = THREE.Vector3;
 const STATE = { PATROL: 0, FOLLOW: 1, HOLD: 2, REGROUP: 3, COVER: 4, DEAD: 5 };
 const CMD_TEXT = { follow: 'FOLLOW', hold: 'HOLD POSITION', regroup: 'REGROUP' };
 
+/**
+ * Stereo pan for a world position relative to the listener (the player):
+ * -1 = hard left, 0 = ahead/behind, 1 = hard right. Uses the camera yaw
+ * (rotation order YXZ): camera right in world XZ is (cos yaw, -sin yaw).
+ * Shared by the ally squad and the hostile squads.
+ */
+export function panTo(game, x, z) {
+  const cam = game?.controls?.camera;
+  const p = game?.playerPos;
+  if (!cam || !p) return 0;
+  const dx = x - p.x, dz = z - p.z;
+  const l = Math.hypot(dx, dz);
+  if (l < 0.01) return 0;
+  const rx = Math.cos(cam.rotation.y), rz = -Math.sin(cam.rotation.y);
+  return Math.max(-1, Math.min(1, (dx / l) * rx + (dz / l) * rz));
+}
+
 /** shared walk step: wall detour via steerAround + axis slide + escape
  *  (also drives the hostile squads in src/player/hostiles.js) */
 export function walkStep(owner, body, tx, tz, speed, dt, radius) {
@@ -465,7 +482,9 @@ export class Soldiers {
       || this._v.set(s.pos.x + Math.sin(s.yaw) * 0.35, 1.42, s.pos.z + Math.cos(s.yaw) * 0.35);
     const aim = this._v2.set(z.pos.x, s.targetIsHostile ? 1.1 : 1.0, z.pos.z);
     s._fireT = performance.now();
-    this.audio.gunshot?.();
+    // allies are NPCs: their shots attenuate with range to the player and pan
+    if (this.audio.gunshotAt) this.audio.gunshotAt(Math.hypot(s.pos.x - this.game.playerPos.x, s.pos.z - this.game.playerPos.z), panTo(this.game, s.pos.x, s.pos.z));
+    else this.audio.gunshot?.();
     // the round is a REAL ray (Ballistics): walls, cars and sandbags stop it,
     // the tracer ends where the round dies, capsules catch it in the clear
     const B = this.game.ballistics;

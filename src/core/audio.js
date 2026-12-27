@@ -91,10 +91,10 @@ export class AudioFX {
     g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
     o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.2);
   }
-  _shot(prefix, list, { gain, rate, boom, wet }) {
+  _shot(prefix, list, { gain, rate, boom, wet, lp, pan }) {
     const n = this._pick(prefix, list);
     if (!n) return false;
-    this._play(n, { gain, rate: rate * (0.96 + Math.random() * 0.08), wet });
+    this._play(n, { gain, rate: rate * (0.96 + Math.random() * 0.08), wet, lp, pan });
     this._boom(boom);
     return true;
   }
@@ -170,6 +170,23 @@ export class AudioFX {
     if (!this.ctx) return;
     if (this._shot('bolt', [1, 2], { gain: 1.0, rate: 0.97, boom: 0.7, wet: 0.35 })) return;
     this._noiseBurst({ dur: 0.34, freq: 950, gain: 1.0 });
+  }
+  /**
+   * Distance-attenuated NPC gunshot (hostiles / allied soldiers). A rifle 40 m
+   * out must not hit like the player's own muzzle: gain rolls off, the crack
+   * darkens through a lowpass, the reverb tail dries up, and the shot is
+   * stereo-panned toward its source. dist = metres to the listener,
+   * pan = -1 (left) .. 1 (right), 0 = straight ahead / behind.
+   */
+  gunshotAt(dist, pan = 0) {
+    if (!this.ctx) return;
+    const d = Math.max(0, dist);
+    const att = 1 / (1 + Math.pow(d / 16, 1.7));      // 1 at the muzzle, ~0.30 @ 22 m, ~0.13 @ 45 m, ~0.05 @ 90 m
+    if (att < 0.045) return;                          // past earshot: honest silence instead of a flat crack
+    const lp = Math.max(850, 15000 / (1 + d / 10));   // the crack loses its highs with range
+    const wet = Math.max(0.1, 0.4 - d / 200);         // the tail dries up too
+    if (this._shot('bolt', [1, 2], { gain: 1.05 * att, rate: 0.97, boom: 0.7 * att, wet, lp, pan })) return;
+    this._noiseBurst({ dur: 0.34, freq: Math.max(480, 950 - d * 4), gain: 1.05 * att });
   }
   boltBack() {
     if (this._play('boltcycle', { gain: 0.8, rate: 1.0 })) return;

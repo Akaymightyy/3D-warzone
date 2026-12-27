@@ -26,7 +26,7 @@ import { CONFIG } from '../config.js';
 import { isWalkable } from '../world/nav.js';
 import { insideRect } from '../world/collide.js';
 import { buildSoldier } from '../ui/opview.js';
-import { walkStep } from './soldiers.js';
+import { walkStep, panTo } from './soldiers.js';
 import { ActorAnim } from './actoranim.js';
 
 const V = THREE.Vector3;
@@ -287,6 +287,39 @@ export class Hostiles {
     }
   }
 
+  /**
+   * Near-miss suppression (Phase 2): the player's rounds slamming into cover
+   * next to an enemy — or cracking past his ear — scare him. One near miss
+   * flinches; sustained pressure (3 within a few seconds) breaks him off the
+   * firing line into cover, exactly like being hurt does. Costs nothing:
+   * the weapon already knows every impact point.
+   * @returns how many soldiers the round suppressed
+   */
+  suppress(x, z, radius = 2.6) {
+    let scared = 0;
+    for (const s of this.squads) {
+      if (s.state === STATE.DEAD) continue;
+      if (Math.hypot(s.pos.x - x, s.pos.z - z) > radius) continue;
+      scared++;
+      s.alertT = Math.max(s.alertT, 4);
+      if (!s.threat) s.threat = new V(x, 0, z);
+      // pre-contact grace: the crack tells them where you are, no cover dive yet
+      if (this.calmT > 0 && s.state === STATE.HOLD) continue;
+      s.supT = (s.supT || 0) + 1;
+      if (s.hurtT <= 0 && Math.random() < 0.3) {
+        s.hurtT = 0.3;                              // a flinch, not a wound
+        if (s._useBaked && s.anim) s.anim.hurt(false);
+      }
+      if (s.supT >= 3 && s.state !== STATE.COVER && s.state !== STATE.FLANK) {
+        s.supT = 0;
+        s.state = STATE.COVER;
+        s.coverT = 2.2 + Math.random() * 1.6;
+        s._coverSpot = null;
+      }
+    }
+    return scared;
+  }
+
   /* ------------------------------------------------------------- sensing */
   /** cheap 2D line-of-sight vs obstacle circles (ALL of them — the old
    *  24-check cap walked the array in insertion order, so a car/blocker that
@@ -387,7 +420,9 @@ export class Hostiles {
     const aimY = isPlayer ? Math.max(0.6, p.y - 0.7) : 1.1;
     const aim = this._v2.set(known.x, aimY, known.z);
     s._fireT = performance.now();                 // radar firing pulse
-    this.audio.gunshot?.();
+    // NPC fire: attenuates with range to the listener and pans to its source
+    if (this.audio.gunshotAt) this.audio.gunshotAt(Math.hypot(s.pos.x - this.game.playerPos.x, s.pos.z - this.game.playerPos.z), panTo(this.game, s.pos.x, s.pos.z));
+    else this.audio.gunshot?.();
     const B = this.game.ballistics;
     if (B) {
       const capsule = isPlayer
