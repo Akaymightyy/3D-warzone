@@ -88,6 +88,7 @@ const zoneRt = zoneRuntime(zoneId);
 const isAshford = zoneId === 'ashford' || zoneId === 'salvage';   // salvage reuses Ashford's enterable houses
 if (zoneRt) applyZone(CONFIG, zoneId);
 const { renderer, scene, camera, applyTier } = createRenderer(container, quality);
+const _hdgV = new THREE.Vector3();
 scene.add(camera);
 
 hud.setProgress(0.03, 'compiling world...');
@@ -1395,6 +1396,8 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
     portFx?.update(dt, t, camera, renderer);
     world.lights.followPlayer(game.playerPos.x, game.playerPos.z);
     hud.setStats(game.kills, game.survived);
+    camera.getWorldDirection(_hdgV); hud.setHeading(Math.atan2(_hdgV.x, -_hdgV.z) * 57.29578);
+    hud.syncLoadout(weapon, game);
     hud.setDistrict(districtAt(game.playerPos.x, game.playerPos.z));
 
     // adaptive quality

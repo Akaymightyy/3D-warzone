@@ -5,12 +5,14 @@
  * sprint / weapon switch / interact), quality selector.
  */
 import { Menus, controlRows } from './menus.js';
+import { installCodIcons, WEAPON_SVG, weaponKind, fireModeLabel } from './cod-icons.js';
 
 export class HUD {
   constructor(root) {
     this.root = root;
     this.isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
     this.sprintToggle = false;
+    installCodIcons();
     this._build();
   }
 
@@ -76,10 +78,17 @@ export class HUD {
         </div>
         <div class="scope" id="scope"><i></i></div>
         <div class="hitmarker"><span></span><span></span><span></span><span></span></div>
+        <div class="compass" id="compass"><div class="cwin"><div class="cstrip" id="cstrip"></div></div><i class="cmark"></i><b class="chead" id="chead">0</b></div>
         <div class="ammo">
-          <div class="mag" id="ammoMag">5</div>
-          <div class="res" id="ammoRes">/ 45</div>
-          <div class="wname" id="wname">7.62 BOLT-ACTION</div>
+          <div class="aslot cur" id="aslotCur">
+            <div class="wname" id="wname">7.62 BOLT-ACTION</div>
+            <div class="wic" id="wicCur"></div>
+            <div class="nums"><span class="mag" id="ammoMag">5</span><span class="res" id="ammoRes">/ 45</span></div>
+          </div>
+          <div class="aslot alt" id="aslotAlt" hidden>
+            <div class="wic" id="wicAlt"></div>
+            <div class="nums"><span class="mag" id="altMag">0</span><span class="res" id="altRes">/ 0</span></div>
+          </div>
         </div>
         <div class="health">
           <div class="hlabel" id="hpNum">100</div>
@@ -91,16 +100,18 @@ export class HUD {
           <div class="slbl" id="shieldlbl">SHIELD 100%</div>
           <div class="runchip" id="runchip" hidden>RUN</div>
         </div>
-        <div class="stats">
-          <div class="stat kills">KILLS <b id="killCount">0</b></div>
-          <div class="stat timer" id="survTime">00:00</div>
+        <div class="lstack" id="lstack">
+          <div class="stats">
+            <div class="stat kills">KILLS <b id="killCount">0</b></div>
+            <div class="stat timer" id="survTime">00:00</div>
+          </div>
+          <div class="killfeed" id="killfeed"></div>
         </div>
         <div class="vitals">SECTOR 7 &mdash; OUTBREAK DISTRICT</div>
         <div class="bossbar hidden" id="bossbar">
           <div class="bossname" id="bossname">BRUTE ALPHA</div>
           <div class="bosshp"><div class="bossfill" id="bossfill"></div></div>
         </div>
-        <div class="killfeed" id="killfeed"></div>
         <div class="notify" id="notify"></div>
         <div class="mbanner" id="mbanner"></div>
         <div class="mobj" id="mobj"></div>
@@ -129,6 +140,7 @@ export class HUD {
         <div class="touchlayer hidden" id="touch">
           <div class="joybase rest" id="joybase"><div class="joystick" id="joystick"></div></div>
           <div class="btn fire" id="btnFire">FIRE</div>
+          <div class="btn fire fire2" id="btnFire2">FIRE</div>
           <div class="btn aim" id="btnAim">AIM</div>
           <div class="btn cam" id="btnCam">CAM</div>
           <div class="btn lock" id="btnLock">LOCK</div>
@@ -151,6 +163,13 @@ export class HUD {
     this.ammoMag = document.getElementById('ammoMag');
     this.ammoRes = document.getElementById('ammoRes');
     this.wnameEl = document.getElementById('wname');
+    this._compassBuild();
+    const altSlot = document.getElementById('aslotAlt');
+    if (altSlot) {
+      const sw = (e) => { e.preventDefault(); e.stopPropagation(); this.onSwitch && this.onSwitch(); };
+      altSlot.addEventListener('touchstart', sw, { passive: false });
+      altSlot.addEventListener('mousedown', sw);
+    }
     this.hpNum = document.getElementById('hpNum');
     this.hpFill = document.getElementById('hpFill');
     this.runChipEl = document.getElementById('runchip');
@@ -268,8 +287,11 @@ export class HUD {
       node.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); down(); }, { passive: false });
       node.addEventListener('touchend', (e) => { e.preventDefault(); e.stopPropagation(); up && up(); }, { passive: false });
     };
-    press(fire, () => { this.onFireHeld && this.onFireHeld(true); this.onFire && this.onFire(); },
-                () => this.onFireHeld && this.onFireHeld(false));
+    const fireDown = () => { this.onFireHeld && this.onFireHeld(true); this.onFire && this.onFire(); };
+    const fireUp = () => this.onFireHeld && this.onFireHeld(false);
+    press(fire, fireDown, fireUp);
+    const fire2 = document.getElementById('btnFire2');
+    if (fire2) press(fire2, fireDown, fireUp);   // CoD-style second FIRE button, left thumb
     press(document.getElementById('btnCam'), () => this.onCamToggle && this.onCamToggle());
     press(aim, () => this.onAds && this.onAds(true), () => this.onAds && this.onAds(false));
     press(reload, () => this.onReload && this.onReload());
@@ -358,6 +380,73 @@ export class HUD {
     this.wnameEl.textContent = name;
   }
 
+  /* ---- CoD-style compass bar (top centre): degrees, N/E/S/W and 45-degree marks ---- */
+  _compassBuild() {
+    const strip = document.getElementById('cstrip');
+    if (!strip) return;
+    const PX = 3;                                   // px per degree
+    const names = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+    let h = '';
+    for (let rep = 0; rep < 3; rep++) {
+      for (let d = 0; d < 360; d += 15) {
+        const x = (rep * 360 + d) * PX;
+        const nm = names[d];
+        h += `<span class="${nm ? 'big' : ''}" style="left:${x}px">${nm || d}</span>`;
+      }
+    }
+    strip.innerHTML = h;
+    this._cPX = PX;
+    this._cHead = -999;
+    this.chead = document.getElementById('chead');
+    this.cstrip = strip;
+    this.compassEl = document.getElementById('compass');
+  }
+
+  /** heading in degrees clockwise from north (-Z) */
+  setHeading(deg) {
+    if (!this.cstrip) return;
+    deg = ((deg % 360) + 360) % 360;
+    if (Math.abs(deg - this._cHead) < 0.4) return;
+    this._cHead = deg;
+    const half = (this.compassEl.clientWidth || 280) / 2;
+    this.cstrip.style.transform = `translateX(${half - (360 + deg) * this._cPX}px)`;
+    this.chead.textContent = Math.round(deg) % 360;
+  }
+
+  /** bottom weapon strip: current slot + the next owned weapon (tap it to swap) */
+  syncLoadout(weapon, game) {
+    if (!this.wicCur0) {
+      this.wicCur0 = document.getElementById('wicCur');
+      this.wicAlt0 = document.getElementById('wicAlt');
+      this.altSlot0 = document.getElementById('aslotAlt');
+      this.curSlot0 = document.getElementById('aslotCur');
+      this.altMag0 = document.getElementById('altMag');
+      this.altRes0 = document.getElementById('altRes');
+    }
+    if (!weapon || game.mode !== 'walk') return;
+    const cur = weapon.def;
+    const curKind = weaponKind(cur);
+    if (this._kCur !== curKind) { this._kCur = curKind; this.wicCur0.innerHTML = WEAPON_SVG[curKind]; }
+    const mode = fireModeLabel(cur);
+    if (this.curSlot0.dataset.mode !== mode) this.curSlot0.dataset.mode = mode;
+    // next owned weapon
+    let alt = -1;
+    const L = weapon.defs.length;
+    for (let n = 1; n < L; n++) {
+      const idx = (weapon.cur + n) % L;
+      if (game.gunOwned?.(idx)) { alt = idx; break; }
+    }
+    if (alt < 0) { if (!this.altSlot0.hidden) this.altSlot0.hidden = true; return; }
+    if (this.altSlot0.hidden) this.altSlot0.hidden = false;
+    const ad = weapon.defs[alt];
+    const ak = weaponKind(ad);
+    if (this._kAlt !== ak) { this._kAlt = ak; this.wicAlt0.innerHTML = WEAPON_SVG[ak]; }
+    const st = ad._st || {};
+    const m = `${st.mag ?? ad.magSize ?? 0}`, r = `/ ${st.reserve ?? ad.reserve ?? 0}`;
+    if (this.altMag0.textContent !== m) this.altMag0.textContent = m;
+    if (this.altRes0.textContent !== r) this.altRes0.textContent = r;
+  }
+
   setHealth(hp) {
     const v = Math.max(0, Math.round(hp));
     this.hpNum.textContent = v;
@@ -398,7 +487,7 @@ export class HUD {
   }
   _shieldBtnText(v, state) {
     const b = document.getElementById('btnShield');
-    if (b) b.textContent = state === 'down' ? 'SHIELD\nDOWN' : state === 'regen' ? `RECHG\n${v}%` : `SHIELD\n${v}%`;
+    if (b) b.textContent = state === 'down' ? 'DOWN' : state === 'regen' ? `${v}%` : `${v}%`;   // the shield icon is the button's background
   }
 
   /** brief bright flash on the shield bar when a hit is absorbed */
