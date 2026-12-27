@@ -74,6 +74,16 @@ export function walkStep(owner, body, tx, tz, speed, dt, radius) {
   body.pos.x = nx; body.pos.z = nz;
   collideBody(owner.game.obstacles, body.pos, radius, body.pos.y || 0);   // walls + props are solid
   body.yaw = Math.atan2(dx, dz);
+  // NPC footsteps (Phase 6): allies and hostiles alike — distance-attenuated,
+  // stereo-panned; walkers past earshot are simply silent (and cost nothing)
+  if (owner.audio?.footstep && owner.game?.playerPos) {
+    body._sndAcc = (body._sndAcc || 0) + step;
+    const dp = Math.hypot(body.pos.x - owner.game.playerPos.x, body.pos.z - owner.game.playerPos.z);
+    if (body._sndAcc >= (speed > 4 ? 2.4 : 1.9) && dp < 26) {
+      body._sndAcc = 0;
+      owner.audio.footstep(speed > 4, dp, panTo(owner.game, body.pos.x, body.pos.z));
+    }
+  }
   return true;
 }
 

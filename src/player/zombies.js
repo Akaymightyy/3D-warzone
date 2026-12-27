@@ -20,6 +20,7 @@ import { isWalkable, resolveRect } from '../world/nav.js';
 import { steerAround } from '../world/collide.js';
 import { groundAt, gateCheck, nearestStair } from '../world/heights.js';
 import { ActorAnim } from './actoranim.js';
+import { panTo } from './soldiers.js';
 
 const STATE = { WANDER: 0, CHASE: 1, ATTACK: 2, DEAD: 3 };
 
@@ -1047,7 +1048,12 @@ export class ZombieManager {
       if (z.state === STATE.WANDER) {
         if (T && dist < cfg.detectRange) {
           z.state = STATE.CHASE;
-          if (dist < 20 && this.time - (this._lastScream || -9) > 4) { this._lastScream = this.time; this.audio.zombieScream(); }
+          if (dist < 20 && this.time - (this._lastScream || -9) > 4) {
+            this._lastScream = this.time;
+            // audible position: attenuated + panned toward the screamer (Phase 6)
+            if (this.audio.zombieScreamAt) this.audio.zombieScreamAt(dist, panTo(this.game, z.pos.x, z.pos.z));
+            else this.audio.zombieScream();
+          }
         }
         if (z.pos.distanceTo(z.waypoint) < 1.2) {
           let wx = z.pos.x, wz = z.pos.z;

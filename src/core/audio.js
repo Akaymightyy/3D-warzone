@@ -314,6 +314,18 @@ export class AudioFX {
     if (n && this._play(n, { gain: 0.9, rate: 0.95 + Math.random() * 0.1, wet: 0.25 })) return;
     this.zombieGroan(0.5, 1.9);
   }
+  /** distance-attenuated + panned scream (Phase 6): audible position, not a flat roar */
+  zombieScreamAt(dist, pan = 0) {
+    const att = 1 / (1 + Math.pow(Math.max(0, dist) / 14, 1.7));
+    if (att < 0.05) return;
+    const n = this._pick('roar', ['02', '04', '05']);
+    if (n && this._play(n, {
+      gain: 0.9 * att, rate: 0.95 + Math.random() * 0.1,
+      lp: dist > 10 ? Math.max(600, 4500 - dist * 90) : 0, pan,
+      wet: Math.max(0.15, 0.3 - dist / 220)
+    })) return;
+    this.zombieGroan(0.5 * att, 1.9, pan, dist);
+  }
   /** BRUTE ALPHA: same roar samples, pitched down and wet for size */
   bossRoar() {
     const n = this._pick('roar', ['02', '04', '05']);
@@ -373,19 +385,29 @@ export class AudioFX {
     osc.stop(t + 1); lfo.stop(t + 1);
   }
 
-  /** soft footstep: dull noise tap (run = harder, brighter) */
-  footstep(run = false) {
+  /** soft footstep: dull noise tap (run = harder, brighter).
+   *  NPC callers pass dist (metres to the listener) + pan — far steps are
+   *  quieter AND duller (Phase 6). The player calls it with defaults. */
+  footstep(run = false, dist = 0, pan = 0) {
     if (!this.ctx) return;
+    const v = (run ? 0.32 : 0.2) / (1 + Math.pow(Math.max(0, dist) / 9, 1.5));
+    if (v < 0.012) return;                          // past earshot: no node, no step
     const t = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noise;
     const f = this.ctx.createBiquadFilter();
     f.type = 'bandpass'; f.frequency.value = (run ? 260 : 190) * (0.9 + Math.random() * 0.25); f.Q.value = 0.9;
     const g = this.ctx.createGain();
-    const v = run ? 0.32 : 0.2;
     g.gain.setValueAtTime(v, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
-    src.connect(f); f.connect(g); g.connect(this.master);
+    const lp = dist > 6 ? Math.max(500, 2400 - dist * 60) : 0;
+    let node = src;
+    if (lp) { f.frequency.value = Math.min(f.frequency.value, lp * 1.4); const lpf = this.ctx.createBiquadFilter(); lpf.type = 'lowpass'; lpf.frequency.value = lp; node.connect(lpf); node = lpf; }
+    node.connect(f); f.connect(g);
+    if (pan && this.ctx.createStereoPanner) {
+      const sp = this.ctx.createStereoPanner(); sp.pan.value = Math.max(-1, Math.min(1, pan));
+      g.connect(sp); sp.connect(this.master);
+    } else g.connect(this.master);
     src.start(t, Math.random() * 0.8); src.stop(t + 0.12);
   }
 
