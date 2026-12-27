@@ -132,6 +132,7 @@ export class HUD {
           <div class="btn aim" id="btnAim">AIM</div>
           <div class="btn cam" id="btnCam">CAM</div>
           <div class="btn lock" id="btnLock">LOCK</div>
+          <div class="btn shieldbtn" id="btnShield">SHIELD</div>
           <div class="btn reload" id="btnReload">R</div>
           <div class="btn sprint" id="btnSprint">RUN</div>
           <div class="btn crouch" id="btnCrouch"><svg viewBox="0 0 48 48" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="20" cy="10" r="4"/><path d="M20 14v7"/><path d="M20 21l-7 5-1 9"/><path d="M20 21l9 3 8-2"/><path d="M12 35h14"/><path d="M20 14l-8 4"/></svg></div>
@@ -254,9 +255,15 @@ export class HUD {
     const meleeB = document.getElementById('btnMelee');
     const interact = document.getElementById('btnInteract');
     const lock = document.getElementById('btnLock');
+    const shieldB = document.getElementById('btnShield');
     const drive = document.getElementById('btnDrive');
     const rev = document.getElementById('btnRev');
 
+    if (shieldB) {
+      const go = (e) => { e.preventDefault(); e.stopPropagation(); this.onShield?.(); };
+      shieldB.addEventListener('touchstart', go, { passive: false });
+      shieldB.addEventListener('mousedown', go);
+    }
     const press = (node, down, up) => {
       node.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); down(); }, { passive: false });
       node.addEventListener('touchend', (e) => { e.preventDefault(); e.stopPropagation(); up && up(); }, { passive: false });
@@ -307,7 +314,7 @@ export class HUD {
       if (n) n.classList.toggle('hidden', !vis);
     };
     set('btnDrive', on); set('btnRev', on);
-    ['btnAim', 'btnReload', 'btnLock', 'btnWeapon', 'btnSprint', 'btnJump', 'btnMelee', 'btnCrouch'].forEach((id) => set(id, !on));
+    ['btnAim', 'btnReload', 'btnLock', 'btnShield', 'btnWeapon', 'btnSprint', 'btnJump', 'btnMelee', 'btnCrouch'].forEach((id) => set(id, !on));
     this.driveFwd = false; this.driveBack = false;
     document.getElementById('btnDrive').classList.remove('active');
     document.getElementById('btnRev').classList.remove('active');
@@ -375,10 +382,23 @@ export class HUD {
     this.shieldFillEl.style.width = `${v}%`;
     this.shieldBarEl.classList.toggle('down', state === 'down');
     this.shieldBarEl.classList.toggle('regen', state === 'regen');
+    this.shieldBarEl.classList.toggle('off', state === 'off');
     this.shieldLblEl.classList.toggle('down', state === 'down');
     this.shieldLblEl.classList.toggle('regen', state === 'regen');
+    this.shieldLblEl.classList.toggle('off', state === 'off');
+    this._shieldBtnText(v, state);
     this.shieldLblEl.textContent =
-      state === 'down' ? 'SHIELD DOWN' : state === 'regen' ? `RECHARGING ${v}%` : `SHIELD ${v}%`;
+      state === 'down' ? 'SHIELD DOWN' : state === 'regen' ? `RECHARGING ${v}%`
+        : state === 'off' ? `SHIELD ${v}% · OFF [T]` : `SHIELD ${v}% · ON`;
+  }
+
+  /** touch SHIELD button lit while the barrier is ON */
+  setShieldBtn(on) {
+    document.getElementById('btnShield')?.classList.toggle('active', !!on);
+  }
+  _shieldBtnText(v, state) {
+    const b = document.getElementById('btnShield');
+    if (b) b.textContent = state === 'down' ? 'SHIELD\nDOWN' : state === 'regen' ? `RECHG\n${v}%` : `SHIELD\n${v}%`;
   }
 
   /** brief bright flash on the shield bar when a hit is absorbed */

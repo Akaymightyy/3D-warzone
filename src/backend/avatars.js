@@ -103,6 +103,7 @@ export class RemoteAvatars {
         if (sh >= 99 && a._sh < 99 && a.shieldRig) a.shieldRig.restore();             // recharge completed remotely
       }
       a._sh = sh;
+      a.shieldRig.setEnabled(!!p.so);             // bubble exists only while its owner has it switched ON
       a.shieldRig.setEnergy(p.sd ? 0 : sh / 100);   // 0% (or server 'down' until fully recharged) collapses the bubble
       // the player's equipped operator skin (only skins with baked clips are drawn; recruit falls back to a baked soldier)
       const gi = p.weapon || 0;

@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from '/tools/bake/FBXLoaderPatched.js';
+window.api = { THREE, FBXLoader };
+window.ready = true;
+window.probeFbx = async (url) => {
+  const r = await fetch(url);
+  const buf = await r.arrayBuffer();
+  const head = new TextDecoder().decode(new Uint8Array(buf, 0, 30));
+  const u8 = new Uint8Array(buf, 0, 24);
+  const CORRECT = 'Kaydara\u0020FBX\u0020Binary\u0020\u0020\0';
+  const dec21 = new TextDecoder().decode(new Uint8Array(buf, 0, 21));
+  const loader = new FBXLoader();
+  let parseErr = '';
+  try { loader.parse(buf, ''); } catch (e) { parseErr = String(e.message).slice(0, 120); }
+  return { status: r.status, bytes: buf.byteLength, head, bytesRaw: [...u8].slice(0, 24).map(x => x.toString(16)).join(' '),
+    binaryCheck: CORRECT === dec21, dec21, parseErr, ct: r.headers.get('content-type') };
+};
+</script>
