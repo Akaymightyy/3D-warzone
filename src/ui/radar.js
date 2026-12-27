@@ -141,6 +141,28 @@ export class Radar {
     }
     g.globalAlpha = 1;
 
+    // enemy soldiers (red squares, bright when they have spotted you), robots (amber diamonds), your squad (blue)
+    const blip = (e, kind, hot) => {
+      const dx = e.pos.x - pp.x, dz = e.pos.z - pp.z;
+      let u = dx * rx + dz * rz, v = dx * nfx + dz * nfz;
+      const d = Math.hypot(u, v), mx = Math.max(Math.abs(u), Math.abs(v));
+      let edge = false;
+      if (mx > RANGE) { u *= RANGE / mx; v *= RANGE / mx; edge = true; }
+      const px = R + (u / RANGE) * (R - 5 * k), py = R - (v / RANGE) * (R - 5 * k);
+      const s = (d < 14 ? 3.6 : 3) * k;
+      g.globalAlpha = (edge ? 0.5 : 1) * (hot && d < 25 ? 0.7 + 0.3 * Math.sin(now * 10) : 1);
+      if (kind === 'ally') { g.fillStyle = '#4aa8ff'; g.beginPath(); g.arc(px, py, 2.6 * k, 0, Math.PI * 2); g.fill(); return; }
+      g.fillStyle = kind === 'robot' ? '#ffb000' : (hot ? '#ff2a2a' : '#c43a3a');
+      g.beginPath();
+      if (kind === 'robot') { g.moveTo(px, py - s * 1.2); g.lineTo(px + s * 1.2, py); g.lineTo(px, py + s * 1.2); g.lineTo(px - s * 1.2, py); g.closePath(); }
+      else g.rect(px - s, py - s, s * 2, s * 2);
+      g.fill();
+    };
+    for (const h of this.game.hostileTargets?.() || []) blip(h, 'hostile', h.state !== 0);
+    for (const r of this.game.robotTargets?.() || []) blip(r, 'robot', false);
+    for (const a of this.game.soldiers?.soldiers || []) if (a.state !== DEAD && a.pos) blip(a, 'ally', false);
+    g.globalAlpha = 1;
+
     // dm: enemy fire pings
     const pnow = performance.now();
     this.pings = this.pings.filter((p) => pnow - p.t < 1200);
