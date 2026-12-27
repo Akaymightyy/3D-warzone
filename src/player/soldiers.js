@@ -28,6 +28,18 @@ const CMD_TEXT = { follow: 'FOLLOW', hold: 'HOLD POSITION', regroup: 'REGROUP' }
  * (rotation order YXZ): camera right in world XZ is (cos yaw, -sin yaw).
  * Shared by the ally squad and the hostile squads.
  */
+/** procedural corpses: the limb rig only flops the arms/legs, so lay the WHOLE body down (fall backwards, ~0.3 s) */
+export function layDown(s, dt, sink = 0) {
+  if (s._fall === undefined) { s._fall = 0; s.body.rotation.order = 'YXZ'; }
+  s._fall = Math.min(1, s._fall + dt * 3.2);
+  const e = 1 - Math.pow(1 - s._fall, 3);
+  s.body.rotation.x = e * Math.PI * 0.49;
+  s.body.position.y = 0.12 * e - sink;
+}
+export function standUp(s) {
+  s._fall = undefined; s.body.rotation.x = 0; s.body.rotation.order = 'XYZ';
+}
+
 export function panTo(game, x, z) {
   const cam = game?.controls?.camera;
   const p = game?.playerPos;
@@ -230,7 +242,7 @@ export class Soldiers {
     // breaks if the JSON fetch fails
     if (body.userData.animRig) {
       const anim = new ActorAnim(body, body.userData.animRig, 's');
-      anim.ready.then((a) => { if (a && a.ok) s._useBaked = true; });
+      anim.ready.then((a) => { if (a && a.ok && s.state !== STATE.DEAD) s._useBaked = true; });
       s.anim = anim;
     }
     // a green indicator above friendly soldiers (readable in a crowd)
@@ -263,9 +275,10 @@ export class Soldiers {
       if (s.state === STATE.DEAD) {
         s.state = s.assigned ? STATE.FOLLOW : STATE.PATROL;
         s.deadT = 0;
-        s.body.position.y = 0;
-        if (s._useBaked && s.anim) s.anim.reset();   // drop the death clamp, stand back up
+        s.body.position.y = 0; standUp(s); s._deadProc = false;
+        if (s.anim && s.anim.ok) { s._useBaked = true; s.anim.reset(); }   // drop the death clamp, stand back up
         else s.body.userData.rig?.setDown(false);
+        s.body.userData.rig?.setDown(false);
       }
       s.hp = s.maxHp;
     }
@@ -322,8 +335,9 @@ export class Soldiers {
       s.state = STATE.DEAD;
       s.assigned = false;
       { const pp = this.game.playerPos; this.audio.soldierDeath?.(pp ? Math.hypot(pp.x - s.pos.x, pp.z - s.pos.z) : 0, panTo(this.game, s.pos.x, s.pos.z)); }
-      if (s._useBaked && s.anim) s.anim.die();   // baked fall + clamp, the pose stays
-      else s.body.userData.rig?.setDown(true);
+      let fell = false;
+      if (s._useBaked && s.anim) fell = !!s.anim.die();   // baked fall + clamp, the pose stays
+      if (!fell) { s._useBaked = false; s._deadProc = true; s.body.userData.rig?.setDown(true); }   // procedural fall owns the corpse
       this.game.hud?.notify?.('SOLDIER DOWN');
       this._updateChip();
     } else if (s.hp < s.maxHp * 0.4 && s.threat) {
@@ -640,9 +654,9 @@ export class Soldiers {
 
       if (s.state === STATE.DEAD) {
         s.deadT += dt;
-        s.body.position.y = -Math.min(0.25, Math.max(0, (s.deadT - 3) * 0.12));   // slowly sink after 3 s
-        if (s._useBaked && s.anim) s.anim.update(far ? dt * 0.5 : dt);   // death clip finishes + clamps
-        else rig?.update(far ? dt * 0.5 : dt, 0, 0);
+        const sinkA = Math.min(0.25, Math.max(0, (s.deadT - 3) * 0.12));   // slowly sink after 3 s
+        if (s._useBaked && s.anim && !s._deadProc) { s.body.position.y = -sinkA; s.anim.update(far ? dt * 0.5 : dt); }   // death clip finishes + clamps
+        else { layDown(s, dt, sinkA); rig?.update(far ? dt * 0.5 : dt, 0, 0); }
         continue;
       }
 

@@ -26,7 +26,7 @@ import { CONFIG } from '../config.js';
 import { isWalkable } from '../world/nav.js';
 import { insideRect } from '../world/collide.js';
 import { buildSoldier } from '../ui/opview.js';
-import { walkStep, panTo } from './soldiers.js';
+import { walkStep, panTo, layDown } from './soldiers.js';
 import { ActorAnim } from './actoranim.js';
 
 const V = THREE.Vector3;
@@ -195,7 +195,7 @@ export class Hostiles {
     // procedural rig once ready; the rig stays as fallback
     if (body.userData.animRig) {
       const anim = new ActorAnim(body, body.userData.animRig, 's');
-      anim.ready.then((a) => { if (a && a.ok) s._useBaked = true; });
+      anim.ready.then((a) => { if (a && a.ok && s.state !== STATE.DEAD) s._useBaked = true; });   // never re-pose a body that already died procedurally
       s.anim = anim;
     }
     return s;
@@ -257,8 +257,11 @@ export class Hostiles {
       s.deadT = 0;
       s.flanker = false;
       if (s.body.userData.mark) s.body.userData.mark.visible = false;
-      if (s._useBaked && s.anim) s.anim.die();          // baked fall + clamp
-      else s.body.userData.rig?.setDown(true);
+      // baked fall + clamp; if there is no baked layer yet (or no death clip) the procedural rig falls
+      // instead and OWNS the corpse — a dead soldier must never be left standing
+      let fell = false;
+      if (s._useBaked && s.anim) fell = !!s.anim.die();
+      if (!fell) { s._useBaked = false; s._deadProc = true; s.body.userData.rig?.setDown(true); }
       this.audio.soldierDeath?.(this._distP(s), panTo(this.game, s.pos.x, s.pos.z));
       this.onKilled?.(s);
       return true;
@@ -349,16 +352,16 @@ export class Hostiles {
     const p = this.game.playerPos;
     const d = Math.hypot(p.x - s.pos.x, p.z - s.pos.z);
     if (d > rank.detect) return false;
-    if (s.alertT <= 0 && d > 4) {
+    if (s.alertT <= 0 && d > 10) {
       const to = Math.atan2(p.x - s.pos.x, p.z - s.pos.z);
       const dy = Math.abs(Math.atan2(Math.sin(to - s.yaw), Math.cos(to - s.yaw)));
       if (dy > 1.15) return false;                       // ~132° cone
     }
     if (this._losBlocked(this._v.set(s.pos.x, 1.4, s.pos.z), this._v2.set(p.x, 1.5, p.z))) return false;
     // real line of sight (walls, buildings, containers), refreshed ~3x a second per soldier
-    s._losT = (s._losT ?? 0) - 1 / 60;
-    if (s._losT <= 0 || s._losOk === undefined) {
-      s._losT = 0.33;
+    const nowMs = performance.now();
+    if (s._losAt === undefined || nowMs - s._losAt > 300 || d < 10) {   // real clock; always fresh when close
+      s._losAt = nowMs;
       s._losOk = this.game.canReach ? this.game.canReach(s.pos.x, 1.5, s.pos.z, this._v2.set(p.x, 1.5, p.z)) : true;
     }
     return s._losOk;
@@ -621,10 +624,10 @@ export class Hostiles {
 
       if (s.state === STATE.DEAD) {
         s.deadT += dt;
-        s.body.position.y = -Math.min(0.25, Math.max(0, (s.deadT - 3) * 0.12));
+        const sink = Math.min(0.25, Math.max(0, (s.deadT - 3) * 0.12));
         if (s.deadT > 14) { this.scene.remove(s.body); list.splice(i--, 1); continue; }
-        if (s._useBaked && s.anim) s.anim.update(distP > 60 ? dt * 0.5 : dt);
-        else rig?.update(distP > 60 ? dt * 0.5 : dt, 0, 0);
+        if (s._useBaked && s.anim && !s._deadProc) { s.body.position.y = -sink; s.anim.update(distP > 60 ? dt * 0.5 : dt); }
+        else { layDown(s, dt, sink); rig?.update(distP > 60 ? dt * 0.5 : dt, 0, 0); }   // procedural body: lay it flat
         continue;
       }
 
@@ -651,7 +654,7 @@ export class Hostiles {
       if (s.scanCd <= 0) {
         s.scanCd = 0.4 + Math.random() * 0.2;
         // GET-READY grace: they haven't seen you yet — unless you open fire (alert())
-        if (this.calmT > 0 && s.alertT <= 0 && !s.threat) { s.target = null; }
+        if (this.calmT > 0 && s.alertT <= 0 && !s.threat && distP > 9) { s.target = null; }
         else if (this._spotPlayer(s, rank)) {
           if (s.state === STATE.HOLD) s.state = STATE.COMBAT;
           if (s.state !== STATE.COVER) s.threat = new V(p.x, 0, p.z);
@@ -863,6 +866,15 @@ export class Hostiles {
           if (!mate && Math.random() < qr.flank) mate = q;
         }
         if (mate) mate.flanker = true;
+      }
+
+      /* ---- keep the muzzle on the contact: stationary soldiers with a clear line turn to face the target
+       *      even while the shot is cooling down or the weapon reloads (before: only when about to fire) ---- */
+      if (s.target && !moved && s._fireLosOk !== false && s.state !== STATE.DEAD) {
+        const tq = s.target === 'player' ? p : s.target.pos;
+        let fy = Math.atan2(tq.x - s.pos.x, tq.z - s.pos.z) - s.yaw;
+        fy = Math.atan2(Math.sin(fy), Math.cos(fy));
+        s.yaw += fy * Math.min(1, 7 * dt);
       }
 
       /* ---- write transform + animation ---- */
