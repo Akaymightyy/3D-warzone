@@ -116,6 +116,7 @@ export class ActorAnim {
     if (this.uAction) { this.uAction.stop(); this.uAction = null; }
     this._uT = 0;
     this._uHold = false;
+    this._uFlinch = 0;
   }
 
   /**
@@ -160,9 +161,12 @@ export class ActorAnim {
       st = speed > 0.35 && this.has('cwalk') ? 'cwalk' : 'cidle';
       if (st === 'cwalk') ts = THREE.MathUtils.clamp(speed / (this._meta('cwalk').speed || 1.1), 0.45, 1.7);
     } else {
-      const walkTop = opts.walkTop ?? 2.4;
-      const runTop = opts.runTop ?? 5.2;
-      if (speed < 0.35) { st = 'idle'; }
+      // hysteresis: speed jitter around a band edge must not flip the clip (idle<->walk, walk<->run) every frame
+      const cur = this._loco || '';
+      const was = /^(walk|run|sprint)/.exec(cur.replace(/^s_(pistol_|shotgun_|rpg_)?/, ''))?.[1] || (cur === 'walk' || cur === 'run' || cur === 'sprint' ? cur : '');
+      const walkTop = (opts.walkTop ?? 2.4) + (was === 'walk' ? 0.3 : was ? -0.3 : 0);
+      const runTop = (opts.runTop ?? 5.2) + (was === 'run' ? 0.3 : was === 'sprint' ? -0.3 : 0);
+      if (speed < (was ? 0.2 : 0.35)) { st = 'idle'; }
       else if (speed <= walkTop && this.has('walk')) {
         st = 'walk'; ts = speed / (this._meta('walk').speed || 1.5);
       } else if (speed <= runTop && this.has('run')) {
@@ -316,6 +320,9 @@ export class ActorAnim {
     if (this.k === 's') {
       if (this.busy || !this.has('hit')) return false;
       const pick = Math.random() < 0.5 && this.has('hit2') ? 'hit2' : 'hit';
+      // moving: flinch on the UPPER body only, so the legs keep their stride
+      // (a full-body hit clip froze a running soldier's feet, then snapped them back)
+      if (/^s_(pistol_|shotgun_|rpg_)?(walk|run|sprint|cwalk)/.test(this.curName)) return this._upperOnce(pick, 1.15);
       return this.play(pick, { once: true, fade: 0.08 });
     }
     const strikes = ['claw', 'swipe', 'bite'].map((s) => this._name(s));
@@ -330,6 +337,26 @@ export class ActorAnim {
     if (!opts.length) return false;
     const pick = opts[Math.floor(Math.random() * opts.length)];
     return this.play(pick, { once: true, fade: 0.08 });
+  }
+
+  /** one-shot on the upper body layer (spine + arms + head) over the running locomotion */
+  _upperOnce(state, timeScale = 1) {
+    if (!this.mixer || !this.has(state)) return false;
+    if (!this.uMixer) { this.uMixer = new THREE.AnimationMixer(this.root); this._uClips = new Map(); }
+    const key = this._name(state);
+    let c = this._uClips.get(key);
+    if (!c) { c = upperClip(this.clips[key]); this._uClips.set(key, c); }
+    this._uHold = false;
+    if (this.uAction) this.uAction.stop();
+    this.uAction = this.uMixer.clipAction(c);
+    this.uAction.reset();
+    this.uAction.setLoop(THREE.LoopOnce, 0);
+    this.uAction.clampWhenFinished = true;
+    this.uAction.timeScale = timeScale;
+    this.uAction.play();
+    this._uT = c.duration / timeScale + 0.06;
+    this._uFlinch = this._uT;               // arms belong to the clip until it ends
+    return true;
   }
 
   /** death: play once and clamp (caller keeps the corpse pose).
@@ -376,7 +403,8 @@ export class ActorAnim {
     // curName is the full clip name (s_reload / s_pistol_reload / z_hit...) —
     // strip the s_/z_ rig prefix before matching the state list
     const raw = this.curName.replace(/^[sz]_/, '');
-    const target = ARMS_OWN.has(raw) ? 0 : 1;
+    if (this._uFlinch > 0) { this._uFlinch -= dt; if (this._uT <= 0) this._uFlinch = 0; }
+    const target = ARMS_OWN.has(raw) || this._uFlinch > 0 ? 0 : 1;
     if (this.armIKW !== target) {
       this.armIKW += (target - this.armIKW) * Math.min(1, dt * (target === 0 ? 13 : 8));
       if (Math.abs(this.armIKW - target) < 0.02) this.armIKW = target;
