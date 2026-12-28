@@ -403,8 +403,13 @@ export class ActorAnim {
     // curName is the full clip name (s_reload / s_pistol_reload / z_hit...) —
     // strip the s_/z_ rig prefix before matching the state list
     const raw = this.curName.replace(/^[sz]_/, '');
+    // the baked RPG launcher clips (aim/shoot/reload/kneel) animate BOTH hands
+    // around the tube — the re-seater must stand down for them or it yanks the
+    // support hand off the baked fire/reload pose. Locomotion/idle keep the
+    // per-frame seat so the left hand rides the tube while walking/running.
+    const rpgBaked = this.cls === 'rpg' && /^rpg_(aim|shoot|reload|kneel)/.test(raw);
     if (this._uFlinch > 0) { this._uFlinch -= dt; if (this._uT <= 0) this._uFlinch = 0; }
-    const target = ARMS_OWN.has(raw) || this._uFlinch > 0 ? 0 : 1;
+    const target = ARMS_OWN.has(raw) || this._uFlinch > 0 || rpgBaked ? 0 : 1;
     if (this.armIKW !== target) {
       this.armIKW += (target - this.armIKW) * Math.min(1, dt * (target === 0 ? 13 : 8));
       if (Math.abs(this.armIKW - target) < 0.02) this.armIKW = target;

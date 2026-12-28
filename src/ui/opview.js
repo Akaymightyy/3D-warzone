@@ -278,18 +278,22 @@ function poseWithGun(holder, gunObj, gunLen, ready = false, prof = null) {
 
   const rHand = stock.clone().addScaledVector(g, 0.28 * len).addScaledVector(gy, -0.09 * A);   // pistol grip
   // support hand per weapon class: foregrip (rifle/SMG/shotgun), cupped under
-  // the grip (pistol), or no support hand at all (RPG — tube carried in one arm)
+  // the grip (pistol), or forward on the tube (RPG — launcher carry: the right
+  // hand holds the pistol grip 28% along, the left rides the tube further out;
+  // knife bodies never reach here — gunCarry=false means no gun is posed)
   const lHand = sup === 'cup'
     ? rHand.clone().addScaledVector(g, -0.035 * len).addScaledVector(gy, -0.07 * A)
-    : stock.clone().addScaledVector(g, 0.52 * len).addScaledVector(gy, -0.04 * A);
+    : sup === 'none'
+      ? rHand.clone().addScaledVector(g, 0.30 * len).addScaledVector(gy, -0.02 * A)
+      : stock.clone().addScaledVector(g, 0.52 * len).addScaledVector(gy, -0.04 * A);
   const rPole = side.clone().multiplyScalar(-0.5).addScaledVector(up, -1).addScaledVector(fwd, -0.4);
   const lPole = side.clone().multiplyScalar(0.6).addScaledVector(up, -1).addScaledVector(fwd, -0.2);
   const frR = handFrame(B.rHa, B.rFo, side), frL = handFrame(B.lHa, B.lFo, side.clone().negate());
-  // fingers wrap the grips: trigger finger (index) stays long on the pistol grip, the rest close; support hand closes round the handguard
+  // fingers wrap the grips: trigger finger (index) stays long on the pistol grip, the rest close; support hand closes round the handguard / tube
   if (sup === 'cup') { curlFingers(B.rHa, frR, [0.9, 1.1, 0.6], [1.0, 1.3, 0.7]); curlFingers(B.lHa, frL, [0.9, 1.1, 0.6], [0.9, 1.2, 0.7]); }
   else {
     curlFingers(B.rHa, frR, [0.35, 0.35, 0.2], [1.1, 1.35, 0.8]);
-    if (sup !== 'none') curlFingers(B.lHa, frL, [0.8, 1.0, 0.6], [0.9, 1.25, 0.75]);
+    curlFingers(B.lHa, frL, [0.8, 1.0, 0.6], [0.9, 1.25, 0.75]);
   }
   // grip targets (holder space): right hand wraps the pistol grip (fingers forward + down along the grip, palm facing the gun),
   // support hand cups the handguard from below (fingers forward, palm up and in toward the gun)
@@ -299,11 +303,11 @@ function poseWithGun(holder, gunObj, gunLen, ready = false, prof = null) {
   const seatHands = (hq, qg, w0) => {
     const tr = (v) => { const o = v.clone(); if (qg) o.applyQuaternion(qg); return o.applyQuaternion(hq); };
     setWorldQuat(B.rHa, handQuat(frR, tr(rHf), tr(rHn)));
-    if (sup !== 'none') setWorldQuat(B.lHa, handQuat(frL, tr(lHf), tr(lHn)));
+    setWorldQuat(B.lHa, handQuat(frL, tr(lHf), tr(lHn)));
   };
   const rW = rHand.clone().addScaledVector(rHf, -0.5 * frR.kn), lW = lHand.clone().addScaledVector(lHf, -0.5 * frL.kn);   // wrist sits behind the palm centre
   solveArm(B.rUp, B.rFo, B.rHa, rW, rPole);
-  if (sup !== 'none') solveArm(B.lUp, B.lFo, B.lHa, lW, lPole);
+  solveArm(B.lUp, B.lFo, B.lHa, lW, lPole);   // always: a gun in the hands always gets a support hand (rifle foregrip, pistol cup, RPG tube)
   holder.updateMatrixWorld(true);
   seatHands(holder.getWorldQuaternion(new Q()), null);
   // targets stay fixed in the soldier's own space (the rifle is parented to it)
@@ -336,7 +340,7 @@ function poseWithGun(holder, gunObj, gunLen, ready = false, prof = null) {
     const blend = w < 0.999;
     if (blend) { const bs = armBones(); for (let i = 0; i < bs.length; i++) preQ[i].copy(bs[i].quaternion); }
     solveArm(B.rUp, B.rFo, B.rHa, rot(rW), rPole.clone().applyQuaternion(hq));
-    if (sup !== 'none') solveArm(B.lUp, B.lFo, B.lHa, rot(lW), lPole.clone().applyQuaternion(hq));
+    solveArm(B.lUp, B.lFo, B.lHa, rot(lW), lPole.clone().applyQuaternion(hq));
     holder.updateWorldMatrix(true, true);
     seatHands(hq, pose ? qA : null);
     if (blend) {

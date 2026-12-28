@@ -43,7 +43,10 @@ export function weaponClass(def) {
  * How poseWithGun() seats the weapon in the hands:
  *   support  'fore'  — support hand on the handguard (rifles, shotguns)
  *                      'cup'  — support hand cupped under the grip (pistols)
- *                      'none' — gun in the right hand only (RPG one-arm carry)
+ *                      'none' — tube carry: right hand on the pistol grip,
+ *                               left hand rides the tube further forward
+ *                               (RPG-7; knife bodies carry no gun at all and
+ *                               never reach poseWithGun — gunCarry false)
  *   upperShot      — the s_shoot upper-body layer is appropriate for this class
  *   shootTs        — upper-body shot playback speed (smg/pistol cycle faster,
  *                    heavy guns slower)
@@ -58,7 +61,7 @@ export const PROFILES = {
   shotgun: { support: 'fore', upperShot: true, shootTs: 0.85, reloadClip: true,
     missing: ['pump-action rack clip (rifle shot reused)', 'shell-by-shell shotgun reload clip (rifle mag reload reused)', 'shotgun walk / run carry clips'] },   // have (MotionSmith): shouldered aim (used as the standing carry)
   rpg: { support: 'none', upperShot: false, shootTs: 1, reloadClip: true,
-    missing: ['RPG walk / run carry clips (rifle clips reused)'] },   // have (Human Soldier Bazooka pack): shouldered aim, fire, reload (baked)
+    missing: ['RPG walk / run carry clips (rifle locomotion reused — the grip re-seater seats both hands on the tube)'] },   // have (Human Soldier Bazooka pack): shouldered aim, fire, reload (baked)
   knife: { support: 'none', gunCarry: false, upperShot: false, shootTs: 1, reloadClip: false,
     missing: ['knife draw / idle carry clip'] }   // have (MotionSmith): slash — plays on the body for melee (F key)
 };
