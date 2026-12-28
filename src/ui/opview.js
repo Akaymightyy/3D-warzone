@@ -353,6 +353,15 @@ async function loadGun(def) {
   const ck = def.file || def.proc;
   if (gunCache.has(ck)) return gunCache.get(ck);
   const m = def.proc ? buildGun(def.proc) : (await loader.loadAsync('/models/' + def.file)).scene;
+  // orient like the first-person viewmodel (weapon.js): the model's longest axis goes along Z with the muzzle at -Z.
+  // Skipping this left the bolt-action / AR-15 lying SIDEWAYS across the soldier's chest (their native long axis is X / Y).
+  if (!def.proc) {
+    const d0 = new THREE.Box3().setFromObject(m).getSize(new V());
+    const longest = d0.x >= d0.y && d0.x >= d0.z ? 'x' : (d0.y >= d0.z ? 'y' : 'z');
+    if (longest === 'x') m.rotation.y = Math.PI / 2;
+    else if (longest === 'y') m.rotation.x = -Math.PI / 2;
+    m.updateMatrixWorld(true);
+  }
   const box = new THREE.Box3().setFromObject(m);
   const dims = box.getSize(new V());
   m.scale.multiplyScalar(1 / Math.max(dims.x, dims.y, dims.z));      // unit length
