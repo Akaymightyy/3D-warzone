@@ -173,6 +173,56 @@ function solveArm(up, fo, ha, target, pole) {
   aimBone(fo, ha, H);
 }
 
+/** Bind-pose wrist frame of a hand bone: local finger axis (wrist -> knuckles) and local palm normal.
+ *  The arm IK only places the wrist, so without this the hand keeps whatever twist the clip / bind pose gave it
+ *  and never wraps the grip. `inward` = world direction from this hand toward the body centre. */
+function handFrame(ha, fo, inward) {
+  ha.updateWorldMatrix(true, false);
+  const hq = ha.getWorldQuaternion(new Q()), hqi = hq.clone().invert();
+  let f = null;
+  ha.children.forEach((c) => { if (!f && c.isBone && /(middle1|finger2)$/.test(clean(c.name))) f = c.position.clone(); });
+  if (!f || f.lengthSq() < 1e-8) f = wp(ha).sub(wp(fo)).applyQuaternion(hqi);      // continue the forearm line
+  f.normalize();
+  const fw = f.clone().applyQuaternion(hq);
+  let nw = new V(0, -1, 0); nw.addScaledVector(fw, -nw.dot(fw));                   // Mixamo bind: palms face down
+  if (nw.lengthSq() < 0.16) { nw = inward.clone(); nw.addScaledVector(fw, -nw.dot(fw)); }   // arms hanging: palms face the thighs
+  nw.normalize();
+  const n = nw.applyQuaternion(hqi).normalize();
+  let kn = 0; ha.children.forEach((c) => { if (!kn && c.isBone && /(middle1|finger2)$/.test(clean(c.name))) kn = c.position.length(); });
+  if (!kn) kn = wp(ha).distanceTo(wp(fo)) * 0.28;
+  return { f, n, kn, hq0: hq };
+}
+/** curl the finger chains of a hand around the palm normal (bind pose, before the arm IK moves the hand).
+ *  amt = [index, others] bend per chain: [base, mid, tip] radians. Thumbs stay put. */
+function curlFingers(ha, fr, idx, oth) {
+  const a = new V().crossVectors(fr.f, fr.n).applyQuaternion(fr.hq0).normalize();   // f x n: rotates the finger toward the palm
+  ha.children.forEach((c) => {
+    if (!c.isBone) return;
+    const nm = clean(c.name);
+    if (/thumb|finger0$/.test(nm) || !/(index|middle|ring|pinky|finger[1-4]$)/.test(nm)) return;
+    const ang = /(index|finger1$)/.test(nm) ? idx : oth;
+    let b = c;
+    for (let i = 0; b && i < 3; i++) {
+      b.updateWorldMatrix(true, false);
+      const al = a.clone().applyQuaternion(b.getWorldQuaternion(new Q()).invert());
+      b.quaternion.multiply(new Q().setFromAxisAngle(al, ang[i]));
+      b.updateWorldMatrix(true, true);
+      b = b.children.find((x) => x.isBone) || null;
+    }
+  });
+}
+/** world quaternion that maps the hand's local (f, n) frame onto the target (ft, nt) */
+function handQuat(fr, ft, nt) {
+  const nt2 = nt.clone().addScaledVector(ft, -nt.dot(ft)).normalize();
+  const bl = new THREE.Matrix4().makeBasis(fr.f, fr.n, new V().crossVectors(fr.f, fr.n));
+  const bw = new THREE.Matrix4().makeBasis(ft, nt2, new V().crossVectors(ft, nt2));
+  return new Q().setFromRotationMatrix(bw.multiply(bl.transpose()));
+}
+function setWorldQuat(bone, wq) {
+  const pq = bone.parent.getWorldQuaternion(new Q()).invert();
+  bone.quaternion.copy(pq.multiply(wq));
+}
+
 /**
  * Pose a skinned soldier in a low-ready stance holding `gun` (an Object3D, muzzle toward -Z).
  * Works from the skeleton itself, so it fits any rigged biped (Mixamo, Biped, …).
@@ -234,8 +284,28 @@ function poseWithGun(holder, gunObj, gunLen, ready = false, prof = null) {
     : stock.clone().addScaledVector(g, 0.52 * len).addScaledVector(gy, -0.04 * A);
   const rPole = side.clone().multiplyScalar(-0.5).addScaledVector(up, -1).addScaledVector(fwd, -0.4);
   const lPole = side.clone().multiplyScalar(0.6).addScaledVector(up, -1).addScaledVector(fwd, -0.2);
-  solveArm(B.rUp, B.rFo, B.rHa, rHand, rPole);
-  if (sup !== 'none') solveArm(B.lUp, B.lFo, B.lHa, lHand, lPole);
+  const frR = handFrame(B.rHa, B.rFo, side), frL = handFrame(B.lHa, B.lFo, side.clone().negate());
+  // fingers wrap the grips: trigger finger (index) stays long on the pistol grip, the rest close; support hand closes round the handguard
+  if (sup === 'cup') { curlFingers(B.rHa, frR, [0.9, 1.1, 0.6], [1.0, 1.3, 0.7]); curlFingers(B.lHa, frL, [0.9, 1.1, 0.6], [0.9, 1.2, 0.7]); }
+  else {
+    curlFingers(B.rHa, frR, [0.35, 0.35, 0.2], [1.1, 1.35, 0.8]);
+    if (sup !== 'none') curlFingers(B.lHa, frL, [0.8, 1.0, 0.6], [0.9, 1.25, 0.75]);
+  }
+  // grip targets (holder space): right hand wraps the pistol grip (fingers forward + down along the grip, palm facing the gun),
+  // support hand cups the handguard from below (fingers forward, palm up and in toward the gun)
+  const rHf = g.clone().multiplyScalar(0.8).addScaledVector(gy, -0.35).normalize(), rHn = side.clone().addScaledVector(gy, 0.2).normalize();
+  const lHf = g.clone().multiplyScalar(0.9).addScaledVector(side, -0.15).normalize();
+  const lHn = sup === 'cup' ? rHn.clone().negate().addScaledVector(gy, 0.3).normalize() : gy.clone().multiplyScalar(0.7).addScaledVector(side, -0.7).normalize();
+  const seatHands = (hq, qg, w0) => {
+    const tr = (v) => { const o = v.clone(); if (qg) o.applyQuaternion(qg); return o.applyQuaternion(hq); };
+    setWorldQuat(B.rHa, handQuat(frR, tr(rHf), tr(rHn)));
+    if (sup !== 'none') setWorldQuat(B.lHa, handQuat(frL, tr(lHf), tr(lHn)));
+  };
+  const rW = rHand.clone().addScaledVector(rHf, -0.5 * frR.kn), lW = lHand.clone().addScaledVector(lHf, -0.5 * frL.kn);   // wrist sits behind the palm centre
+  solveArm(B.rUp, B.rFo, B.rHa, rW, rPole);
+  if (sup !== 'none') solveArm(B.lUp, B.lFo, B.lHa, lW, lPole);
+  holder.updateMatrixWorld(true);
+  seatHands(holder.getWorldQuaternion(new Q()), null);
   // targets stay fixed in the soldier's own space (the rifle is parented to it)
   // gun.drop 0..1: weapon-switch lowering (rifle swings down and back to the hip, hands with it);
   // gun.kick 0..1: recoil impulse (muzzle flips up, rifle shoves back). Both ease in the caller.
@@ -247,7 +317,7 @@ function poseWithGun(holder, gunObj, gunLen, ready = false, prof = null) {
   // drive the hands through the clip; the solved IK seats are slerped against
   // the animated pose by w, so the hands glide back onto the grips as w returns
   // to 1 after the one-shot ends. Callers pass anim.armIKW (1 = pure IK).
-  const armBones = () => [B.rUp, B.rFo, B.lUp, B.lFo];
+  const armBones = () => [B.rUp, B.rFo, B.lUp, B.lFo, B.rHa, B.lHa];
   const preQ = armBones().map(() => new Q());
   const refresh = (w = 1) => {
     holder.updateWorldMatrix(true, false);
@@ -265,8 +335,10 @@ function poseWithGun(holder, gunObj, gunLen, ready = false, prof = null) {
     const rot = (T) => (pose ? T.clone().sub(gunG0).applyQuaternion(qA).add(gunG0) : T.clone()).add(tmpD).applyMatrix4(holder.matrixWorld);
     const blend = w < 0.999;
     if (blend) { const bs = armBones(); for (let i = 0; i < bs.length; i++) preQ[i].copy(bs[i].quaternion); }
-    solveArm(B.rUp, B.rFo, B.rHa, rot(rHand), rPole.clone().applyQuaternion(hq));
-    if (sup !== 'none') solveArm(B.lUp, B.lFo, B.lHa, rot(lHand), lPole.clone().applyQuaternion(hq));
+    solveArm(B.rUp, B.rFo, B.rHa, rot(rW), rPole.clone().applyQuaternion(hq));
+    if (sup !== 'none') solveArm(B.lUp, B.lFo, B.lHa, rot(lW), lPole.clone().applyQuaternion(hq));
+    holder.updateWorldMatrix(true, true);
+    seatHands(hq, pose ? qA : null);
     if (blend) {
       const bs = armBones();
       for (let i = 0; i < bs.length; i++) bs[i].quaternion.copy(preQ[i].slerp(bs[i].quaternion, w));
