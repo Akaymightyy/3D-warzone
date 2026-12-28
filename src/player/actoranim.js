@@ -81,7 +81,7 @@ export class ActorAnim {
   get busy() { return this._finT > 0; }        // a one-shot is still playing
   /** the UPPER-body layer is mid one-shot (shootMove) — do not stomp it with aimHold */
   get uBusy() { return this._uT > 0 && !this._uHold; }
-  has(state) { return !!(this.clips && this.clips[this._name(state)]); }
+  has(state) { const c = this.clips && this.clips[this._name(state)]; return !!c && !(c.duration < 0.05); }   // 0-duration bake stubs (army_frank diagonals) count as missing, so the picker falls back to a real clip instead of freezing the pose
   /** clip name for a state. With a weapon class set, a class-specific clip `s_<class>_<state>` wins when it was
    *  baked (MotionSmith pistol / shotgun clips); otherwise the shared rifle clip plays. CLASS_ALIAS maps a state
    *  to another class clip (the shotgun carries in its shouldered 'aim' pose while standing). */
