@@ -18,6 +18,7 @@ import { burnShared } from './world/burn.js';
 import { LockOn } from './player/lockon.js';
 import { Radar } from './ui/radar.js';
 import { Storm } from './player/storm.js';
+import { Drop } from './player/drop.js';
 import { WaveUI } from './ui/wave.js';
 import { Quality, createRenderer } from './core/renderer.js';
 import { AudioFX } from './core/audio.js';
@@ -849,6 +850,8 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
 
   hud.setProgress(0.88, 'arming operator...');
   controls = new FPControls(camera, renderer.domElement, game.obstacles, hud);
+  game.drop = new Drop({ game, controls, hud, audio, scene, camera });
+  controls.onSkydiveJump = () => game.drop.pull();
   pad = new GamepadInput({ controls, game, hud });
   window.__controls = controls;      // E2E/integration test hook (crouch/slide/jump)
   game.playerPos = controls.position;
@@ -1322,6 +1325,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
       if (!window.__online?.dmActive?.()) game.robots?.update(dt);
       game.hostiles?.update(dt);
       game.combat?.update(dt);
+      game.drop?.update(dt);
       game.storm?.update(dt);
       game.supplies.update(dt);
       game.grenades?.update(dt);

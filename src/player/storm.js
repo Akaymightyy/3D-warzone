@@ -188,6 +188,7 @@ export class Storm {
     if (out) sub = 'STORM -' + P.dps + ' HP/s · ' + Math.round(d) + ' m TO CIRCLE';
     else sub = 'SAFE · ' + Math.round(-d) + ' m TO THE EDGE';
     b.textContent = head; s.textContent = sub;
+    this.bar.style.visibility = this.game.drop?.active ? 'hidden' : '';   // the drop readout owns that spot while you fall
     this.bar.classList.toggle('out', out);
     this.bar.classList.toggle('closing', this.state === 'close');
   }

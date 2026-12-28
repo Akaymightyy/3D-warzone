@@ -770,3 +770,9 @@ body.ctl-edit .btn.ctl-sel { outline: 2px solid #ffb43c; background: rgba(255,18
 .sqrow.down { border-left-color: #666; opacity: .6; }
 .sqrow.down span { color: #ff8a7a; }
 
+/* parachute drop readout */
+.dropbar { position: absolute; left: 50%; top: calc(36px + var(--st)); transform: translateX(-50%); z-index: 4; pointer-events: none; text-align: center;
+  font-family: var(--cod-font); text-transform: uppercase; white-space: nowrap; background: rgba(14,16,20,.58); border-left: 3px solid var(--codY); padding: 3px 12px; border-radius: 2px; }
+.dropbar b { display: block; font: 800 12px/1.2 var(--cod-font); letter-spacing: .12em; color: #fff; }
+.dropbar i { display: block; font: 600 10px/1.2 var(--cod-font); font-style: normal; letter-spacing: .1em; color: rgba(255,255,255,.75); }
+

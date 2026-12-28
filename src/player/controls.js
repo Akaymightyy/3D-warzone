@@ -251,6 +251,7 @@ export class FPControls {
   /** hop (~0.85 m). Ground only. Standing up out of the crouch happens with
    *  the hop — but not when there is no headroom (then the jump is refused). */
   jump() {
+    if (this.skydive) { this.onSkydiveJump && this.onSkydiveJump(); return; }   // in the air the jump button pulls the chute
     if (!this.enabled || this.jumping || this.vy !== 0) return;
     if (this.crouched && !this.canStand()) return;
     if (this.crouched) this.toggleCrouch(false);
@@ -299,6 +300,19 @@ export class FPControls {
       this.velocity.z = THREE.MathUtils.lerp(this.velocity.z, vz, k);
     }
 
+    if (this.skydive) {                                        // SKYDIVE / PARACHUTE: steered glide, no collisions, no gravity (Drop owns the numbers)
+      const sd = this.skydive;
+      const glide = sd.glide - iz * sd.boost;                  // joystick up = dive faster / push forward
+      this.velocity.x = fx * glide + rx * ix * sd.strafe;
+      this.velocity.z = fz * glide + rz * ix * sd.strafe;
+      this.position.x = Math.max(sd.x0, Math.min(sd.x1, this.position.x + this.velocity.x * dt));
+      this.position.z = Math.max(sd.z0, Math.min(sd.z1, this.position.z + this.velocity.z * dt));
+      const gy0 = groundAt(this.position.x, this.position.z, 0);
+      this.groundY -= sd.fall * dt;
+      this.vy = -sd.fall;
+      sd.alt = this.groundY - gy0;
+      if (this.groundY <= gy0) { this.groundY = gy0; this.vy = 0; this.skydive = null; this.onLand && this.onLand(); sd.landed = true; this._sdLanded = sd; }
+    } else {
     this.position.x += this.velocity.x * dt;
     this.position.z += this.velocity.z * dt;
 
@@ -328,8 +342,12 @@ export class FPControls {
     // ---- vertical: track the surface under the feet (stairs, floors,
     // roofs). Up to 0.55 m is a step (stairs climb smoothly); deeper drops
     // fall with gravity so rooftops are real ledges.
+    }   // end of walking-only horizontal block
     const gy = groundAt(this.position.x, this.position.z, this.groundY);
-    if (this.jumping) {                         // airborne from a jump: plain ballistic arc
+    if (this.skydive) {                                         // diving: Drop already set groundY
+    } else if (this._sdLanded) {                                // the landing frame: keep the ground height just set
+      this._sdLanded = null;
+    } else if (this.jumping) {                         // airborne from a jump: plain ballistic arc
       this.vy -= 24 * dt;
       this.groundY += this.vy * dt;
       if (this.vy <= 0 && this.groundY <= gy) { this.groundY = gy; this.vy = 0; this.jumping = false; this.onLand && this.onLand(); }

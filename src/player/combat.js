@@ -82,6 +82,7 @@ export class Combat {
           .catch?.(() => { /* soldier body failed; fight continues */ });
       }
     }
+    this.game.drop?.start();      // parachute in (solo only)
     this.game.storm?.start();
     this.hud.notify('SOLDIER COMBAT — ENEMY SQUADS IN THE SECTOR');
     this.hud.banner('warning', 'SOLDIER COMBAT', `DIFFICULTY ${d.label} — GET READY, FIND COVER (25s)`);
