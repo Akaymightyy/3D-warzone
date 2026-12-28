@@ -1,0 +1,12 @@
+# Not needed to build or serve the game - keeps the Vercel upload small
+assets-src
+skills
+server
+tools
+scripts
+node_modules
+dist
+upload
+download
+tool-results
+*.md
