@@ -1028,6 +1028,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   hud.onResume = () => { game.paused = false; audio.ctx?.resume?.(); controls.lock(); };
   hud.onFire = () => { if (!game.paused) fireAction(); };
   hud.onFireHeld = (v) => weapon.setFireHeld(v);
+  hud.onAds = (v) => { if (!game.paused && !game.dead && game.mode === 'walk') weapon.setAds(v); else weapon.setAds(false); };   // touch AIM button (was never wired — only the mouse/pad reached weapon.setAds)
   hud.onReload = () => weapon.reload();
   hud.onSwitch = () => weapon.cycleWeapon(1);
   hud.onSlide = () => { if (game.paused || game.dead || game.mode !== 'walk') return; controls.slide(); };

@@ -639,6 +639,7 @@ export class Weapon {
   setAds(v) {
     this.ads = v;
     this.camera.userData.ads = v;
+    this.hud?.setAimBtn?.(v);
   }
 
   /** fresh run: full ammo, rifle in hand */

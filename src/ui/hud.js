@@ -293,7 +293,9 @@ export class HUD {
     const fire2 = document.getElementById('btnFire2');
     if (fire2) press(fire2, fireDown, fireUp);   // CoD-style second FIRE button, left thumb
     press(document.getElementById('btnCam'), () => this.onCamToggle && this.onCamToggle());
-    press(aim, () => this.onAds && this.onAds(true), () => this.onAds && this.onAds(false));
+    // AIM: tap to scope in / tap again to scope out (a sniper scope on a phone can't be a hold-button: the thumbs are busy looking + firing)
+    this._aim = false;
+    press(aim, () => { this._aim = !this._aim; this.setAimBtn(this._aim); this.onAds && this.onAds(this._aim); });
     press(reload, () => this.onReload && this.onReload());
     press(sprint, () => {
       this.sprintToggle = !this.sprintToggle;
@@ -731,6 +733,12 @@ export class HUD {
     const ch = this.el.hud.querySelector('.crosshair');
     ch.classList.add('flash');
     setTimeout(() => ch.classList.remove('flash'), 120);
+  }
+
+  /** keep the touch AIM button in step with the weapon's real ADS state (death / vehicle / respawn reset it) */
+  setAimBtn(v) {
+    this._aim = !!v;
+    document.getElementById('btnAim')?.classList.toggle('active', this._aim);
   }
 
   /** 0..1 how far into the sniper scope we are */
