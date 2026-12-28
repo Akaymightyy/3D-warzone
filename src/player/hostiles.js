@@ -664,6 +664,9 @@ export class Hostiles {
           const ally = this._spotAlly(s);
           s.target = ally || (s.alertT > 0 ? 'player' : s.target && s.alertT > 0 ? s.target : null);
           if (ally && s.state === STATE.HOLD) s.state = STATE.COMBAT;
+          // fighting an ALLY (your squad): remember where he is, so the advance / flank / investigate logic works for him too.
+          // (Before, only a player contact set a threat position, so soldiers fighting allies stood still all fight.)
+          if (ally && s.state !== STATE.COVER) (s.threat ||= new V()).set(ally.pos.x, 0, ally.pos.z);
         }
       }
 
