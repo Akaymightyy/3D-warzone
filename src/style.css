@@ -741,3 +741,7 @@ body.ctl-edit .btn.ctl-sel { outline: 2px solid #ffb43c; background: rgba(255,18
 .runchip { bottom: 26px !important; }
 .btn.shieldbtn.active, .btn.shieldbtn:active, .btn.lock.active, .btn.lock:active, .btn.gren:active, .btn.medkit.active, .btn.medkit:active {
   background-size: 46% !important; background-position: center 30% !important; background-repeat: no-repeat !important; }
+
+/* kill confirm: bigger red X that holds longer, so you know the target is down */
+.hitmarker.kill { transform: scale(1.7); }
+.hitmarker.kill span { background: #ff2d1a; box-shadow: 0 0 6px rgba(255,45,26,.9), 0 0 2px rgba(0,0,0,.9); width: 14px; height: 3px; }

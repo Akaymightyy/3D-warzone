@@ -751,7 +751,7 @@ export class HUD {
       this.hitmarkerEl.classList.remove('show');
       this.hitmarkerEl.classList.remove('kill');
       this.hitmarkerEl.classList.remove('head');
-    }, kill ? 260 : 140);
+    }, kill ? 520 : 140);
   }
 
   /** BRUTE ALPHA boss bar — pass null to hide. */

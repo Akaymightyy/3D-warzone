@@ -475,6 +475,11 @@ export class AudioFX {
     this._noiseBurst({ dur: 0.1, freq: 520, gain: 0.45, type: 'lowpass' });
     this._click(1500, 0.03, 0.18);
   }
+  /** kill confirm: short two-tone chime so you know the target is down and can stop firing (no voice) */
+  killConfirm() {
+    this._click(1760, 0.07, 0.22);
+    setTimeout(() => this._click(2350, 0.09, 0.2), 70);
+  }
   /** a wounded soldier: short human grunt (same male samples as the player's), never a zombie sample */
   soldierHurt(dist = 0, pan = 0) {
     const n = this._pick('hu', ['01', '03', '05']);

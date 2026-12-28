@@ -497,10 +497,10 @@ export class Weapon {
       const p = origin.clone().addScaledVector(dir, hDist);
       const killed = this.game.hitHostile(hHit, def.damage * (hHead ? 2 : 1), p, hHead);
       this._spawnTracer(origin, dir, hDist, p);
-      this.hud.hitMarker(killed || hHead);
+      this.hud.hitMarker(!!killed, hHead);
       this.audio.hitBody();
       if (hHead) this.audio.headshot();
-      if (killed) this.hud.notify('HOSTILE DOWN');
+      if (killed) { this.hud.notify(hHead ? 'HEADSHOT — HOSTILE DOWN' : 'HOSTILE DOWN'); this.audio.killConfirm?.(); }
     } else if (rHit && rDist < zDist && rDist < hitDist) {
       const p = origin.clone().addScaledVector(dir, rDist);
       const killed = this.game.robotHit(rHit, def.damage * (rHead ? 2 : 1), p, rHead);
