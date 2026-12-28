@@ -127,6 +127,7 @@ function buildTracers(scene) {
   return pool;
 }
 
+const CALLSIGNS = ['ALPHA', 'BRAVO', 'CHARLIE', 'DELTA', 'ECHO', 'FOXTROT'];
 export class Soldiers {
   /** @param ctx { scene, game, audio } */
   constructor(ctx) {
@@ -156,7 +157,10 @@ export class Soldiers {
     btn.className = 'sqcmd';
     btn.textContent = 'SQUAD: HOLD';
     btn.addEventListener('click', () => this.cycleCommand());
-    wrap.append(label, btn);
+    const list = document.createElement('div');
+    list.className = 'sqlist';
+    this.chipList = list; this._rows = new Map();
+    wrap.append(label, list, btn);
     (document.getElementById('lstack') || document.body).appendChild(wrap);
     this.chip = wrap;
     this.chipLabel = label;
@@ -175,6 +179,33 @@ export class Soldiers {
     this.chipLabel.textContent = `SQUAD ${n}/${alive} — ${n ? CMD_TEXT[this.cmd] : 'ON POST'}`;
     this.chipBtn.style.display = n ? 'block' : 'none';
     this.chipBtn.textContent = `SQUAD: ${CMD_TEXT[this.cmd]}`;
+    this._updateRows();
+  }
+
+  /** teammate rows (callsign + health bar): COD-style squad panel */
+  _updateRows() {
+    const now = performance.now();
+    for (const s of this.soldiers) {
+      if (!s.assigned && s.state !== STATE.DEAD) continue;
+      let r = this._rows.get(s);
+      if (s.state === STATE.DEAD && !r) continue;
+      if (!r) {
+        const el = document.createElement('div');
+        el.className = 'sqrow';
+        el.innerHTML = '<span></span><em><u></u></em>';
+        el.firstChild.textContent = s.callsign || 'ALLY';
+        this.chipList.appendChild(el);
+        r = { el, bar: el.querySelector('u'), last: -1, downAt: 0 };
+        this._rows.set(s, r);
+      }
+      const dead = s.state === STATE.DEAD;
+      if (dead && !r.downAt) { r.downAt = now; r.el.classList.add('down'); r.el.firstChild.textContent = (s.callsign || 'ALLY') + ' · DOWN'; }
+      const f = dead ? 0 : Math.max(0, Math.min(1, s.hp / s.maxHp));
+      const q = Math.round(f * 50);
+      if (q !== r.last) { r.last = q; r.bar.style.width = (q * 2) + '%'; r.bar.style.background = f > 0.6 ? '#7dff6a' : f > 0.3 ? '#ffc43c' : '#ff4a3a'; }
+      if (dead && now - r.downAt > 6000) { r.el.remove(); this._rows.delete(s); }
+    }
+    for (const [s, r] of this._rows) if (!this.soldiers.includes(s)) { r.el.remove(); this._rows.delete(s); }
   }
 
   cycleCommand() {
@@ -203,6 +234,8 @@ export class Soldiers {
     return body;
   }
 
+  _nextCallsign() { const i = this._callN || 0; this._callN = i + 1; return i % CALLSIGNS.length; }
+
   /** spawn a soldier on a military post (or at an exact spot for missions) */
   async spawn(x, z, opts = {}) {
     if (!opts.force && this.soldiers.filter((s) => s.state !== STATE.DEAD).length >= 6) return null;
@@ -215,6 +248,7 @@ export class Soldiers {
       yaw: 0,
       hp: opts.hp ?? 140,
       maxHp: opts.hp ?? 140,
+      callsign: CALLSIGNS[this._nextCallsign()],
       state: opts.follow ? STATE.FOLLOW : STATE.PATROL,
       assigned: !!opts.follow,
       loop: post ? post.loop.map((p) => new V(p[0], 0, p[1])) : null,
@@ -851,5 +885,6 @@ export class Soldiers {
 
     this._tickMags(dt);
     if (chipDirty) this._updateChip();
+    else if ((this._rowT = (this._rowT || 0) - dt) <= 0) { this._rowT = 0.25; this._updateRows(); }   // live health bars
   }
 }

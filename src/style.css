@@ -761,3 +761,12 @@ body.ctl-edit .btn.ctl-sel { outline: 2px solid #ffb43c; background: rgba(255,18
 @keyframes stormpulse { 50% { opacity: .55; } }
 .hud.scoped .stormbar { display: none; }
 
+/* squad panel: one row per teammate (callsign + health bar) */
+.sqlist { display: flex; flex-direction: column; gap: 3px; }
+.sqrow { width: 150px; background: var(--codBg); border-left: 3px solid #6ec1ff; padding: 3px 7px 4px; border-radius: 3px; }
+.sqrow span { display: block; font: 800 9px/1.1 var(--cod-font); letter-spacing: .12em; color: #fff; }
+.sqrow em { display: block; height: 4px; margin-top: 3px; background: rgba(255,255,255,.16); border-radius: 2px; overflow: hidden; }
+.sqrow u { display: block; height: 100%; width: 100%; transition: width .25s; }
+.sqrow.down { border-left-color: #666; opacity: .6; }
+.sqrow.down span { color: #ff8a7a; }
+
