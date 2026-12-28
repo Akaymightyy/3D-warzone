@@ -164,6 +164,17 @@ export function createSupplies({ game, hud, audio, menus }) {
       draw();
     },
     earn(n) { s.credits += n; save(); },
+    /** loot: add medkits / grenades up to their caps; returns how many were really added */
+    give(id, n = 1) {
+      const cap = id === 'gren' ? GRENADE_MAX : (KITS.find((k) => k.id === id)?.max ?? 0);
+      const add = Math.max(0, Math.min(n, cap - (s[id] || 0)));
+      if (!add) return 0;
+      s[id] = (s[id] || 0) + add; save(); draw();
+      if (id === 'gren') grenHook?.();
+      return add;
+    },
+    /** backpack readout */
+    snapshot() { return { basic: s.basic, advanced: s.advanced, emergency: s.emergency, gren: s.gren, armor: s.armor, credits: s.credits }; },
     get credits() { return s.credits; },
     spend(n) { if (s.credits < n) return false; s.credits -= n; save(); return true; },
     /* ---- frag grenades (physics live in grenades.js; the count lives here) */

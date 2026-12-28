@@ -91,6 +91,19 @@ export class Radar {
       g.restore();
     }
 
+    // loot crates: small coloured squares (green common / blue rare / gold legendary)
+    const lc = this.game.loot?.crates;
+    if (lc?.length) {
+      const sc = (R - 5 * k) / RANGE;
+      for (const c of lc) {
+        const dx = c.x - pp.x, dz = c.z - pp.z;
+        const u = (dx * rx + dz * rz) * sc, v = (dx * nfx + dz * nfz) * sc;
+        if (Math.abs(u) > R - 7 * k || Math.abs(v) > R - 7 * k) continue;
+        g.fillStyle = c.tier === 'legend' ? '#ffc43c' : c.tier === 'rare' ? '#4ab4ff' : '#58ff7a';
+        g.fillRect(R + u - 2 * k, R - v - 2 * k, 4 * k, 4 * k);
+      }
+    }
+
     const now = performance.now() / 1000;
     const nowMs = performance.now();
     for (const z of this.game.zombieTargets()) {

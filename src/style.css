@@ -776,3 +776,17 @@ body.ctl-edit .btn.ctl-sel { outline: 2px solid #ffb43c; background: rgba(255,18
 .dropbar b { display: block; font: 800 12px/1.2 var(--cod-font); letter-spacing: .12em; color: #fff; }
 .dropbar i { display: block; font: 600 10px/1.2 var(--cod-font); font-style: normal; letter-spacing: .1em; color: rgba(255,255,255,.75); }
 
+/* backpack + loot */
+.packbtn { pointer-events: auto; width: max-content; background: var(--codBg); border: 0; border-left: 3px solid #ffc43c; color: #fff;
+  font: 800 10px/1 var(--cod-font); letter-spacing: .14em; padding: 6px 12px; border-radius: 3px; cursor: pointer; }
+.packpanel { position: absolute; inset: 0; z-index: 12; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); pointer-events: auto; font-family: var(--cod-font); }
+.pk { position: relative; width: min(560px, 86vw); padding: 12px 14px 14px; background: rgba(14,16,20,.94); border: 1px solid rgba(255,255,255,.18); border-top: 3px solid #ffc43c; border-radius: 4px; }
+.pk b { display: block; font: 800 13px/1 var(--cod-font); letter-spacing: .22em; color: #fff; margin-bottom: 10px; }
+.pk u { position: absolute; right: 12px; top: 6px; font: 400 26px/1 var(--cod-font); text-decoration: none; color: rgba(255,255,255,.7); padding: 4px 8px; cursor: pointer; }
+.pkgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+.pkc { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 3px; padding: 7px 8px; min-height: 58px; }
+.pkc.on { border-color: rgba(125,255,106,.55); background: rgba(125,255,106,.08); }
+.pkc em { display: block; font-style: normal; font: 700 8.5px/1.1 var(--cod-font); letter-spacing: .1em; color: rgba(255,255,255,.65); }
+.pkc strong { display: block; font: 800 20px/1.2 var(--cod-font); color: #fff; }
+.pkc span { display: block; font: 600 8.5px/1.1 var(--cod-font); color: rgba(255,255,255,.5); letter-spacing: .06em; }
+
