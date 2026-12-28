@@ -17,6 +17,7 @@ import { createHouses } from './world/houses.js';
 import { burnShared } from './world/burn.js';
 import { LockOn } from './player/lockon.js';
 import { Radar } from './ui/radar.js';
+import { Storm } from './player/storm.js';
 import { WaveUI } from './ui/wave.js';
 import { Quality, createRenderer } from './core/renderer.js';
 import { AudioFX } from './core/audio.js';
@@ -832,6 +833,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   // them wave by wave (mode selected on the GAME MODE screen)
   game.hostiles = new Hostiles({ scene, game, audio });
   game.combat = new Combat({ game, hud, audio, hostiles: game.hostiles, waveUI });
+  game.storm = new Storm({ game, hud, audio, scene, camera });
 
   // AH-64D air support: patrols the base, answers support calls, does
   // extraction flights (loaded async; patrols start when it's ready)
@@ -1320,6 +1322,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
       if (!window.__online?.dmActive?.()) game.robots?.update(dt);
       game.hostiles?.update(dt);
       game.combat?.update(dt);
+      game.storm?.update(dt);
       game.supplies.update(dt);
       game.grenades?.update(dt);
       game.soldiers?.update(dt);

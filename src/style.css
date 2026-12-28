@@ -745,3 +745,19 @@ body.ctl-edit .btn.ctl-sel { outline: 2px solid #ffb43c; background: rgba(255,18
 /* kill confirm: bigger red X that holds longer, so you know the target is down */
 .hitmarker.kill { transform: scale(1.7); }
 .hitmarker.kill span { background: #ff2d1a; box-shadow: 0 0 6px rgba(255,45,26,.9), 0 0 2px rgba(0,0,0,.9); width: 14px; height: 3px; }
+
+/* STORM (soldier combat): gas tint + zone timer under the compass */
+.stormfx { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 3;
+  background: radial-gradient(ellipse at 50% 50%, rgba(90,30,150,.10) 30%, rgba(110,40,190,.55) 100%);
+  box-shadow: inset 0 0 90px rgba(150,70,255,.55); mix-blend-mode: normal; }
+.stormbar { position: absolute; left: 50%; top: calc(36px + var(--st)); transform: translateX(-50%); z-index: 4; pointer-events: none;
+  text-align: center; font-family: var(--cod-font); text-transform: uppercase; white-space: nowrap;
+  background: rgba(14,16,20,.58); border-left: 3px solid #b27cff; padding: 3px 12px 3px; border-radius: 2px; }
+.stormbar b { display: block; font: 800 12px/1.2 var(--cod-font); letter-spacing: .12em; color: #fff; }
+.stormbar i { display: block; font: 600 10px/1.2 var(--cod-font); font-style: normal; letter-spacing: .1em; color: rgba(255,255,255,.7); }
+.stormbar.closing b { color: #c9a0ff; animation: stormpulse 1s ease-in-out infinite; }
+.stormbar.out { border-left-color: #ff3b2a; background: rgba(40,10,10,.7); }
+.stormbar.out i { color: #ff8a7a; }
+@keyframes stormpulse { 50% { opacity: .55; } }
+.hud.scoped .stormbar { display: none; }
+

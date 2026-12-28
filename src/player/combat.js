@@ -82,6 +82,7 @@ export class Combat {
           .catch?.(() => { /* soldier body failed; fight continues */ });
       }
     }
+    this.game.storm?.start();
     this.hud.notify('SOLDIER COMBAT — ENEMY SQUADS IN THE SECTOR');
     this.hud.banner('warning', 'SOLDIER COMBAT', `DIFFICULTY ${d.label} — GET READY, FIND COVER (25s)`);
   }
@@ -91,6 +92,7 @@ export class Combat {
     if (!this.active) return;
     this.active = false;
     this.game.combatMode = false;
+    this.game.storm?.stop();
     this.hostiles.clear();
     this.freezeZombies(false);
     this.hud.setBoss(null);

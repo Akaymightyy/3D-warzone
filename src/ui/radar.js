@@ -72,6 +72,25 @@ export class Radar {
     const rx = -nfz, rz = nfx;                    // right-hand vector on the ground
     const pp = this.game.playerPos;
 
+    // STORM: purple gas outside the safe circle, white ring = where the next circle is closing to
+    const st = this.game.storm;
+    if (st?.active) {
+      const sc = (R - 5 * k) / RANGE;
+      const ring = (z) => { const dx = z.x - pp.x, dz = z.z - pp.z; return [R + (dx * rx + dz * rz) * sc, R - (dx * nfx + dz * nfz) * sc, z.r * sc]; };
+      const [zx, zy, zr] = ring(st.zone);
+      g.save();
+      g.beginPath(); g.rect(0, 0, S, S); g.arc(zx, zy, Math.max(0.5, zr), 0, Math.PI * 2);
+      g.fillStyle = 'rgba(140,50,230,0.38)'; g.fill('evenodd');
+      g.strokeStyle = 'rgba(190,120,255,0.95)'; g.lineWidth = 1.6 * k;
+      g.beginPath(); g.arc(zx, zy, Math.max(0.5, zr), 0, Math.PI * 2); g.stroke();
+      if (st.state !== 'done') {
+        const [tx, ty, tr] = ring(st.target);
+        g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 1.2 * k; g.setLineDash([4 * k, 3 * k]);
+        g.beginPath(); g.arc(tx, ty, Math.max(0.5, tr), 0, Math.PI * 2); g.stroke();
+      }
+      g.restore();
+    }
+
     const now = performance.now() / 1000;
     const nowMs = performance.now();
     for (const z of this.game.zombieTargets()) {
