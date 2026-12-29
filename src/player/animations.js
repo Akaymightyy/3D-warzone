@@ -57,6 +57,19 @@ export function buildPoses({ right, left }) {
     at: [0.16, -0.36, 0.66], f: [-0.5, 0.1, -0.85], p: [-0.4, 0.9, 0], elbow: [0.5, -0.6, 0.65],
     curls: [[0.2, 0.3, 0.3], [0.5, 0.6, 0.4], [0.9, 1, 0.7], [1, 1.1, 0.7], [1, 1.1, 0.7]]
   };
+  // magazine-well insertion point (underside rear of the receiver / pistol grip base):
+  // hand under the well, fingers up-forward, palm facing back toward the shooter.
+  const magRear = {
+    at: [0.02, -0.13, 0.16], f: [0, 0.5, -0.85], p: [0.2, 0.85, 0.5], elbow: [0.5, -0.66, 0.62],
+    curls: [[0.3, 0.45, 0.35], [0.55, 0.7, 0.5], [0.95, 1.1, 0.75], [1.05, 1.15, 0.8], [1.05, 1.15, 0.8]],
+    thumbIn: 0.45
+  };
+  // slide / charging-handle reach: hand on top of the action, fingers forward, palm down.
+  const slideRack = {
+    at: [0.02, 0.1, 0.04], f: [0.1, -0.2, -0.95], p: [0.95, 0.12, 0.05], elbow: [0.55, -0.5, 0.72],
+    curls: [[0.35, 0.5, 0.4], [0.6, 0.8, 0.55], [1, 1.2, 0.8], [1.1, 1.2, 0.85], [1.1, 1.2, 0.85]],
+    thumbIn: 0.3
+  };
   const feed = (y) => ({
     at: [0.012, y, 0.47], anchor: [0.34, -0.22, -0.055],
     f: [-0.8, -0.25, -0.5], p: [-0.3, -0.9, 0.15], elbow: [0.55, -0.72, 0.62],
@@ -69,10 +82,43 @@ export function buildPoses({ right, left }) {
     pouch: right.pose(pouch),
     above: right.pose(feed(0.14)),
     press: right.pose(feed(0.09)),
+    magRear: right.pose(magRear),
+    slideRack: right.pose(slideRack),
     // knob pose is solved once, then slid along with the moving bolt
     knobBase: right.pose({ ...knobPose, at: [0, 0, 0] })
   };
   return { right: r, left: { fore: left.pose(fore) } };
+}
+
+/* ------------------------------------------------------------ reload timelines
+ * Non-bolt weapons share the same pose vocabulary as the bolt rifle (grip,
+ * belt pouch, mag above the well, seat-press, back to grip) but run their own
+ * keyframe paths: two-stage seat for box-magazine guns, slide rack for the
+ * one-handed pistol. All return a between() segment: { a, b, t }. */
+
+/** box-magazine reload (AKM / AR-15 / MP5 / shotgun tube press): pouch -> above -> seat x2 -> charging rack -> grip */
+export function magHandTL(t, poses) {
+  const { grip, pouch, above, magRear, slideRack } = poses.right;
+  return between([
+    [0, grip], [0.1, grip], [0.34, pouch], [0.48, above],
+    [0.57, magRear], [0.63, above], [0.69, magRear],
+    [0.8, slideRack], [0.88, grip], [1, grip]
+  ], t);
+}
+
+/** one-handed pistol reload: belt pouch -> seat at the grip base -> slide rack -> grip */
+export function pistolHandTL(t, poses) {
+  const { grip, pouch, magRear, slideRack } = poses.right;
+  return between([
+    [0, grip], [0.12, grip], [0.34, pouch], [0.52, magRear],
+    [0.64, magRear], [0.72, slideRack], [0.82, grip], [1, grip]
+  ], t);
+}
+
+/** draw / raise curve: eased lower -> shoulder with a small settle overshoot at the top. 0..1 */
+export function drawCurve(k) {
+  const e = THREE.MathUtils.smoothstep(k, 0, 1);
+  return e === 1 ? 1 : e + Math.sin(Math.min(k, 1) * Math.PI) * 0.06;   // slight overshoot mid-rise
 }
 
 export class BoltAction {

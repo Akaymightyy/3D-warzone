@@ -198,11 +198,55 @@ export class AudioFX {
     setTimeout(() => this._click(1300, 0.06, 0.25), 420);
     setTimeout(() => this._click(1700, 0.05, 0.28), 1200);
   }
+  /** precise reload foley keys (Phase 1 T1): synced to the hand timeline */
+  magOut() {   // empty mag leaves the well
+    if (this._play('lock', { gain: 0.5, rate: 0.85 })) return;
+    this._click(760, 0.05, 0.2);
+  }
+  magIn(gain = 0.65) {   // fresh mag seats into the well
+    if (this._play('lock', { gain })) return;
+    this._click(1250, 0.05, 0.24);
+  }
+  /** weapon draw rack for non-bolt guns (bolt rifle keeps boltBack) */
+  drawRack() {
+    this._noiseBurst({ dur: 0.1, freq: 1150, q: 1.1, gain: 0.16, type: 'bandpass', decay: 10 });
+    this._click(1500, 0.04, 0.12);
+  }
+  /** pooled brass/hull casing hitting the ground (Phase 1 T5), panned to the eject side */
+  casingTick() {
+    if (this._play('boltcycle', { gain: 0.14, rate: 1.7, pan: 0.3, lp: 5200 })) return;
+    this._click(2900, 0.03, 0.09);
+  }
   magDrop() { this._noiseBurst({ dur: 0.07, freq: 3800, q: 2.2, gain: 0.22, type: 'bandpass', decay: 40 }); }
   slide() { this._noiseBurst({ dur: 0.55, freq: 900, q: 0.6, gain: 0.3, type: 'lowpass', decay: 4 }); }
   meleeSwish() { this._noiseBurst({ dur: 0.2, freq: 2600, q: 0.9, gain: 0.35, type: 'bandpass', decay: 9 }); }
   meleeHit() { this._noiseBurst({ dur: 0.14, freq: 700, gain: 0.7 }); this._click(1200, 0.04, 0.3); }
   hitThud() { this._noiseBurst({ dur: 0.12, freq: 420, gain: 0.35 }); }
+
+  /** material-specific bullet impact (Phase 1 T6): one dispatcher, no per-surface
+   *  branching at call sites. cls: 'concrete' | 'metal' | 'wood' | 'dirt'.
+   *  dist = metres from the listener (attenuates + dulls like gunshotAt). */
+  impactMaterial(cls, dist = 0) {
+    const att = 1 / (1 + Math.pow(Math.max(0, dist) / 18, 1.6));
+    if (att < 0.06) return;
+    const pitch = 0.9 + Math.random() * 0.2;
+    if (cls === 'metal') {
+      // ring + slap: bright highpass crack and a mid metallic ping
+      this._noiseBurst({ dur: 0.09, freq: 2600, gain: 0.3 * att, type: 'highpass' });
+      this._click(620 * pitch, 0.08, 0.2 * att);
+    } else if (cls === 'wood') {
+      // dull fibrous thock, almost no ring
+      this._noiseBurst({ dur: 0.1, freq: 620, gain: 0.5 * att, type: 'bandpass', q: 1.4, decay: 8 });
+      this._click(340 * pitch, 0.06, 0.14 * att);
+    } else if (cls === 'dirt') {
+      // soft crumble: low, short, no click
+      this._noiseBurst({ dur: 0.16, freq: 230, gain: 0.3 * att, type: 'lowpass', decay: 5 });
+    } else {
+      // concrete + everything unclassified: chip crack with a bright spall tick
+      this._noiseBurst({ dur: 0.12, freq: 430, gain: 0.34 * att });
+      this._click(2700 * pitch, 0.03, 0.1 * att);
+    }
+  }
 
   /* -------------------------------------------- outbreak additions */
   dryClick() { if (!this._play('empty', { gain: 0.7 })) this._click(2400, 0.035, 0.18); }

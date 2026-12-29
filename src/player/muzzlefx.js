@@ -66,6 +66,129 @@ export function gunTip(gun, refPos, out) {
   return out.copy(da > db ? _a : _b);
 }
 
+/* --------------------------------------------------------------- Phase 1 FX rigs
+ * Both rigs are pooled and allocation-free at steady state (same contract as the
+ * rest of this module):
+ *   CasingPool — FP shell casings: small brass/hull boxes ejected to the right of
+ *     the ejection port with gravity, a ground bounce (tick callback) and a
+ *     shrink-out (shared materials: never per-item opacity). Meshes + materials
+ *     are created ONCE in the constructor; eject() only writes transforms.
+ *   ViewWisps — short barrel smoke wisps for the first-person viewmodel scene:
+ *     a few dust sprites that drift up and back and fade over the wisp life.
+ */
+
+export class CasingPool {
+  constructor(parent, count = 16) {
+    const geo = new THREE.BoxGeometry(0.0085, 0.0085, 0.021);
+    this.brass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.75, roughness: 0.35 });
+    this.hull = new THREE.MeshStandardMaterial({ color: 0x8f2f22, metalness: 0.05, roughness: 0.6 });
+    this.items = [];
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(geo, this.brass);
+      m.visible = false;
+      m.frustumCulled = false;
+      parent.add(m);
+      this.items.push({ m, vel: new V(), spin: new V(), life: 0, bounced: 0 });
+    }
+    this._i = 0;
+    this.count = count;
+    this.active = 0;
+  }
+
+  /** pos = world-space port position; right/up/fwd = listener-aligned unit vectors */
+  eject(pos, right, up, fwd, kind = 'brass') {
+    const c = this.items[this._i++ % this.items.length];
+    c.m.material = kind === 'hull' ? this.hull : this.brass;
+    c.m.position.copy(pos);
+    c.m.rotation.set(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
+    c.vel.copy(right).multiplyScalar(1.7 + Math.random() * 1.3)
+      .addScaledVector(up, 1.5 + Math.random() * 1.0)
+      .addScaledVector(fwd, -0.3 + Math.random() * 0.5);
+    c.spin.set((Math.random() - 0.5) * 22, (Math.random() - 0.5) * 22, (Math.random() - 0.5) * 22);
+    c.life = 2.4;
+    c.bounced = 0;
+    c.m.scale.setScalar(1);
+    c.m.visible = true;
+    return c;
+  }
+
+  /** groundY = foot level under the shooter (stairs/roofs included); onBounce(c) for the brass tick */
+  update(dt, groundY, onBounce) {
+    let active = 0;
+    for (const c of this.items) {
+      if (c.life <= 0) continue;
+      c.life -= dt;
+      if (c.life <= 0) { c.m.visible = false; continue; }
+      active++;
+      c.vel.y -= 10.5 * dt;
+      c.m.position.addScaledVector(c.vel, dt);
+      c.m.rotation.x += c.spin.x * dt;
+      c.m.rotation.y += c.spin.y * dt;
+      c.m.rotation.z += c.spin.z * dt;
+      const gy = groundY + 0.012;
+      if (c.m.position.y < gy && c.vel.y < 0) {
+        c.m.position.y = gy;
+        c.vel.y *= -0.36;
+        c.vel.x *= 0.55;
+        c.vel.z *= 0.55;
+        c.spin.multiplyScalar(0.4);
+        c.bounced++;
+        if (c.bounced <= 2 && onBounce) onBounce(c);
+      }
+      // shared materials: fade out by shrinking, never per-item opacity
+      c.m.scale.setScalar(c.life < 0.4 ? Math.max(0.001, c.life / 0.4) : 1);
+    }
+    this.active = active;
+  }
+
+  clear() { for (const c of this.items) { c.life = 0; c.m.visible = false; } this.active = 0; }
+}
+
+export class ViewWisps {
+  constructor(scene, count = 3) {
+    this.items = [];
+    for (let i = 0; i < count; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: dustTexture(), transparent: true, opacity: 0, depthWrite: false,
+        color: 0xcfcac2, fog: false
+      }));
+      s.visible = false;
+      scene.add(s);
+      this.items.push({ s, vel: new V(), life: 0, max: 0.5, s0: 0.05, s1: 0.16 });
+    }
+    this._i = 0;
+  }
+
+  /** pos = muzzle position in VIEW-SCENE space (gun local -> scene) */
+  fire(pos) {
+    const w = this.items[this._i++ % this.items.length];
+    w.s.position.copy(pos);
+    w.vel.set((Math.random() - 0.5) * 0.05, 0.14 + Math.random() * 0.06, 0.05 + Math.random() * 0.04);
+    w.max = 0.5 + Math.random() * 0.15;
+    w.life = w.max;
+    w.s0 = 0.05 + Math.random() * 0.02;
+    w.s1 = 0.16 + Math.random() * 0.06;
+    w.s.scale.set(w.s0, w.s0, 1);
+    w.s.material.opacity = 0.3;
+    w.s.visible = true;
+  }
+
+  update(dt) {
+    for (const w of this.items) {
+      if (w.life <= 0) continue;
+      w.life -= dt;
+      if (w.life <= 0) { w.s.visible = false; continue; }
+      const k = 1 - w.life / w.max;
+      w.s.position.addScaledVector(w.vel, dt);
+      w.vel.multiplyScalar(1 - 1.2 * dt);
+      w.vel.y += 0.05 * dt;
+      const sc = w.s0 + (w.s1 - w.s0) * Math.sqrt(k);
+      w.s.scale.set(sc, sc, 1);
+      w.s.material.opacity = 0.3 * (1 - k) * (1 - k);
+    }
+  }
+}
+
 export class MuzzleFX {
   constructor(scene, quality = null) {
     this.scene = scene;

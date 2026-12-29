@@ -420,6 +420,13 @@ export const CONFIG = {
       hipPosition: [0.26, -0.24, -0.5], adsPosition: [0.0, -0.128, -0.34],
       hipRotation: [0.02, -0.10, 0.02],
       recoilZ: 0.09, recoilX: 0.035, kickPitch: 0.028, kickYaw: 0.014,
+      // Phase 1 handling: adsSpeed = ADS blend rate (exp/s), swayMul/inertiaMul = weight
+      // feel, drawTime = lower->shoulder switch time, bloom* = sustained-fire hipfire
+      // spread growth (per shot / cap / decay per second), fovPunch = heavy-weapon
+      // FOV kick (deg), casing = ejection kind ('brass' | 'hull' | 'none') + port in gun space.
+      adsSpeed: 10, swayMul: 1.15, inertiaMul: 1.1, drawTime: 0.62,
+      bloomPerShot: 0, bloomMax: 0, bloomRecover: 0,
+      fovPunch: 0.4, casing: 'brass', casingPort: [0.028, 0.045, 0.12],
       flashSize: 0.3, sound: 'gunshot', fitLength: 1.05
     },
     {
@@ -428,7 +435,11 @@ export const CONFIG = {
       reloadTime: 2.4, damage: 40, adsFov: 55,
       hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.118, -0.32],
       hipRotation: [0.02, -0.09, 0.02],
-      recoilZ: 0.045, recoilX: 0.02, kickPitch: 0.011, kickYaw: 0.009,
+      recoilZ: 0.045, recoilX: 0.02, kickPitch: 0.011, kickYaw: 0.011,
+      // AKM personality: heavier muzzle wander, hipfire blooms hard on sustained auto
+      adsSpeed: 13, swayMul: 1.08, inertiaMul: 0.95, drawTime: 0.5,
+      bloomPerShot: 0.0045, bloomMax: 0.03, bloomRecover: 0.062,
+      fovPunch: 0, casing: 'brass', casingPort: [0.03, 0.035, 0.18],
       flashSize: 0.26, sound: 'rifleAuto', fitLength: 1.0
     },
     {
@@ -438,6 +449,10 @@ export const CONFIG = {
       hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.115, -0.32],
       hipRotation: [0.02, -0.09, 0.02],
       recoilZ: 0.04, recoilX: 0.018, kickPitch: 0.009, kickYaw: 0.007,
+      // AR-15 personality: flat, controllable, tight recovery — reads distinct from the AKM
+      adsSpeed: 15, swayMul: 0.92, inertiaMul: 0.8, drawTime: 0.44,
+      bloomPerShot: 0.0022, bloomMax: 0.014, bloomRecover: 0.075,
+      fovPunch: 0, casing: 'brass', casingPort: [0.03, 0.035, 0.16],
       flashSize: 0.24, sound: 'rifleAuto', fitLength: 1.0
     },
     {
@@ -447,6 +462,10 @@ export const CONFIG = {
       hipPosition: [0.22, -0.26, -0.42], adsPosition: [0.0, -0.16, -0.3],
       hipRotation: [0.02, -0.08, 0.02],
       recoilZ: 0.12, recoilX: 0.05, kickPitch: 0.04, kickYaw: 0.02,
+      // RPG: the heaviest handler — slow to aim, slow to shoulder, no brass
+      adsSpeed: 7, swayMul: 1.35, inertiaMul: 1.45, drawTime: 0.85,
+      bloomPerShot: 0, bloomMax: 0, bloomRecover: 0,
+      fovPunch: 0.4, casing: 'none',
       flashSize: 0.5, sound: 'rpgLaunch', fitLength: 0.8, modelAdjust: [1.3, -0.05, 0.1, 0.3], adsZ: -1.1, adsY: -0.03
     },
     {
@@ -456,6 +475,10 @@ export const CONFIG = {
       hipPosition: [0.12, -0.2, -0.46], adsPosition: [0.0, -0.1, -0.34],
       hipRotation: [0.02, -0.08, 0.02],
       recoilZ: 0.05, recoilX: 0.022, kickPitch: 0.012, kickYaw: 0.008,
+      // M9: the snappiest handler in the arsenal
+      adsSpeed: 18, swayMul: 0.8, inertiaMul: 0.55, drawTime: 0.3,
+      bloomPerShot: 0.003, bloomMax: 0.008, bloomRecover: 0.09,
+      fovPunch: 0, casing: 'brass', casingPort: [0.02, 0.062, -0.01],
       flashSize: 0.18, sound: 'pistolShot', fitLength: 0.3, adsZ: -1.0, adsY: -0.07, modelAdjust: [1, 0, 0, 0.3]
     },
     {
@@ -465,6 +488,10 @@ export const CONFIG = {
       hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.112, -0.32],
       hipRotation: [0.02, -0.09, 0.02],
       recoilZ: 0.03, recoilX: 0.014, kickPitch: 0.007, kickYaw: 0.006,
+      // MP5: light, quick, mild bloom that recovers fast
+      adsSpeed: 16, swayMul: 0.88, inertiaMul: 0.7, drawTime: 0.4,
+      bloomPerShot: 0.0016, bloomMax: 0.02, bloomRecover: 0.09,
+      fovPunch: 0, casing: 'brass', casingPort: [0.035, 0.03, 0.06],
       flashSize: 0.2, sound: 'smgShot', fitLength: 0.72, adsZ: -0.95, adsY: -0.1, modelAdjust: [1, 0, 0, 0.12]
     },
     {
@@ -474,6 +501,10 @@ export const CONFIG = {
       hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.112, -0.32],
       hipRotation: [0.02, -0.09, 0.02],
       recoilZ: 0.1, recoilX: 0.04, kickPitch: 0.03, kickYaw: 0.012,
+      // Pump shotgun: heavy push, red hulls out of the port
+      adsSpeed: 11, swayMul: 1.1, inertiaMul: 1.0, drawTime: 0.55,
+      bloomPerShot: 0, bloomMax: 0, bloomRecover: 0,
+      fovPunch: 0.4, casing: 'hull', casingPort: [0.028, 0.01, 0.1],
       flashSize: 0.4, sound: 'shotgunShot', fitLength: 1.0, adsZ: -0.8, adsY: -0.1
     }
   ],
@@ -590,6 +621,8 @@ export const CONFIG = {
     smokeSprites: [10, 16, 22],
     godRays: [false, false, true],
     muzzleLight: [false, true, true],
+    casings: [false, true, true],   // pooled FP shell casings (T5): off on the low/phone tier
+    vSmoke: [false, true, true],    // FP barrel smoke wisp (T7): off on the low/phone tier
     grassMul: [0.45, 0.75, 1.0],
     ivyMul: [0.5, 0.8, 1.0]
   }

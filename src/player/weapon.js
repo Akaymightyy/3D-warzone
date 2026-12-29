@@ -12,12 +12,26 @@ import { CONFIG } from '../config.js';
 import { loadArms, applyArmSkin, ARM_SKINS } from './arms.js';
 import { loadOpState, OP_EVENT } from '../ui/opview.js';
 import { armSkinId, SOLDIER_EVENT, SOLDIER_ARM_SKINS } from '../ui/soldierdefs.js';
-import { buildPoses } from './animations.js';
+import { buildPoses, BoltAction, magHandTL, pistolHandTL } from './animations.js';
 import { buildGun } from './procguns.js';
+import { CasingPool, ViewWisps } from './muzzlefx.js';
 import { flashTexture, dustTexture, bulletHoleTexture } from '../world/textures.js';
 import { rectDistance } from './ballistics.js';
 
 const MUZZLE_FLASH_TIME = 0.055;
+
+/* scratch objects: firing/ejection paths must not allocate per shot */
+const _wv = new THREE.Vector3(), _wr = new THREE.Vector3(), _wu = new THREE.Vector3(),
+  _wf = new THREE.Vector3(), _wq = new THREE.Quaternion();
+
+/* Phase 1 T6 — per-material impact response. One table, one classifier, one
+ * dispatcher in _spawnImpact; no per-surface branching anywhere else. */
+const IMPACT_FX = {
+  concrete: { spark: 0xffc890, puff: 0xb8b4ac, puffScale: 0.3, decal: 0x87837c, decalScale: 1.0, sparkK: 1.0 },
+  metal:    { spark: 0xffe2b0, puff: 0x9aa0a6, puffScale: 0.2, decal: 0x4a4d52, decalScale: 0.8, sparkK: 1.25 },
+  wood:     { spark: 0xd9a05a, puff: 0x9a7a52, puffScale: 0.34, decal: 0x5a4426, decalScale: 1.1, sparkK: 0.7 },
+  dirt:     { spark: 0xc9a878, puff: 0xb59a6a, puffScale: 0.5, decal: 0x6a5a42, decalScale: 0.7, sparkK: 0.4 }
+};
 
 export class Weapon {
   constructor(camera, controls, audio, quality, shootables, hud, game) {
@@ -42,6 +56,30 @@ export class Weapon {
     this.adsLerp = 0;
     this.ads = false;
     this._flashTimer = 0;
+
+    // Phase 1 (T1–T8) viewmodel state
+    this.poses = null;            // hand poses (built in load())
+    this.boltApi = null;          // bolt-rifle hand timeline
+    this._drawDur = 0.42;         // current switch cycle length (per-weapon drawTime)
+    this._inertia = { x: 0, y: 0, vx: 0, vy: 0 };   // T3 spring-lagged gun offset
+    this._pyaw = null; this._ppitch = null;         // last camera angles
+    this._pvy = 0; this._landT = -1; this._landK = 0;   // T3 landing dip
+    this._sprintK = 0;            // T3 sprint low-ready blend
+    this.bloom = 0;               // T4 sustained hipfire spread growth
+    this._punchT = 0; this._punchAmp = 0;           // T7 FOV punch
+    this._casingAt = 0;           // T5 bolt-cycle ejection key (0 = none pending)
+    this.casings = null; this.wisps = null;         // T5/T7 pools (quality-gated, lazy)
+    this._lastTick = -9;          // brass tick rate limiter
+
+    // T6: container footprints (CONFIG.containers) — painted steel boxes are
+    // classified by footprint so mesh hits AND rect-wall hits ring metallic.
+    this._containerRects = [];
+    for (const c of CONFIG.containers || []) {
+      const ca = Math.abs(Math.cos(c.rotY || 0)), sa = Math.abs(Math.sin(c.rotY || 0));
+      const hx = ca * 1.22 + sa * 3.05, hz = sa * 1.22 + ca * 3.05;
+      this._containerRects.push([c.position[0] - hx, c.position[2] - hz, c.position[0] + hx, c.position[2] + hz]);
+    }
+    this._sandbags = (CONFIG.sandbagWalls || []).map((w) => [w.position[0], w.position[2], 1.9]);
 
     this.raycaster = new THREE.Raycaster();
     this.raycaster.far = 140;
@@ -148,6 +186,8 @@ export class Weapon {
     this.boltNodes = m0.boltNodes;
     this.arms = await loadArms(loader);
     const poses = buildPoses(this.arms);
+    this.poses = poses;
+    this.boltApi = new BoltAction(this.boltNodes);   // T1: rifle reload hand timeline
     this.arms.right.apply(poses.right.grip, poses.right.grip, 0);
     this.arms.left.apply(poses.left.fore, poses.left.fore, 0);
     this.gun.add(this.arms.right.group, this.arms.left.group);
@@ -246,7 +286,9 @@ export class Weapon {
       polygonOffset: true, polygonOffsetFactor: -4
     });
     for (let i = 0; i < 36; i++) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.16), decalMat);
+      // per-decal material clones (T6): tint/scale per surface class. All clones
+      // share ONE texture object, so the GPU texture count never changes.
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.16), i === 0 ? decalMat : decalMat.clone());
       m.visible = false;
       this.camera.parent.add(m);
       this.decals.push(m);
@@ -299,9 +341,10 @@ export class Weapon {
     }
     if (this.switching >= 0) return;
     if (this.state.reloading) { this.state.reloading = false; }
+    this._resetReloadFx(this.state);            // hands go home for the switch
     this.pendingSwitch = idx;
     this.switching = 0;
-    this.audio.boltBack();
+    this._drawDur = Math.max(0.18, this.defs[idx].drawTime || 0.42);   // T2: per-weapon draw time
   }
 
   cycleWeapon(dir = 1) {
@@ -369,6 +412,24 @@ export class Weapon {
     this.recoilX = def.recoilX;
     this.controls.kick(def.kickPitch + Math.random() * def.kickPitch * 0.4, (Math.random() - 0.5) * def.kickYaw);
 
+    // T4: sustained hipfire bloom (automatics only, and only fired from the hip)
+    if (def.auto && def.bloomPerShot && this.adsLerp < 0.5) {
+      this.bloom = Math.min(def.bloomMax ?? 0, this.bloom + def.bloomPerShot);
+    }
+    // T7: heavy-weapon FOV punch (shotgun / RPG / bolt — intensity ramp, no light toggling)
+    if (def.fovPunch) { this._punchT = 0.16; this._punchAmp = def.fovPunch; }
+    // T7: short barrel smoke wisp in the viewmodel scene (quality-gated)
+    if (CONFIG.quality.vSmoke[this.quality.current]) {
+      if (!this.wisps) this.wisps = new ViewWisps(this.viewScene, 3);
+      this.wisps.fire(this.gun.localToWorld(_wv.set(
+        this.muzzleX || 0, (this.muzzleY ?? 0.02) + 0.03, this.muzzleZ - 0.02)));
+    }
+    // T5: shell casings — bolt rifles eject mid bolt-cycle, everything else right at fire
+    if (def.casing && def.casing !== 'none') {
+      if (def.bolt) this._casingAt = 0.55;
+      else this._ejectCasing();
+    }
+
     // muzzle flash
     this._flashTimer = MUZZLE_FLASH_TIME;
     this.flash.material.rotation = Math.random() * Math.PI * 2;
@@ -395,8 +456,10 @@ export class Weapon {
     this.camera.getWorldPosition(origin);
     const dir = new THREE.Vector3();
     this.camera.getWorldDirection(dir);
-    if (def.spread) {                       // cone of fire, tighter when aiming
-      const sp = def.spread * (1 - 0.55 * (this.adsLerp || 0));
+    if (def.spread || this.bloom > 0) {          // cone of fire: base spread tightens
+      // 55 % while aiming; sustained-fire bloom is hipfire-only (T4)
+      const sp = (def.spread || 0) * (1 - 0.55 * (this.adsLerp || 0))
+        + this.bloom * (1 - (this.adsLerp || 0));
       dir.x += (Math.random() - 0.5) * 2 * sp;
       dir.y += (Math.random() - 0.5) * 2 * sp;
       dir.z += (Math.random() - 0.5) * 2 * sp;
@@ -522,12 +585,13 @@ export class Weapon {
       if (killed) this.hud.hitMarker(true);
     } else if (hitPoint) {
       this._spawnTracer(origin, dir, hitDist, hitPoint);
-      this._spawnImpact(hitPoint, hitNormal, hits.length ? hits[0].object : null);
+      // T6: classified impact (sparks/dust/decal + material sound). T8: NO hit
+      // marker here — the crosshair X must only mean an enemy was hit. The
+      // crosshair recoil flash (hud.flashCrosshair in tryFire) still fires.
+      this._spawnImpact(hitPoint, hitNormal, hits.length ? hits[0].object : null, true, hitDist);
       // rounds slamming into cover right next to an enemy suppress him
       // (Phase 2): flinch first, sustained pressure forces him into cover
       this.game.hostiles?.suppress?.(hitPoint.x, hitPoint.z);
-      this.hud.hitMarker();
-      this.audio.hitThud();
     } else {
       this._spawnTracer(origin, dir, 120, null);
       // near-miss suppression: a round that cracks past an enemy without
@@ -633,7 +697,38 @@ export class Weapon {
     if (st.reloading || st.reserve <= 0 || st.mag === def.magSize) return;
     st.reloading = true;
     st.reloadT = 0;
-    this.audio.reloadClack();
+    st._foOut = st._foIn = st._foTap = st._foRack = false;   // T1 foley keys re-arm
+    // (the old blanket reloadClack is gone: mag-out / mag-in / rack now fire on
+    //  the hand timeline's keyframes so the audio IS the hand motion)
+  }
+
+  /** T1: park both hands back on their rest poses (reload end / switch / melee) */
+  _handsHome() {
+    if (!this.arms || !this.poses) return;
+    this.arms.right.apply(this.poses.right.grip, this.poses.right.grip, 0);
+    this.arms.left.apply(this.poses.left.fore, this.poses.left.fore, 0);
+  }
+
+  _resetReloadFx(st) {
+    st._foOut = st._foIn = st._foTap = st._foRack = false;
+    this._handsHome();
+  }
+
+  /** T5: pooled brass/hull ejection — zero allocation per shot */
+  _ejectCasing() {
+    if (this.quality.current < 1 || !CONFIG.quality.casings[this.quality.current]) return;
+    if (!this.casings) this.casings = new CasingPool(this.camera.parent, 16);
+    const port = _wv.set(
+      this.def.casingPort?.[0] ?? 0.03,
+      this.def.casingPort?.[1] ?? 0.04,
+      this.def.casingPort?.[2] ?? 0.12
+    );
+    this.camera.localToWorld(this.gun.localToWorld(port));
+    this.camera.getWorldQuaternion(_wq);
+    const right = _wr.set(1, 0, 0).applyQuaternion(_wq);
+    const up = _wu.set(0, 1, 0).applyQuaternion(_wq);
+    const fwd = _wf.set(0, 0, -1).applyQuaternion(_wq);
+    this.casings.eject(port, right, up, fwd, this.def.casing);
   }
 
   setAds(v) {
@@ -656,10 +751,20 @@ export class Weapon {
     this.gun.add(this.modelObj);
     this._placeFlash();
     this.switching = this.pendingSwitch = this.boltAnim = -1;
+    this._casingAt = 0;
     this.cooldown = 0;
     this.fireHeld = false;
     this.setAds(false);
     for (const b of this.boltNodes) b.position.set(0, 0, 0);
+    // Phase 1 state resets (T1–T8)
+    this.bloom = 0;
+    this._punchT = 0; this._punchAmp = 0;
+    this._landT = -1; this._landK = 0; this._pvy = 0;
+    Object.assign(this._inertia, { x: 0, y: 0, vx: 0, vy: 0 });
+    this._pyaw = null;
+    this.casings?.clear();
+    if (this.wisps) for (const w of this.wisps.items) { w.life = 0; w.s.visible = false; }
+    this._resetReloadFx(this.state);
     this.hud.setWeapon(this.def.name);
     this.hud.setAmmo(this.mag, this.reserve);
   }
@@ -690,29 +795,78 @@ export class Weapon {
   }
 
   /** public entry for AI ballistics: pooled sparks/dust/decal on whatever
-   *  cover just ate an AI round (same pools the player's shots use) */
+   *  cover just ate an AI round (same pools the player's shots use).
+   *  AI impacts stay silent — the weapon sound is the only audio the AI adds. */
   spawnImpactAt(point, normal, object) { this._spawnImpact(point, normal, object); }
 
-  _spawnImpact(point, normal, object) {
+  /** T6: classify a hit surface — explicit tags first, then footprint data,
+   *  then name/material heuristics. One function, called from one place. */
+  _classifyImpact(object, point) {
+    const tag = object?.userData?.matClass;
+    if (tag) return tag;
+    // painted shipping containers: footprint match rings metallic for mesh hits
+    // AND rect-wall hits alike (their GLB nodes are just named "Crate")
+    if (point) {
+      const px = point.x, pz = point.z;
+      for (const r of this._containerRects) {
+        if (px > r[0] && px < r[2] && pz > r[1] && pz < r[3]) return 'metal';
+      }
+      for (const s of this._sandbags) {
+        const dx = px - s[0], dz = pz - s[1];
+        if (dx * dx + dz * dz < s[2] * s[2]) return 'dirt';
+      }
+    }
+    // texture-URL keywords: the strongest signal for the merged static batches
+    // (pbr.js bakes /textures/pbr/<name>_bc.webp sets onto walls/ground/roofs)
+    const mat = object?.material;
+    const texSrc = (mat?.map?.image?.src) || (mat?.map?.source?.data?.src)
+      || (mat?.normalMap?.image?.src) || '';
+    if (/dirt|asphalt|sand|soil/i.test(texSrc)) return 'dirt';
+    if (/concrete|facade|brick|roof|trim|blinds|plaster/i.test(texSrc)) return 'concrete';
+    if (/grate|metal|rust|corrugated/i.test(texSrc)) return 'metal';
+    const name = `${object?.name || ''} ${mat?.name || ''} ${object?.parent?.name || ''}`.toLowerCase();
+    if (/wood|plank|pallet/.test(name)) return 'wood';
+    if (/metal|steel|barrel|drum|container|van|car|jeep|danfo|ferrari|apache|hmmwv|mlrs|truck|wreck|pole|lamp|searchlight|power|server|rail|fence|pipe|stair|grate|manhole|machine|robot/.test(name)) return 'metal';
+    if (/brick|concrete|stone|cement|masonry|facade|wall|building|curb|pavement|asphalt|rock|cliff|bust/.test(name)) return 'concrete';
+    if (/sand|dirt|soil|ground|mud|gravel|tree|bark|hedge|sorrel|grass/.test(name)) return 'dirt';
+    if (mat) {
+      if ((mat.metalness ?? 0) >= 0.5 && (mat.roughness ?? 1) <= 0.62) return 'metal';
+      const c = mat.color;
+      if (c) {
+        const bright = Math.max(c.r, c.g, c.b);
+        // dark warm brown = earth; brighter warm brown = timber
+        if (c.r > c.g && c.g > c.b && bright < 0.5 && c.r - c.b > 0.1) return 'dirt';
+        if (c.r - c.b > 0.12 && c.r > c.g && c.g > c.b) return 'wood';
+        if (c.r > 0.32 && c.g > 0.28 && c.b < c.g - 0.08) return 'dirt';
+      }
+    }
+    return 'concrete';
+  }
+
+  _spawnImpact(point, normal, object, playSound = false, dist = 0) {
+    const cls = this._classifyImpact(object, point);
+    const K = IMPACT_FX[cls] || IMPACT_FX.concrete;
     const s = this.sparks.find((x) => x.life <= 0) || this.sparks[0];
     const pos = s.pts.geometry.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       pos.setXYZ(i, point.x, point.y, point.z);
       const v = new THREE.Vector3(
-        (Math.random() - 0.5) * 4,
-        Math.random() * 3.2,
-        (Math.random() - 0.5) * 4
+        (Math.random() - 0.5) * 4 * K.sparkK,
+        Math.random() * 3.2 * K.sparkK,
+        (Math.random() - 0.5) * 4 * K.sparkK
       ).add(normal.clone().multiplyScalar(2.5));
       s.vel[i * 3] = v.x; s.vel[i * 3 + 1] = v.y; s.vel[i * 3 + 2] = v.z;
     }
     pos.needsUpdate = true;
+    s.pts.material.color.setHex(K.spark);
     s.pts.visible = true;
     s.pts.material.opacity = 1;
     s.life = 0.38;
 
     const p = this.puffs.find((x) => x.life <= 0) || this.puffs[0];
     p.sprite.position.copy(point).addScaledVector(normal, 0.08);
-    p.sprite.scale.set(0.3, 0.3, 1);
+    p.sprite.scale.set(K.puffScale, K.puffScale, 1);
+    p.sprite.material.color.setHex(K.puff);
     p.sprite.material.opacity = 0.55;
     p.sprite.visible = true;
     p.life = 0.5;
@@ -721,7 +875,12 @@ export class Weapon {
     d.position.copy(point).addScaledVector(normal, 0.015);
     d.lookAt(point.clone().add(normal));
     d.rotateZ(Math.random() * Math.PI * 2);
+    d.material.color.setHex(K.decal);
+    d.scale.setScalar(K.decalScale);
     d.visible = true;
+
+    // the player's shots carry the material sound; AI impacts stay visual-only
+    if (playSound) this.audio.impactMaterial(cls, dist);
   }
 
   /* ------------------------------------------------------------- update */
@@ -760,11 +919,15 @@ export class Weapon {
     this.elapsed += dt;
     this.cooldown = Math.max(0, (this.cooldown ?? 0) - dt);
 
-    // weapon switching lower/raise
+    // weapon switching (T2): lower to ready, swap at the bottom, raise to the
+    // shoulder on a per-weapon drawTime — no popping, no snapping at the ends.
+    let drawW = 0;
     if (this.switching >= 0) {
-      this.switching += dt / 0.42;
-      if (this.pendingSwitch >= 0 && this.switching >= 0.5) {
-        // swap the model at the bottom of the dip
+      this.switching += dt / this._drawDur;
+      const s = this.switching;
+      if (this.pendingSwitch >= 0 && s >= 0.38) {
+        // swap the model at the bottom of the lower; the rack sound belongs to
+        // the gun being raised (bolt rifle = bolt handle, everything else = rack)
         const m = this.models[this.pendingSwitch];
         this.gun.remove(this.modelObj);
         this.modelObj = m.model;
@@ -777,18 +940,24 @@ export class Weapon {
         this.arms.left.group.visible = !this.def.oneHand;
         this.hud.setWeapon(this.def.name);
         this.hud.setAmmo(this.mag, this.reserve);
+        if (this.def.bolt) this.audio.boltBack();
+        else this.audio.drawRack();
       }
-      if (this.switching >= 1) this.switching = -1;
+      if (s >= 1) { this.switching = -1; drawW = 0; }
+      else if (s < 0.38) drawW = THREE.MathUtils.smoothstep(s / 0.38, 0, 1);       // lower
+      else if (s < 0.5) drawW = 1;                                                 // hold at ready
+      else drawW = 1 - THREE.MathUtils.smoothstep((s - 0.5) / 0.5, 0, 1);          // raise
     }
-    const switchDip = this.switching >= 0
-      ? Math.sin(Math.min(this.switching, 1) * Math.PI) * 0.3 : 0;
 
-    // ADS blend + fov
-    const target = this.ads && !this.state.reloading ? 1 : 0;
-    this.adsLerp = THREE.MathUtils.lerp(this.adsLerp, target, 1 - Math.exp(-14 * dt));
+    // ADS blend + fov (T4: per-weapon adsSpeed — the M9 snaps up, the RPG lumbers)
+    const target = this.ads && !this.state.reloading && this.switching < 0 ? 1 : 0;
+    this.adsLerp = THREE.MathUtils.lerp(this.adsLerp, target, 1 - Math.exp(-(this.def.adsSpeed || 14) * dt));
     // sniper: real scope (strong zoom + scope overlay, gun hidden while looking through it)
     const aimFov = this.def.scope ? this.def.scopeFov : this.def.adsFov;
-    const wantFov = THREE.MathUtils.lerp(CONFIG.weapon.hipFov, aimFov, this.adsLerp);
+    // T7: heavy-weapon FOV punch rides on top of the aim FOV (intensity ramp)
+    const punch = this._punchT > 0
+      ? this._punchAmp * Math.sin((1 - this._punchT / 0.16) * Math.PI) : 0;
+    const wantFov = THREE.MathUtils.lerp(CONFIG.weapon.hipFov, aimFov, this.adsLerp) - punch;
     this.scoped = !!this.def.scope && this.adsLerp > 0.82;
     this.hud.setScope && this.hud.setScope(this.def.scope ? Math.max(0, (this.adsLerp - 0.7) / 0.3) : 0);
     if (Math.abs(this.camera.fov - wantFov) > 0.01) {
@@ -812,9 +981,76 @@ export class Weapon {
     const by = Math.abs(Math.cos(moveState.bobPhase)) * bobAmp * (1 - this.adsLerp * 0.8);
     this.gun.position.x += bx;
     this.gun.position.y += by;
-    this.gun.position.y -= switchDip;
-    this.gun.rotation.z += Math.sin(this.elapsed * 1.3) * 0.004 * (1 - this.adsLerp);
-    this.gun.position.y += Math.sin(this.elapsed * 1.7) * 0.0018 * (1 - this.adsLerp);
+    // T2: lower-ready draw pose (heavy guns dip deeper through their inertiaMul)
+    if (drawW > 0) {
+      const dw = drawW * (this.def.inertiaMul || 1);
+      this.gun.position.x += 0.05 * dw;
+      this.gun.position.y -= 0.26 * dw;
+      this.gun.position.z += 0.18 * dw;
+      this.gun.rotation.x += 0.6 * dw;
+      this.gun.rotation.z += 0.3 * dw;
+    }
+    // idle sway (T4: per-weapon swayMul)
+    const sw = this.def.swayMul || 1;
+    this.gun.rotation.z += Math.sin(this.elapsed * 1.3) * 0.004 * (1 - this.adsLerp) * sw;
+    this.gun.position.y += Math.sin(this.elapsed * 1.7) * 0.0018 * (1 - this.adsLerp) * sw;
+
+    // T3: sprint low-ready — the muzzle dips while running flat-out
+    const sprintWant = moveState.moving && moveState.sprinting && this.adsLerp < 0.6 ? 1 : 0;
+    this._sprintK = THREE.MathUtils.lerp(this._sprintK, sprintWant, 1 - Math.exp(-6 * dt));
+    if (this._sprintK > 0.01) {
+      const sk = this._sprintK * (1 - this.adsLerp / 0.6) * (this.def.inertiaMul || 1);
+      this.gun.rotation.x += 0.2 * sk;
+      this.gun.rotation.z += 0.08 * sk;
+      this.gun.position.y -= 0.035 * sk;
+      this.gun.position.x += 0.02 * sk;
+    }
+
+    // T3: landing dip — the frame a fall ends (vy crosses to 0 from a fast drop)
+    const vy = this.controls.vy ?? 0;
+    if (this._pvy <= -2.4 && vy === 0 && !this.controls.jumping && !this.controls.skydive) {
+      this._landK = Math.min(1, -this._pvy / 8);
+      this._landT = 0;
+    }
+    this._pvy = vy;
+    if (this._landT >= 0) {
+      this._landT += dt;
+      if (this._landT >= 0.5) this._landT = -1;
+      else {
+        const lk = Math.sin(Math.min(this._landT / 0.5, 1) * Math.PI) * this._landK * (this.def.inertiaMul || 1);
+        this.gun.position.y -= 0.08 * lk * (1 - this.adsLerp * 0.5);
+        this.gun.rotation.x += 0.09 * lk;
+      }
+    }
+
+    // T3: camera-rotation inertia — a spring-lagged offset so the gun trails
+    // fast flicks and settles back. Zero work once the camera is still and the
+    // spring has settled (no idle drift, no idle cost).
+    {
+      const yaw = this.controls.yaw, pitch = this.controls.pitch;
+      if (this._pyaw === null) { this._pyaw = yaw; this._ppitch = pitch; }
+      const yawD = yaw - this._pyaw, pitchD = pitch - this._ppitch;
+      this._pyaw = yaw; this._ppitch = pitch;
+      const I = this._inertia;
+      const idle = Math.abs(yawD) < 1e-6 && Math.abs(pitchD) < 1e-6
+        && Math.abs(I.x) + Math.abs(I.y) + Math.abs(I.vx) + Math.abs(I.vy) < 2e-4;
+      if (!idle) {
+        const w = (this.def.inertiaMul || 1) * (1 - this.adsLerp * 0.72);
+        // lag targets: the gun stays where the aim just was, clamped so big
+        // flicks never throw the muzzle off-screen
+        const tx = THREE.MathUtils.clamp(yawD * 22, -0.06, 0.06) * w;
+        const ty = THREE.MathUtils.clamp(-pitchD * 16, -0.05, 0.05) * w;
+        I.vx += ((tx - I.x) * 130 - I.vx * 13) * dt;
+        I.vy += ((ty - I.y) * 130 - I.vy * 13) * dt;
+        I.x += I.vx * dt;
+        I.y += I.vy * dt;
+        this.gun.position.x += I.x;
+        this.gun.position.y += I.y * 0.7;
+        this.gun.rotation.y += I.x * 2.0;
+        this.gun.rotation.x += I.y * 1.4;
+        this.gun.rotation.z += I.x * 0.7;
+      }
+    }
 
     // knife out for the swipe: rifle, flash and support hand go away, the knife takes the right hand
     {
@@ -824,6 +1060,11 @@ export class Weapon {
         this.knifeObj.visible = kn;
         this.modelObj.visible = !kn;
         this.flash.visible = !kn;
+        // the swipe owns the right hand: cancel an in-progress reload cleanly
+        if (kn && this.state.reloading) {
+          this.state.reloading = false;
+          this._resetReloadFx(this.state);
+        }
       }
       if (kn) {
         this.arms.left.group.visible = false;
@@ -869,20 +1110,44 @@ export class Weapon {
         this.gun.rotation.z += Math.sin(t * Math.PI) * 0.10;
         if (t > 0.02 && t < 0.12 && !this._boltSnd) { this.audio.boltBack(); this._boltSnd = true; }
         if (t > 0.6) this._boltSnd = false;
+        // T5: the empty case flies out as the bolt slides back
+        if (this._casingAt > 0 && t >= this._casingAt) { this._casingAt = 0; this._ejectCasing(); }
       }
     }
 
-    // reload
+    // reload (T1): the gun keeps its tilt, and the HANDS now work — leave the
+    // grip, pull a fresh magazine from the pouch, seat it, charge the action,
+    // return. Foley keys fire on the hand timeline so audio == hand motion.
     const st = this.state;
     if (st.reloading) {
       st.reloadT += dt;
       const t = st.reloadT / this.def.reloadTime;
-      // tilt + dip the whole gun (hands ride with it) but keep both hands in frame
+      // tilt + dip the whole gun (rifle keeps its distinctive tilt+bolt character)
       const k = Math.sin(Math.min(t * 1.15, 1) * Math.PI);
       this.gun.rotation.x += k * 0.22;
       this.gun.rotation.z -= k * 0.32;
       this.gun.position.y -= k * 0.05;
       this.gun.position.x -= k * 0.06;
+      if (this.arms && this.meleeT < 0) {
+        let seg = null;
+        if (this.def.bolt && this.boltApi) {
+          const bl = this.boltApi.reload(t);
+          seg = this.boltApi.reloadHand(t, this.poses, bl.lift, bl.slide);
+        } else if (this.def.oneHand) {
+          seg = pistolHandTL(t, this.poses);
+        } else {
+          seg = magHandTL(t, this.poses);
+        }
+        if (seg) this.arms.right.apply(seg.a, seg.b, seg.t);
+        if (t >= 0.45 && !st._foOut) { st._foOut = true; this.audio.magOut(); }
+        if (t >= 0.57 && !st._foIn) { st._foIn = true; this.audio.magIn(); }
+        if (this.def.oneHand) {
+          if (t >= 0.72 && !st._foRack) { st._foRack = true; this.audio.slide(); }
+        } else {
+          if (t >= 0.69 && !st._foTap) { st._foTap = true; this.audio.magIn(0.35); }
+          if (t >= 0.8 && !st._foRack) { st._foRack = true; this.audio.boltBack(); }
+        }
+      }
       if (st.reloadT >= this.def.reloadTime) {
         const need = this.def.magSize - st.mag;
         const take = Math.min(need, st.reserve);
@@ -890,8 +1155,27 @@ export class Weapon {
         st.reserve -= take;
         st.reloading = false;
         this.hud.setAmmo(st.mag, st.reserve);
+        this._handsHome();
       }
     }
+
+    // T4: hipfire bloom recovery (faster while aiming)
+    if (this.bloom > 0) {
+      this.bloom = Math.max(0, this.bloom - (this.def.bloomRecover || 0) * dt * (this.adsLerp > 0.5 ? 1.7 : 1));
+    }
+    // T7: FOV punch decay
+    if (this._punchT > 0) this._punchT = Math.max(0, this._punchT - dt);
+    // T5: pooled casings (gravity, bounce tick, shrink-out)
+    if (this.casings) {
+      this.casings.update(dt, this.controls.groundY ?? 0, () => {
+        if (this.elapsed - this._lastTick > 0.07) {
+          this._lastTick = this.elapsed;
+          this.audio.casingTick();
+        }
+      });
+    }
+    // T7: barrel smoke wisps
+    if (this.wisps) this.wisps.update(dt);
 
     // muzzle flash timer
     if (this._flashTimer > 0) {
