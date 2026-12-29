@@ -11,6 +11,7 @@ import * as granite from './zone-granite.js';
 import * as foundry from './zone-foundry.js';
 import * as salvage from './zone-salvage.js';
 import * as caldera from './zone-caldera.js';
+import * as breakwater from './zone-breakwater.js';
 
 export const ZONES = [
   {
@@ -75,6 +76,15 @@ export const ZONES = [
     desc: 'A walled turbine complex built like a tactical map: Turbine Hall (site A) in the west, Cooling Yard (site B) in the east, a switchyard in the middle and a walk-under bridge lane. Named callouts show on the HUD as you move.',
     img: './img/zone-caldera.jpg',
     ready: true
+  },
+  {
+    id: 'breakwater',
+    name: 'BREAKWATER — MEDITERRANEAN PORT',
+    short: 'BREAKWATER',
+    tag: 'Mediterranean sun · harbour basin · container yard',
+    desc: 'A military-occupied coastal port under bright Mediterranean sun: the SEA GUARDIAN berthed under two gantry cranes, a big painted container maze, enterable warehouses with mezzanines, a checkpoint with bunkers and guard towers, palms, a helipad and the breakwater lighthouse out in the basin.',
+    img: './img/zone-breakwater.jpg',
+    ready: true
   }
 ];
 
@@ -98,6 +108,11 @@ const RUNTIMES = {
       caldera.buildCalderaExtras(scene, shootables, obstacles);
       return true;
     }
+  },
+  breakwater: {
+    keys: breakwater.KEYS, layout: breakwater.LAYOUT,
+    extras: (scene, shootables, obstacles) => breakwater.buildBreakwaterExtras(scene, shootables, obstacles),
+    houses: true
   },
   ironcast: {
     keys: ironcast.KEYS, layout: ironcast.LAYOUT,

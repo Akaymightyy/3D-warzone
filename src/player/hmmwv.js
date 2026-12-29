@@ -34,7 +34,8 @@ export class HMMWVs {
     this._ray = new THREE.Raycaster();
   }
 
-  /** spawn points (world, yaw) — ironcast motor pool + north apron;
+  /** spawn points (world, yaw) — per-zone when CONFIG.hmmwvSpots is set
+   *  (breakwater), else the ironcast defaults: motor pool + north apron;
    *  the fuel-depot unit is a burnt-out wreck (convoy that never made it) */
   static SPOTS = [
     { pos: [-24, -36], rotY: 1.35, name: 'MOTOR POOL' },
@@ -42,13 +43,19 @@ export class HMMWVs {
     { pos: [-40, -62], rotY: 2.6,  name: 'DEPOT WRECK', wreck: true }
   ];
 
+  static spots() {
+    const cfg = CONFIG.hmmwvSpots;
+    if (!cfg?.length) return HMMWVs.SPOTS;
+    return cfg.map((s) => ({ pos: s.pos, rotY: s.rotY ?? 0, name: s.name || 'HMMWV', wreck: !!s.wreck }));
+  }
+
   async load(loader) {
     const L = loader;
     const gltf = await new Promise((res, rej) =>
       L.load('/models/vehicles/hmmwv.glb', res, undefined, rej));
     this._proto = gltf.scene;
     this.ready = true;
-    for (const spot of HMMWVs.SPOTS) (spot.wreck ? this.spawnWreck(spot) : this.spawn(spot));
+    for (const spot of HMMWVs.spots()) (spot.wreck ? this.spawnWreck(spot) : this.spawn(spot));
     return this;
   }
 

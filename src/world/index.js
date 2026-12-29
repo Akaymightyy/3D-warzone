@@ -393,7 +393,10 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     const rot = c.rotY || 0;
     const hw = Math.abs(Math.cos(rot)) * 1.25 + Math.abs(Math.sin(rot)) * 3.05 + 0.15;
     const hz = Math.abs(Math.sin(rot)) * 1.25 + Math.abs(Math.cos(rot)) * 3.05 + 0.15;
-    obstacles.push({ rect: [c.position[0] - hw, c.position[2] - hz, c.position[0] + hw, c.position[2] + hz] });
+    // y-ranged: the box only blocks up to its walkable top, so players and
+    // horde who climb a stack (stairs/ramps) can actually stand on it
+    const cTop = (c.y ?? (c.stacked ? 2.59 : 0)) + 2.59;
+    obstacles.push({ rect: [c.position[0] - hw, c.position[2] - hz, c.position[0] + hw, c.position[2] + hz], y0: 0, y1: cTop });
   }
   for (const wt of CONFIG.watchtowers) {
     obstacles.push({ x: wt.position[0], z: wt.position[2], r: 1.5 });

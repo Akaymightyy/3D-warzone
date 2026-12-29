@@ -75,7 +75,7 @@ const container = document.getElementById('app');
 // A ?zone= URL override beats the saved choice (shareable deploys + tests).
 const urlZone = new URLSearchParams(location.search).get('zone');
 const savedZone = (() => { try { return JSON.parse(localStorage.getItem('wz_menu_v1'))?.zone; } catch { return null; } })();
-const ZONE_IDS = ['sector-7', 'ashford', 'ironcast', 'granite', 'foundry', 'salvage', 'caldera'];
+const ZONE_IDS = ['sector-7', 'ashford', 'ironcast', 'granite', 'foundry', 'salvage', 'caldera', 'breakwater'];
 const zoneId = ZONE_IDS.includes(urlZone) ? urlZone
   : ZONE_IDS.includes(savedZone) ? savedZone : 'sector-7';
 window.__loadedZone = zoneId;   // menus compare against this: the world is built once per page load
@@ -90,7 +90,7 @@ const audio = new AudioFX();
 applyWeaponUpgrades(CONFIG.weapons, hud.menus.s.upg);
 
 const zoneRt = zoneRuntime(zoneId);
-const isAshford = zoneId === 'ashford' || zoneId === 'salvage';   // salvage reuses Ashford's enterable houses
+const isAshford = zoneId === 'ashford' || zoneId === 'salvage' || zoneId === 'breakwater';   // salvage + breakwater reuse Ashford's enterable houses
 if (zoneRt) applyZone(CONFIG, zoneId);
 const { renderer, scene, camera, applyTier } = createRenderer(container, quality);
 const _hdgV = new THREE.Vector3();
@@ -459,6 +459,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   else if (zoneId === 'ironcast') hud.setProgress(0.05, 'rolling through the base gates...');
   else if (zoneId === 'granite') hud.setProgress(0.05, 'climbing the burnt skyline...');
   else if (zoneId === 'foundry') hud.setProgress(0.05, 'entering the sodium yard...');
+  else if (zoneId === 'breakwater') hud.setProgress(0.05, 'stepping off the boat train...');
 
   const world = await buildWorld({ scene, quality }, (p, msg) => {
     hud.setProgress(0.05 + p * 0.45, msg || 'loading assets...');
@@ -468,11 +469,13 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   game.ballistics = new Ballistics(game);   // after shootables/obstacles exist
   game.invalidateBallistics = () => game.ballistics?.invalidate();
   if (zoneRt?.extras) {
-    hud.setProgress(0.5, 'raising the structures...');
-    zoneRt.extras(scene, world.shootables, game.obstacles);
-    // multi-storey kit: real staircases, floors, roofs + their props
+    // multi-storey kit FIRST: buildStructures() resets the heights registry,
+    // so zones that combine structures with climbable container tops
+    // (breakwater) must build containers → structures → extras
     buildStructures(scene, world.shootables, game.obstacles);
     structureProps(scene, world.shootables, game.obstacles);
+    hud.setProgress(0.5, 'raising the structures...');
+    zoneRt.extras(scene, world.shootables, game.obstacles);
   }
   if (isAshford) {
     houses = createHouses(scene, world.shootables, game.obstacles, game);
@@ -496,8 +499,8 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   game.shield = new Shield({ game, hud, audio, scene, camera, quality: quality.current });
   game.shield.reset();
   // military convoy: two drivable HMMWVs (motor pool + north apron) —
-  // Ironcast is the only zone with the base road network they need
-  const isIroncast = zoneId === 'ironcast';
+  // Ironcast and Breakwater are the zones with the base/road networks they need
+  const isIroncast = zoneId === 'ironcast' || zoneId === 'breakwater';
   let hmmwvs = null;
   if (isIroncast) {
     hmmwvs = new HMMWVs({ scene, game, audio });
