@@ -77,15 +77,15 @@ export const LAYOUT = {
   // bright Mediterranean noon: warm high sun, azure haze, far sea glitter
   mood: {
     fogColor: 0xcfe0ea,
-    fogDensity: 0.0038,
+    fogDensity: 0.0028,
     skyTop: '#3a76b5',
     skyMid: '#7fb2d8',
-    skyHorizon: '#eae4d0',
+    skyHorizon: '#dce8ea',
     hemiSky: 0xbfd6e8,
     hemiGround: 0x6f6757,
-    hemiIntensity: 1.05,
+    hemiIntensity: 1.18,
     sunColor: 0xfff0d6,
-    sunIntensity: 1.3,
+    sunIntensity: 1.42,
     sunPosition: [-45, 78, 24],
     sunTarget: [0, 0, -40]
   },
@@ -510,66 +510,44 @@ function solid(m, shootables) {
 
 /* ------------------------------------------------------------------ sea */
 function buildSea(scene) {
-  const geo = new THREE.PlaneGeometry(320, 600, 96, 176);
-  geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      uTime: { value: 0 },
-      uSun: { value: SUN_DIR.clone() },
-      uDeep: { value: new THREE.Color(0x14506e) },
-      uShallow: { value: new THREE.Color(0x2f8ba6) },
-      uSky: { value: new THREE.Color(0xcfe3ef) }
-    }]),
-    vertexShader: `
-      uniform float uTime;
-      varying vec3 vW;
-      varying float vCrest;
-      #include <fog_pars_vertex>
-      void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        float t = uTime;
-        float w1 = sin(wp.x * 0.11 + t * 0.9) * 0.30;
-        float w2 = sin(wp.z * 0.14 - t * 0.7) * 0.26;
-        float w3 = sin((wp.x + wp.z) * 0.05 + t * 0.45) * 0.40;
-        wp.y += w1 + w2 + w3;
-        vCrest = (w1 + w2 + w3) / 0.96 * 0.5 + 0.5;
-        vW = wp.xyz;
-        vec4 mvPosition = viewMatrix * wp;
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: `
-      uniform vec3 uSun;
-      uniform vec3 uDeep;
-      uniform vec3 uShallow;
-      uniform vec3 uSky;
-      uniform float uTime;
-      varying vec3 vW;
-      varying float vCrest;
-      #include <fog_pars_fragment>
-      void main() {
-        vec3 V = normalize(cameraPosition - vW);
-        float dx = 0.11 * cos(vW.x * 0.11 + uTime * 0.9) * 0.30
-                 + 0.05 * cos((vW.x + vW.z) * 0.05 + uTime * 0.45) * 0.40;
-        float dz = 0.14 * cos(vW.z * 0.14 - uTime * 0.7) * 0.26
-                 + 0.05 * cos((vW.x + vW.z) * 0.05 + uTime * 0.45) * 0.40;
-        vec3 N = normalize(vec3(-dx * 6.0, 1.0, -dz * 6.0));
-        float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-        vec3 col = mix(uDeep, uShallow, vCrest * 0.35 + 0.12);
-        col = mix(col, uSky, clamp(fres * 0.85, 0.0, 0.9));
-        vec3 H = normalize(uSun + V);
-        float spec = pow(max(dot(N, H), 0.0), 240.0) * 1.5;
-        float glint = pow(max(dot(N, H), 0.0), 36.0) * 0.2;
-        col += vec3(1.0, 0.95, 0.82) * (spec + glint);
-        gl_FragColor = vec4(col, 1.0);
-        #include <fog_fragment>
-      }`,
-    fog: true
+  // Mediterranean water: standard material with a procedurally rippled
+  // normal map (scrolling) — reliable on every GPU tier, sun glint comes
+  // from the directional light's specular on the low roughness.
+  const nrm = canvasTex(256, 256, (c, w, h) => {
+    c.fillStyle = '#7f7fff';
+    c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 90; i++) {
+      const x = Math.random() * w, y = Math.random() * h;
+      const r = 6 + Math.random() * 26;
+      const g = c.createLinearGradient(x - r, y - r, x + r, y + r);
+      const hue = 120 + Math.random() * 20;   // mostly-up normals with ripple variation
+      g.addColorStop(0, `hsl(${hue},60%,55%)`);
+      g.addColorStop(0.5, 'hsl(120,55%,52%)');
+      g.addColorStop(1, `hsl(${hue + 10},65%,58%)`);
+      c.fillStyle = g;
+      c.beginPath();
+      c.ellipse(x, y, r, r * (0.3 + Math.random() * 0.4), Math.random() * Math.PI, 0, Math.PI * 2);
+      c.fill();
+    }
   });
+  nrm.wrapS = nrm.wrapT = THREE.RepeatWrapping;
+  nrm.repeat.set(26, 52);
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0x16608a,
+    roughness: 0.26,
+    metalness: 0.08,
+    normalMap: nrm,
+    normalScale: new THREE.Vector2(0.55, 0.55)
+  });
+  const geo = new THREE.PlaneGeometry(320, 600, 1, 1);
+  geo.rotateX(-Math.PI / 2);
   const sea = new THREE.Mesh(geo, mat);
   sea.position.set(210, -0.42, -40);   // spans x 50..370, z -340..260
   sea.userData.dynamic = true;
-  sea.onBeforeRender = () => { mat.uniforms.uTime.value = performance.now() / 1000; };
+  sea.onBeforeRender = () => {
+    const t = performance.now() / 1000;
+    nrm.offset.set(Math.sin(t * 0.11) * 0.14 + t * 0.014, t * 0.021);
+  };
   scene.add(sea);
   return sea;
 }

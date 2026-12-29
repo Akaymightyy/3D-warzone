@@ -138,9 +138,9 @@ export function heightStats() {
 export function gateCheck(o, footY, bodyH = 1.7) {
   if (o.y0 === undefined) return true;
   // a foot within one step (0.55 m) of the obstacle's top can step up onto
-  // the walkable surface that tops it (container stacks, roofs) — do not
-  // push the player back out at the approach
-  if (footY + 0.55 >= o.y1) return true;
+  // the walkable surface that tops it (container stacks, roofs) — the box
+  // no longer blocks the approach (gateCheck TRUE = blocking)
+  if (footY + 0.55 >= o.y1) return false;
   return footY < o.y1 && footY + bodyH > o.y0;
 }
 
