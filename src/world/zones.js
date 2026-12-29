@@ -10,6 +10,7 @@ import * as ironcast from './zone-ironcast.js';
 import * as granite from './zone-granite.js';
 import * as foundry from './zone-foundry.js';
 import * as salvage from './zone-salvage.js';
+import * as caldera from './zone-caldera.js';
 
 export const ZONES = [
   {
@@ -65,6 +66,15 @@ export const ZONES = [
     desc: 'A foggy shipping-container port: painted and rusty maze lanes, walk-under bridges, metal stairs onto the stacks and the glowing BATTLEFIELD power container guarding the pinwheel centre — all under the gantry crane and its hanging NORDVIK container. Hazard barriers, wet asphalt and burning drums; the horde funnels through the slits and climbs the stairs after you.',
     img: './img/zone-salvage.jpg',
     ready: true
+  },
+  {
+    id: 'caldera',
+    name: 'CALDERA WORKS — TURBINE COMPLEX',
+    short: 'CALDERA',
+    tag: 'Two-site plant · named callouts · clear daylight',
+    desc: 'A walled turbine complex built like a tactical map: Turbine Hall (site A) in the west, Cooling Yard (site B) in the east, a switchyard in the middle and a walk-under bridge lane. Named callouts show on the HUD as you move.',
+    img: './img/zone-caldera.jpg',
+    ready: true
   }
 ];
 
@@ -81,6 +91,13 @@ const RUNTIMES = {
     keys: salvage.KEYS, layout: salvage.LAYOUT,
     extras: (scene, shootables, obstacles) => salvage.buildSalvageExtras(scene, shootables, obstacles),
     houses: true
+  },
+  caldera: {
+    keys: caldera.KEYS, layout: caldera.LAYOUT,
+    extras: (scene, shootables, obstacles) => {
+      caldera.buildCalderaExtras(scene, shootables, obstacles);
+      return true;
+    }
   },
   ironcast: {
     keys: ironcast.KEYS, layout: ironcast.LAYOUT,

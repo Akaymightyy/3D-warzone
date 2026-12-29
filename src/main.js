@@ -75,7 +75,7 @@ const container = document.getElementById('app');
 // A ?zone= URL override beats the saved choice (shareable deploys + tests).
 const urlZone = new URLSearchParams(location.search).get('zone');
 const savedZone = (() => { try { return JSON.parse(localStorage.getItem('wz_menu_v1'))?.zone; } catch { return null; } })();
-const ZONE_IDS = ['sector-7', 'ashford', 'ironcast', 'granite', 'foundry', 'salvage'];
+const ZONE_IDS = ['sector-7', 'ashford', 'ironcast', 'granite', 'foundry', 'salvage', 'caldera'];
 const zoneId = ZONE_IDS.includes(urlZone) ? urlZone
   : ZONE_IDS.includes(savedZone) ? savedZone : 'sector-7';
 window.__loadedZone = zoneId;   // menus compare against this: the world is built once per page load
