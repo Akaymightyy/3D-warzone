@@ -9,9 +9,14 @@
 import pw from '../../scripts/lib/pw.mjs';
 import fs from 'fs';
 
-const [rig, clipName, fileArg, t0s, t1s, loopArg, spdArg, flagArg] = process.argv.slice(2);
+const rawArgv = process.argv.slice(2);
+const oi = rawArgv.indexOf('--out');
+let OUT = process.env.BAKE_OUT || '';
+let flagArg = rawArgv[7];
+if (oi >= 0) { OUT = rawArgv[oi + 1] || ''; rawArgv.splice(oi, 2); flagArg = rawArgv[7]; }
+const [rig, clipName, fileArg, t0s, t1s, loopArg, spdArg] = rawArgv;
 if (!rig || !clipName || !fileArg || t0s === undefined || t1s === undefined) {
-  console.error('usage: node tools/bake/cut.mjs <rig> <clipName> <fbxPath> <t0> <t1> [loop] [speed] [flag]');
+  console.error('usage: node tools/bake/cut.mjs <rig> <clipName> <fbxPath> <t0> <t1> [loop] [speed] [flag] [--out experimental.json]');
   process.exit(1);
 }
 const file = fileArg.startsWith('/') ? fileArg : '/' + fileArg;   // page URL is /tools/bake/ — a relative path would resolve wrong
@@ -22,10 +27,14 @@ const RIGS = {
   scifi_soldier: ['/models/skins/scifi_soldier.glb', 1], robot_soldier: ['/models/skins/robot_soldier.glb', 1],
   army_uniform: ['/models/skins/army_uniform.glb', 2]
 };
-const packPath = `public/anims/${rig}.json`;
+// --out contract: a .json path = verbatim target (single-rig runs, matching
+// add_mlab.mjs); a directory or prefix = <prefix>_<rig>.json; default = production
+const packPath = OUT ? (OUT.endsWith('.json') ? OUT : `${OUT.replace(/\.json$/, '')}_${rig}.json`) : `public/anims/${rig}.json`;
 if (!RIGS[rig]) { console.error('unknown rig', rig); process.exit(1); }
-const before = JSON.parse(fs.readFileSync(packPath, 'utf8'));
-if (before.clips[clipName]) { console.error('REFUSING: clip', clipName, 'already exists in', packPath, '- delete it first if a re-bake is really needed'); process.exit(1); }
+const srcPath = fs.existsSync(packPath) ? packPath : `public/anims/${rig}.json`;
+const before = JSON.parse(fs.readFileSync(srcPath, 'utf8'));
+if (before.clips[clipName]) { console.error('REFUSING: clip', clipName, 'already exists in', srcPath, '- delete it first if a re-bake is really needed'); process.exit(1); }
+if (OUT) console.log('[experimental] output ->', packPath, '(seeded from', srcPath + ')');
 
 const b = await pw.chromium.launch(); const p = await b.newPage();
 p.on('pageerror', (e) => console.log('ERR', e.message)); p.on('console', (m) => { if (m.type() === 'error') console.log('CON', m.text().slice(0, 200)); });
@@ -109,5 +118,5 @@ for (const k of Object.keys(before.clips)) {
 if (changed.length) { console.log('REFUSING TO WRITE: existing clips changed:', changed.join(',')); await b.close(); process.exit(1); }
 fs.writeFileSync(packPath, JSON.stringify(after));
 const check = JSON.parse(fs.readFileSync(packPath, 'utf8'));
-console.log('merged:', Object.keys(check.clips).length, 'clips (was', Object.keys(before.clips).length + '), original clips byte-identical:', identical, '/', Object.keys(before.clips).length);
+console.log('merged:', Object.keys(check.clips).length, 'clips (was', Object.keys(before.clips).length + '), original clips byte-identical:', identical, '/', Object.keys(before.clips).length, OUT ? '[EXPERIMENTAL — production untouched]' : '');
 await b.close();

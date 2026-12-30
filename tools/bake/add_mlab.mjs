@@ -9,26 +9,42 @@ import pw from '../../scripts/lib/pw.mjs';
 import fs from 'fs';
 
 const CLIP = process.argv[2] || 's_pistol_walk';
-const RIGS = process.argv.slice(3);
-if (!RIGS.length || RIGS.some((r) => !r)) { console.error('usage: node tools/bake/add_mlab.mjs <clip> <rig...>'); process.exit(2); }
+const argv = process.argv.slice(3);
+let OUT = process.env.BAKE_OUT || '';
+const oi = argv.indexOf('--out');
+if (oi >= 0) { OUT = argv[oi + 1] || ''; argv.splice(oi, 2); }
+const RIGS = argv;
+if (!RIGS.length || RIGS.some((r) => !r)) { console.error('usage: node tools/bake/add_mlab.mjs <clip> <rig...> [--out experimental.json]'); process.exit(2); }
 
 // Motion Lab source: [glb file, animation name, source type, loop, authored speed m/s]
 const MLAB = {
-  s_pistol_walk: ['/assets-src/animation-packs/MotionLab/MotionLab_Mira.glb', 'Walk', 'motionlab', 1, 1.2]
+  s_pistol_walk: ['/assets-src/animation-packs/MotionLab/MotionLab_Mira_walk.glb', 'Walk', 'motionlab', 1, 1.2]
 };
 if (!MLAB[CLIP]) { console.error('unknown Motion Lab clip:', CLIP); process.exit(2); }
 const [file, animName, stype, loop, spd] = MLAB[CLIP];
 
+// every rig the game ships (auto = static mesh -> runtime autoRig, same as cut.mjs)
 const RIG_GLB = {
   army_frank: '/models/skins/army_frank.glb',
-  army_lowpoly: '/models/skins/army_lowpoly.glb'
+  army_lowpoly: '/models/skins/army_lowpoly.glb',
+  military_male_03: '/models/skins/military_male_03.glb',
+  business_male_01: '/models/skins/business_male_01.glb',
+  scifi_soldier: '/models/skins/scifi_soldier.glb',
+  robot_soldier: '/models/skins/robot_soldier.glb'
 };
+const AUTO = { scifi_soldier: 1, robot_soldier: 1 };
 
-const snapshot = {}, preCount = {}, preData = {};
+const snapshot = {}, preCount = {}, preData = {}, outPath = {};
 for (const rig of RIGS) {
-  snapshot[rig] = JSON.parse(fs.readFileSync(`public/anims/${rig}.json`, 'utf8'));
+  // --out contract: a .json path = verbatim target (single-rig runs); a
+  // directory or prefix = <prefix>_<rig>.json; default = production
+  outPath[rig] = OUT
+    ? (OUT.endsWith('.json') && RIGS.length === 1 ? OUT : `${OUT.replace(/\.json$/, '')}_${rig}.json`)
+    : `public/anims/${rig}.json`;
+  const src = fs.existsSync(outPath[rig]) ? outPath[rig] : `public/anims/${rig}.json`;
+  snapshot[rig] = JSON.parse(fs.readFileSync(src, 'utf8'));
   if (snapshot[rig].clips[CLIP] !== undefined) {
-    console.error(`ABORT: ${rig} already has clip ${CLIP} — never overwrite existing clips.`);
+    console.error(`ABORT: ${rig} already has clip ${CLIP} in ${src} — never overwrite existing clips.`);
     process.exit(3);
   }
   preCount[rig] = Object.keys(snapshot[rig].clips).length;
@@ -44,16 +60,21 @@ await p.waitForFunction(() => window.ready);
 
 const baked = {};
 for (const rig of RIGS) {
-  const res = await p.evaluate(async ({ glb, file, animName, stype, rig, loop, spd }) => {
+  const res = await p.evaluate(async ({ glb, file, animName, stype, rig, loop, spd, auto }) => {
     const { THREE, GLTFLoader, MeshoptDecoder } = window.api;
     const { makeRetargeter, rigType } = await import('/tools/bake/retarget.js');
     const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const g = await gl.loadAsync(glb);
-    const dst = g.scene;
+    const loadG = (u) => gl.loadAsync(u).catch((e) => { throw new Error('LOAD FAIL [' + u + ']: ' + String(e).slice(0, 140)); });
+    const g = await loadG(glb);
+    let dst = g.scene;
+    if (auto) {
+      const { autoRig } = await import('/src/player/autorig.js');   // same rig the game builds at runtime
+      dst = autoRig(dst);
+    }
     const bn = []; dst.traverse((o) => { if (o.isBone) bn.push(o.name); });
     const dtype = rigType(bn);
     const diag = { rig, dtype, dstBones: bn.length };
-    const src = await gl.loadAsync(file);
+    const src = await loadG(file);
     const model = src.scene;
     const clip = src.animations.find((a) => a.name === animName);
     if (!clip) throw new Error('animation not found: ' + animName);
@@ -92,7 +113,7 @@ for (const rig of RIGS) {
     diag.hipY = [+hipYmin.toFixed(3), +hipYmax.toFixed(3)];
     diag.loopDot = +worstDot.toFixed(4);
     return { clip: { dur: +clip.duration.toFixed(3), loop, speed: spd, frames, bones, hips, hipsName: rt.DB.hips.name }, diag };
-  }, { glb: RIG_GLB[rig], file, animName, stype, rig, loop, spd });
+  }, { glb: RIG_GLB[rig], file, animName, stype, rig, loop, spd, auto: AUTO[rig] || 0 });
   console.log('bake diagnostics', rig + ':', JSON.stringify(res.diag));
   if (!res.clip || !Object.keys(res.clip.bones).length) { console.error('EMPTY BAKE — aborting'); await b.close(); process.exit(4); }
   baked[rig] = res;
@@ -112,8 +133,8 @@ for (const rig of RIGS) {
   if (Object.keys(j.clips).length !== preCount[rig] + 1) {
     console.error('ABORT: clip count mismatch'); process.exit(7);
   }
-  fs.writeFileSync(`public/anims/${rig}.json`, JSON.stringify(j));
-  console.log(`${rig}: added ${CLIP} (dur=${clip.dur}s frames=${clip.frames} bones=${Object.keys(clip.bones).length} hips=${clip.hipsName}) — ${Object.keys(j.clips).length} clips total`);
+  fs.writeFileSync(outPath[rig], JSON.stringify(j));
+  console.log(`${rig}: added ${CLIP} -> ${outPath[rig]} (dur=${clip.dur}s frames=${clip.frames} bones=${Object.keys(clip.bones).length} hips=${clip.hipsName}) — ${Object.keys(j.clips).length} clips total${OUT ? ' [EXPERIMENTAL — production untouched]' : ''}`);
 }
 await b.close();
 console.log('OK');
