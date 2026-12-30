@@ -8,6 +8,7 @@ import pw from './lib/pw.mjs';
 import fs from 'fs';
 
 const OUT = process.env.OUT || '/tmp/render/fp';
+const REC = process.env.REC === '1';
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
 fs.mkdirSync(OUT, { recursive: true });
 const WEAPONS = [[0, 'bolt'], [1, 'akm'], [2, 'ar15'], [3, 'rpg'], [4, 'm9'], [5, 'mp5'], [6, 'shotgun']];
@@ -16,7 +17,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** fresh browser+page, boot, deploy, unlock the arsenal */
 async function boot() {
   const b = await pw.chromium.launch({ args: ['--no-sandbox', '--use-gl=swiftshader'] });
-  const page = await (await b.newContext({ viewport: { width: 560, height: 360 } })).newPage();
+  const page = await (await b.newContext({
+    viewport: { width: 560, height: 360 },
+    ...(REC ? { recordVideo: { dir: OUT + '-video', size: { width: 560, height: 360 } } } : {})
+  })).newPage();
   page.on('pageerror', (e) => console.log('[fp] pageerror:', String(e).slice(0, 180)));
   await page.goto((process.env.SERVER || 'http://localhost:3000') + '/', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__WZ__ && window.__WZ__.game.ballistics, null, { timeout: 240000, polling: 500 });
@@ -100,4 +104,11 @@ for (const [idx, name] of WEAPONS) {
   }
 }
 console.log('[fp] done →', OUT);
+if (REC) {
+  await page.close();   // flush the webm
+  const dir = OUT + '-video';
+  fs.mkdirSync(dir, { recursive: true });
+  for (const f of fs.readdirSync(dir)) fs.renameSync(dir + '/' + f, dir + '/' + (process.env.TAG || 'run') + '.webm');
+  console.log('[fp] video saved →', dir + '/' + (process.env.TAG || 'run') + '.webm');
+}
 await browser.close();

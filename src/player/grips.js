@@ -116,7 +116,7 @@ export function buildClassPoses(arms, def, pts) {
   }
 
   // ---- left support hand
-  let fore = null, support = 'fore';
+  let fore = null, foreADS = null, support = 'fore';
   if (cls === 'pistol') {
     // cupped under the grip, fingers wrapping around the front strap
     const g = pts.grip;
@@ -145,6 +145,14 @@ export function buildClassPoses(arms, def, pts) {
       anchor: [0.24, -0.31, -0.055],
       f: [0.9, 0.12, -0.42], p: [0.1, 1, 0], elbow: [-0.62, -0.5, 0.62],
       curls: C.wrapFore, thumbIn: 0.1
+    });
+    // ADS cinch: the support hand slides a touch rearward and tightens as the
+    // gun comes up (keeps the hand clear of the sight line at full aim)
+    foreADS = arms.left.pose({
+      at: [f2.x, f2.y - WRAP_Y * 1.15, f2.z + 0.05],
+      anchor: [0.24, -0.31, -0.055],
+      f: [0.88, 0.14, -0.45], p: [0.12, 1, 0], elbow: [-0.55, -0.52, 0.66],
+      curls: C.wrapTight, thumbIn: 0.14
     });
   }
 
@@ -178,21 +186,29 @@ export function buildClassPoses(arms, def, pts) {
     });
   }
 
-  return { right: { grip }, left: { fore, port, down }, support };
+  return { right: { grip }, left: { fore, foreADS, port, down }, support };
 }
 
 /* ---------------------------------------------- reload hand timelines */
 
 /**
  * Shotgun shell-by-shell: the RIGHT hand stays welded to the grip while the
- * LEFT hand carries shells from the belt to the loading port — one dip per
- * shell, twice. Returns { a, b, t } for arms.left.
+ * LEFT hand carries shells from the belt to the loading port — ONE DIP PER
+ * SHELL ACTUALLY NEEDED (weapon.js passes magSize - mag), so the animation
+ * length always matches the ammunition logic: topping off one shell shows one
+ * dip, an empty tube of six shows six faster dips.
  */
-export function shotgunLeftTL(t, left, port, down) {
-  return _between([
-    [0, left], [0.12, left], [0.3, down], [0.42, port], [0.52, port],
-    [0.62, down], [0.74, port], [0.84, port], [0.94, left], [1, left]
-  ], t);
+export function shotgunLeftTL(t, left, port, down, shells = 2) {
+  const n = Math.max(1, Math.min(6, shells | 0));
+  const keys = [[0, left], [0.08, left]];
+  let t0 = 0.14;
+  const seg = 0.74 / n;                     // usable window 0.14 .. 0.88
+  for (let i = 0; i < n; i++) {
+    keys.push([t0, down], [t0 + seg * 0.4, port], [t0 + seg * 0.82, port]);
+    t0 += seg;
+  }
+  keys.push([0.92, left], [1, left]);
+  return _between(keys, t);
 }
 
 /** RPG reload: right hand runs the box-mag timeline, left re-seats the tube */

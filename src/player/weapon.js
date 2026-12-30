@@ -62,6 +62,8 @@ export class Weapon {
     this.poses = null;            // hand poses for the CURRENT weapon (built in load())
     this._poseSets = null;        // per-weapon grip sets (grips.js)
     this._anchors = [];           // per-weapon hand contact points
+    this._handsBlendT = -1;       // continuous hand-pose transition (switches)
+    this._handsBlendFrom = null;
     this._handKick = 0;           // trigger-hand curl pulse on fire
     this.boltApi = null;          // bolt-rifle hand timeline
     this._drawDur = 0.42;         // current switch cycle length (per-weapon drawTime)
@@ -720,6 +722,7 @@ export class Weapon {
     if (st.reloading || st.reserve <= 0 || st.mag === def.magSize) return;
     st.reloading = true;
     st.reloadT = 0;
+    st._shells = def.magSize - st.mag;    // shotgun: dips per shell needed
     st._foOut = st._foIn = st._foTap = st._foRack = false;   // T1 foley keys re-arm
     // (the old blanket reloadClack is gone: mag-out / mag-in / rack now fire on
     //  the hand timeline's keyframes so the audio IS the hand motion)
@@ -770,6 +773,7 @@ export class Weapon {
     this.cur = 0;
     this.poses = this._poseSets?.[0] || this.poses;
     this._handKick = 0;
+    this._handsBlendT = -1; this._handsBlendFrom = null;
     this.modelObj = m.model;
     this.muzzleZ = m.muzzleZ; this.muzzleX = m.muzzleX; this.muzzleY = m.muzzleY;
     this.boltNodes = m.boltNodes;
@@ -962,8 +966,12 @@ export class Weapon {
         this._placeFlash();
         this.cur = this.pendingSwitch;
         this.pendingSwitch = -1;
+        // continuous hand transition: wrists + fingers glide from the old
+        // gun's grip to the new one (no snap) while the gun is still low
+        this._handsBlendFrom = { r: this.poses.right.grip, l: this.poses.left.fore };
+        this._handsBlendT = 0;
         this.poses = this._poseSets[this.cur] || this.poses;
-        this._resetReloadFx(this.state);               // hands re-seat on the new gun's grips
+        this.state._foOut = this.state._foIn = this.state._foTap = this.state._foRack = false;
         this.arms.left.group.visible = !!this.poses.left;
         this.hud.setWeapon(this.def.name);
         this.hud.setAmmo(this.mag, this.reserve);
@@ -1125,7 +1133,7 @@ export class Weapon {
 
     // the trigger hand answers the shot: fingers clamp and relax with the
     // recoil spring (weapon, hands and arms move as one)
-    if (this._handKick > 0) {
+    if (this._handKick > 0 && this._handsBlendT < 0) {
       this._handKick = Math.max(0, this._handKick - dt * 5.2);
       const k = this._handKick * this._handKick * 0.5;
       const p = this.poses.right.grip;
@@ -1157,6 +1165,27 @@ export class Weapon {
       }
     }
 
+    // continuous hand-pose transitions: wrists + fingers glide between the
+    // old and new weapon's grips instead of snapping (weapon switches)
+    if (this._handsBlendT >= 0 && this._handsBlendFrom && !this.state.reloading && this.meleeT < 0) {
+      this._handsBlendT = Math.min(1, this._handsBlendT + dt / 0.22);
+      const k = THREE.MathUtils.smoothstep(this._handsBlendT, 0, 1);
+      this.arms.right.apply(this._handsBlendFrom.r, this.poses.right.grip, k);
+      if (this.poses.left?.fore && this._handsBlendFrom.l) {
+        this.arms.left.apply(this._handsBlendFrom.l, this.poses.left.fore, k);
+      }
+      if (this._handsBlendT >= 1) { this._handsBlendT = -1; this._handsBlendFrom = null; }
+    }
+
+    // ADS support-hand cinch: the left wrist blends continuously toward the
+    // rearward grip as the gun comes up (keeps the hand clear of the sight
+    // line at full aim — most visible on the MP5's short handguard)
+    if (this._handsBlendT < 0 && !this.state.reloading && this.meleeT < 0
+      && this.adsLerp > 0.02 && this.poses.left?.foreADS) {
+      const kk = THREE.MathUtils.smoothstep(this.adsLerp, 0.02, 0.9);
+      this.arms.left.apply(this.poses.left.fore, this.poses.left.foreADS, kk);
+    }
+
     // reload (T1): the gun keeps its tilt, and the HANDS now work — leave the
     // grip, pull a fresh magazine from the pouch, seat it, charge the action,
     // return. Foley keys fire on the hand timeline so audio == hand motion.
@@ -1186,7 +1215,7 @@ export class Weapon {
         if (!this.def.oneHand && !this.def.bolt && this.poses.left?.fore) {
           const L = this.poses.left;
           if (this.def.pellets && L.port && L.down) {
-            const segL = shotgunLeftTL(t, L.fore, L.port, L.down);
+            const segL = shotgunLeftTL(t, L.fore, L.port, L.down, st._shells);
             this.arms.left.apply(segL.a, segL.b, segL.t);
           } else if (this.def.projectile && L.port && L.down) {
             const segL = rpgLeftTL(t, L.fore, L.port, L.down);
