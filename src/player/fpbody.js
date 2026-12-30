@@ -46,7 +46,9 @@ export class FpBody {
     if (arms) {
       arms.right.mesh.visible = !active;
       arms.left.mesh.visible = !active;
-      if (active && weapon.def?.oneHand) arms.left.group.visible = false;
+      // (pistol now carries a cupped support hand — the glove arm poses it,
+      //  so the operator's left arm reaches the same wrist; only the knife
+      //  still removes the support hand)
     }
     if (!active) return;
     const fp = this.fp;
@@ -62,7 +64,7 @@ export class FpBody {
     _e.set(0.35, -1, 0.5); _f.set(-0.35, -1, 0.5);   // elbows hang down and out
     arms.right.hand.getWorldQuaternion(_q); _q2.copy(_q);
     arms.left.hand.getWorldQuaternion(_q);
-    const one = !!weapon.def?.oneHand || weapon._knifeOn;   // pistol: the support arm just hangs down, out of view
+    const one = !!weapon._knifeOn;   // knife: the support arm just hangs down, out of view
     if (one) { wL.set(-0.25, -0.8, -0.05); }
     fp.reach(wR, wL, _e, _f, _q2, one ? null : _q);
   }

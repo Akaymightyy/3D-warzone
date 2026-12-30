@@ -13,6 +13,7 @@ import { loadArms, applyArmSkin, ARM_SKINS } from './arms.js';
 import { loadOpState, OP_EVENT } from '../ui/opview.js';
 import { armSkinId, SOLDIER_EVENT, SOLDIER_ARM_SKINS } from '../ui/soldierdefs.js';
 import { buildPoses, BoltAction, magHandTL, pistolHandTL } from './animations.js';
+import { buildClassPoses, computeAnchors, shotgunLeftTL, rpgLeftTL } from './grips.js';
 import { buildGun } from './procguns.js';
 import { CasingPool, ViewWisps } from './muzzlefx.js';
 import { flashTexture, dustTexture, bulletHoleTexture } from '../world/textures.js';
@@ -58,7 +59,10 @@ export class Weapon {
     this._flashTimer = 0;
 
     // Phase 1 (T1–T8) viewmodel state
-    this.poses = null;            // hand poses (built in load())
+    this.poses = null;            // hand poses for the CURRENT weapon (built in load())
+    this._poseSets = null;        // per-weapon grip sets (grips.js)
+    this._anchors = [];           // per-weapon hand contact points
+    this._handKick = 0;           // trigger-hand curl pulse on fire
     this.boltApi = null;          // bolt-rifle hand timeline
     this._drawDur = 0.42;         // current switch cycle length (per-weapon drawTime)
     this._inertia = { x: 0, y: 0, vx: 0, vy: 0 };   // T3 spring-lagged gun offset
@@ -175,6 +179,8 @@ export class Weapon {
 
       this.models.push({ model, muzzleZ, muzzleX, muzzleY, boltNodes });
       def._st = { mag: def.magSize, reserve: def.reserve, reloading: false, reloadT: 0 };
+      // hand contact points on THIS gun (proc part tables / GLB underside scans)
+      this._anchors.push(computeAnchors(def, model, box));
     }
 
     // gun group: [currentModel, arms, flash, flashLight]
@@ -188,6 +194,22 @@ export class Weapon {
     const poses = buildPoses(this.arms);
     this.poses = poses;
     this.boltApi = new BoltAction(this.boltNodes);   // T1: rifle reload hand timeline
+    // per-weapon grips: the bolt rifle keeps its hand-tuned set, every other
+    // gun gets grips built on its own contact points (grips.js)
+    this._poseSets = this.defs.map((d, i) => {
+      if (i === 0) return null;                      // bolt: T1–T8 set
+      const a = this._anchors[i] || {};
+      const pts = { grip: a.grip, fore: a.fore || a.pump || a.grip, port: a.port || a.mag || a.fore, slide: a.slide };
+      const cls = buildClassPoses(this.arms, d, pts);
+      // keep the shared reload vocabulary (pouch/above/magRear/slideRack)
+      // so the existing hand timelines work — only grip + support are per-gun
+      return {
+        ...poses,
+        right: { ...poses.right, grip: cls.right.grip },
+        left: { ...poses.left, fore: cls.left.fore, port: cls.left.port, down: cls.left.down },
+        support: cls.support
+      };
+    });
     this.arms.right.apply(poses.right.grip, poses.right.grip, 0);
     this.arms.left.apply(poses.left.fore, poses.left.fore, 0);
     this.gun.add(this.arms.right.group, this.arms.left.group);
@@ -243,7 +265,7 @@ export class Weapon {
 
     this._applyPose(0);
     this.hud.setWeapon(this.def.name);
-    if (this.arms) this.arms.left.group.visible = !this.def.oneHand;
+    if (this.arms) this.arms.left.group.visible = !!this.poses.left;
     this.hud.setAmmo(this.mag, this.reserve);
     return this;
   }
@@ -410,6 +432,7 @@ export class Weapon {
     // recoil
     this.recoilZ = def.recoilZ;
     this.recoilX = def.recoilX;
+    this._handKick = 1;                     // the trigger hand answers the shot
     this.controls.kick(def.kickPitch + Math.random() * def.kickPitch * 0.4, (Math.random() - 0.5) * def.kickYaw);
 
     // T4: sustained hipfire bloom (automatics only, and only fired from the hip)
@@ -745,6 +768,8 @@ export class Weapon {
     this.gun.remove(this.modelObj);
     const m = this.models[0];
     this.cur = 0;
+    this.poses = this._poseSets?.[0] || this.poses;
+    this._handKick = 0;
     this.modelObj = m.model;
     this.muzzleZ = m.muzzleZ; this.muzzleX = m.muzzleX; this.muzzleY = m.muzzleY;
     this.boltNodes = m.boltNodes;
@@ -937,7 +962,9 @@ export class Weapon {
         this._placeFlash();
         this.cur = this.pendingSwitch;
         this.pendingSwitch = -1;
-        this.arms.left.group.visible = !this.def.oneHand;
+        this.poses = this._poseSets[this.cur] || this.poses;
+        this._resetReloadFx(this.state);               // hands re-seat on the new gun's grips
+        this.arms.left.group.visible = !!this.poses.left;
         this.hud.setWeapon(this.def.name);
         this.hud.setAmmo(this.mag, this.reserve);
         if (this.def.bolt) this.audio.boltBack();
@@ -1073,7 +1100,7 @@ export class Weapon {
         this.arms.right.hand.localToWorld(this.knifeObj.position);
         this.gun.worldToLocal(this.knifeObj.position);
       }
-      else if (this._knifeWas) this.arms.left.group.visible = !this.def.oneHand;
+      else if (this._knifeWas) this.arms.left.group.visible = !!this.poses.left;
       this._knifeWas = kn;
     }
     // knife swipe: the whole viewmodel sweeps across the screen
@@ -1095,6 +1122,21 @@ export class Weapon {
     this.recoilX = THREE.MathUtils.lerp(this.recoilX, 0, 1 - Math.exp(-8 * dt));
     this.gun.position.z += this.recoilZ;
     this.gun.rotation.x += this.recoilX;
+
+    // the trigger hand answers the shot: fingers clamp and relax with the
+    // recoil spring (weapon, hands and arms move as one)
+    if (this._handKick > 0) {
+      this._handKick = Math.max(0, this._handKick - dt * 5.2);
+      const k = this._handKick * this._handKick * 0.5;
+      const p = this.poses.right.grip;
+      this.arms.right.apply(p, p, 0);
+      for (let f = 1; f < 5; f++) {
+        for (let j = 0; j < 3; j++) {
+          const bone = this.arms.right.fingers[f][j];
+          bone.quaternion.setFromAxisAngle(bone.userData.axis, p.curls[f * 3 + j] + k * (0.16 - j * 0.045));
+        }
+      }
+    }
 
     // bolt cycle (bolt-action only)
     if (this.boltAnim >= 0) {
@@ -1139,6 +1181,18 @@ export class Weapon {
           seg = magHandTL(t, this.poses);
         }
         if (seg) this.arms.right.apply(seg.a, seg.b, seg.t);
+        // left hand works too where the gun demands it: shell-by-shell shotgun
+        // loads (belt -> loading port x2) and the RPG tube re-seat
+        if (!this.def.oneHand && !this.def.bolt && this.poses.left?.fore) {
+          const L = this.poses.left;
+          if (this.def.pellets && L.port && L.down) {
+            const segL = shotgunLeftTL(t, L.fore, L.port, L.down);
+            this.arms.left.apply(segL.a, segL.b, segL.t);
+          } else if (this.def.projectile && L.port && L.down) {
+            const segL = rpgLeftTL(t, L.fore, L.port, L.down);
+            this.arms.left.apply(segL.a, segL.b, segL.t);
+          }
+        }
         if (t >= 0.45 && !st._foOut) { st._foOut = true; this.audio.magOut(); }
         if (t >= 0.57 && !st._foIn) { st._foIn = true; this.audio.magIn(); }
         if (this.def.oneHand) {

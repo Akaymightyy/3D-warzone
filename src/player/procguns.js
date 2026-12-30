@@ -71,10 +71,32 @@ function shotgun() {
 }
 
 const MAKERS = { pistol, smg, shotgun };
+
+/** hand contact points in LOCAL model space (pre-normalization) — read by
+ *  grips.js via weapon.js so the FP hands land on the real parts. */
+const ANCHORS = {
+  pistol: {
+    grip: [0, -0.05, 0.068],     // middle of the raked grip
+    mag:  [0, -0.09, 0.082],     // mag base
+    slide:[0, 0.052, -0.02]      // slide top
+  },
+  smg: {
+    grip: [0, -0.105, 0.115],    // pistol grip
+    fore: [0, -0.04, -0.28],     // handguard underside
+    mag:  [0, -0.14, -0.06]      // curved mag well
+  },
+  shotgun: {
+    grip: [0, -0.058, 0.155],    // pistol-grip area
+    pump: [0, -0.012, -0.22],    // pump forend
+    port: [0.034, 0.016, 0.02]   // loading port (right of receiver)
+  }
+};
+
 export function buildGun(kind) {
   const g = MAKERS[kind]();
   const wrap = new THREE.Group();
   wrap.add(g);
   wrap.name = `proc_${kind}`;
+  wrap.userData.anchors = ANCHORS[kind];
   return wrap;
 }
