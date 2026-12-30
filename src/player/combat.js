@@ -85,6 +85,7 @@ export class Combat {
     this.game.drop?.start();      // parachute in (solo only)
     this.game.loot?.start();      // supply crates across the map
     this.game.storm?.start();
+    this.game.relay?.start();     // plant/defend objective (zones with relay sites)
     this.hud.notify('SOLDIER COMBAT — ENEMY SQUADS IN THE SECTOR');
     this.hud.banner('warning', 'SOLDIER COMBAT', `DIFFICULTY ${d.label} — GET READY, FIND COVER (25s)`);
   }
@@ -95,6 +96,7 @@ export class Combat {
     this.active = false;
     this.game.combatMode = false;
     this.game.storm?.stop();
+    this.game.relay?.stop();
     this.game.loot?.stop();
     this.hostiles.clear();
     this.freezeZombies(false);

@@ -39,7 +39,15 @@ const wall = (fixed, from, step, n, alongX, seed) => {
   return out;
 };
 
+// objective sites (marker centre + radius where a relay can be planted); read by relay.js and the markers
+export const RELAY_SITES = [
+  { id: 'A', x: -38, z: -58, r: 7 },
+  { id: 'B', x: 44,  z: -56, r: 7 }
+];
+
 export const LAYOUT = {
+  relaySites: RELAY_SITES,
+
   // ------------------------------------------------------------- mood
   // clear mountain daylight: low fog, cool sky, hard warm sun
   mood: {
@@ -318,7 +326,7 @@ export const KEYS = ['mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spaw
   'props', 'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'brokenSlabs', 'fallenLog',
   'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires',
   'burntCars', 'rubbleSpots', 'scatteredBricks', 'ammoPickups', 'zombies', 'containers',
-  'containerStairs', 'portProps'];
+  'containerStairs', 'portProps', 'relaySites'];
 
 /* ------------------------------------------------------------ extras */
 
@@ -657,8 +665,7 @@ export function buildCalderaExtras(scene, shootables, obstacles = []) {
     beam.position.set(x, 5.5, z);
     g.add(beam);
   };
-  marker('A', -38, -58);
-  marker('B', 44, -56);
+  for (const s of RELAY_SITES) marker(s.id, s.x, s.z);
 
   // ---- lane paint: centre lines + safety zones + drain grates
   const flat = (color, opacity, x, z, w, d) => {

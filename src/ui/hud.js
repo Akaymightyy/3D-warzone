@@ -305,7 +305,9 @@ export class HUD {
     press(jumpB, () => this.onJump && this.onJump());
     press(meleeB, () => this.onSlide && this.onSlide());
     press(crouchB, () => this.onCrouch && this.onCrouch());
-    press(interact, () => this.onInteract && this.onInteract());
+    // USE is also a HOLD input (plant relay): useHeld tracks the finger
+    press(interact, () => { this.useHeld = true; this.onInteract && this.onInteract(); }, () => { this.useHeld = false; });
+    interact.addEventListener('touchcancel', () => { this.useHeld = false; });
     press(lock, () => this.onLock && this.onLock());
     // truck pedals: hold to keep the throttle on
     press(drive, () => { this.driveFwd = true; drive.classList.add('active'); },
@@ -619,7 +621,8 @@ export class HUD {
     this.driveEl.classList.toggle('hidden', !show);
     if (show) {
       const verb = label || (driving ? 'EXIT' : 'DRIVE');
-      this.driveEl.innerHTML = this.isTouch
+      if (verb.startsWith('HOLD ')) this.driveEl.innerHTML = `HOLD <b>${this.isTouch ? 'USE' : 'E'}</b> — ${verb.slice(5)}`;
+      else this.driveEl.innerHTML = this.isTouch
         ? `TAP <b>USE</b> — ${verb}`
         : `PRESS <b>E</b> — ${verb}`;
     }

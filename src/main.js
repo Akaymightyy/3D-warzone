@@ -20,6 +20,7 @@ import { Radar } from './ui/radar.js';
 import { Storm } from './player/storm.js';
 import { Drop } from './player/drop.js';
 import { Loot } from './player/loot.js';
+import { Relay } from './player/relay.js';
 import { WaveUI } from './ui/wave.js';
 import { Quality, createRenderer } from './core/renderer.js';
 import { AudioFX } from './core/audio.js';
@@ -840,6 +841,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   game.combat = new Combat({ game, hud, audio, hostiles: game.hostiles, waveUI });
   game.storm = new Storm({ game, hud, audio, scene, camera });
   game.loot = new Loot({ game, hud, audio, scene });
+  game.relay = new Relay({ game, hud, audio, scene, camera, getWeapon: () => weapon });
 
   // AH-64D air support: patrols the base, answers support calls, does
   // extraction flights (loaded async; patrols start when it's ready)
@@ -1201,6 +1203,8 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
       hud.setDriveMode(false);
       return;
     }
+    // RELAY (Caldera): planting is a hold handled in relay.update; a tap must not trigger anything else
+    if (game.relay?.promptLabel) return;
     // board the extraction helicopter when it's hovering for us
     if (game.apache?.boardAvail && game.apache.boardPlayer()) {
       game.mode = 'heli';
@@ -1333,6 +1337,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
       game.drop?.update(dt);
       game.storm?.update(dt);
       game.loot?.update(dt, game.playerPos);
+      game.relay?.update(dt);
       game.supplies.update(dt);
       game.grenades?.update(dt);
       game.soldiers?.update(dt);
@@ -1376,7 +1381,9 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
       // drive prompt while walking near the truck or a HMMWV
       if (game.mode === 'walk') {
         const door = houses?.prompt(game.playerPos);
-        if (door) hud.showUsePrompt(true, door.open ? 'CLOSE DOOR' : 'OPEN DOOR');
+        const relayLbl = game.relay?.promptLabel;
+        if (relayLbl) hud.showUsePrompt(true, relayLbl);
+        else if (door) hud.showUsePrompt(true, door.open ? 'CLOSE DOOR' : 'OPEN DOOR');
         else if (game.apache?.boardAvail) hud.showUsePrompt(true, 'BOARD HELICOPTER');
         else if (game.mlrs?.canCapture(game.playerPos)) {
           hud.showUsePrompt(true, game.mlrs.secured ? 'CALL FIRE MISSION' : 'SECURE MLRS');
