@@ -20,7 +20,7 @@ function mulberry(seed) {
 
 export function buildVegetation(scene, quality) {
   const rand = mulberry(505);
-  const ivyMul = CONFIG.quality.ivyMul[quality.current];
+  const ivyMul = CONFIG.quality.ivyMul[quality.current] * (CONFIG.ivyScale ?? 1);   // zones can dial the overgrown look down
   const grassMul = CONFIG.quality.grassMul[quality.current];
 
   // ------------------------------------------------ ivy on facades

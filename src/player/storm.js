@@ -27,15 +27,19 @@ const PHASES = [
 const TICK = 0.5;                                  // gas damage lands twice a second
 
 const WALL_VS = `
-varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
+varying vec3 vP; varying vec3 vW;
+void main(){ vP = position; vW = (modelMatrix * vec4(position,1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
 const WALL_FS = `
-uniform float uT; varying vec3 vP;
+uniform float uT; varying vec3 vP; varying vec3 vW;
 void main(){
   float h = clamp(vP.y / 70.0, 0.0, 1.0);
   float ang = atan(vP.z, vP.x);
   float bands = 0.5 + 0.5 * sin(ang * 26.0 + vP.y * 0.22 - uT * 1.6);
   float wisps = 0.5 + 0.5 * sin(ang * 9.0 - vP.y * 0.12 + uT * 0.9);
   float a = (0.30 + 0.30 * bands * wisps) * (1.0 - h * 0.55);
+  // far wall = a faint haze (it used to paint the whole sky purple from the middle of the map);
+  // it only turns solid as you walk up to it
+  a *= mix(1.0, 0.16, smoothstep(14.0, 70.0, distance(vW, cameraPosition)));
   gl_FragColor = vec4(vec3(0.55, 0.20, 0.95) * (0.8 + 0.5 * bands), a);
 }`;
 

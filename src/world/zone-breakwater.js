@@ -76,6 +76,8 @@ const GAP2 = [[-36, -25.7], [-22.3, 22.3], [25.7, 36]];
 
 /* ------------------------------------------------------------ LAYOUT */
 export const LAYOUT = {
+  ivyScale: 0.15,   // working port / plant, not an overgrown ruin
+
   // bright Mediterranean noon: warm high sun, azure haze, far sea glitter
   mood: {
     fogColor: 0xcfe0ea,
@@ -479,7 +481,7 @@ export const LAYOUT = {
 };
 
 /** every CONFIG key this zone replaces (applyZone merges mood/props/zombies) */
-export const KEYS = ['mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
+export const KEYS = ['ivyScale', 'mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
   'props', 'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'brokenSlabs', 'fallenLog',
   'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires', 'portFires', 'wetGround',
   'burntCars', 'rubbleSpots', 'scatteredBricks', 'ammoPickups', 'zombies', 'containers',
