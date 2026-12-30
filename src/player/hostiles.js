@@ -358,6 +358,7 @@ export class Hostiles {
       if (dy > 1.15) return false;                       // ~132° cone
     }
     if (this._losBlocked(this._v.set(s.pos.x, 1.4, s.pos.z), this._v2.set(p.x, 1.5, p.z))) return false;
+    if (this.game.smokeBlocks?.(s.pos.x, s.pos.z, p.x, p.z)) return false;   // smoke grenade between us
     // real line of sight (walls, buildings, containers), refreshed ~3x a second per soldier
     const nowMs = performance.now();
     if (s._losAt === undefined || nowMs - s._losAt > 300 || d < 10) {   // real clock; always fresh when close
@@ -680,6 +681,7 @@ export class Hostiles {
           s._fireLosT = 0.3;
           const tp = s.target === 'player' ? p : s.target.pos;
           s._fireLosOk = this.game.canReach(s.pos.x, 1.5, s.pos.z, this._v3.set(tp.x, 1.4, tp.z));
+          if (s._fireLosOk && this.game.smokeBlocks?.(s.pos.x, s.pos.z, tp.x, tp.z)) s._fireLosOk = false;   // blind fire into the smoke
         }
       }
       if (s.target && s.shotCd <= 0 && s.reloadT <= 0 && s.mag > 0) {

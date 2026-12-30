@@ -36,13 +36,13 @@ export function controlRows(touch) {
   const rows = touch ? [
     ['L STICK', 'Move'], ['RIGHT SIDE', 'Look'], ['FIRE', 'Shoot'],
     ['AIM', 'Zoom / scope'], ['R', 'Reload'], ['LOCK', 'Lock on zombie'],
-    ['SWAP', 'Switch weapon'], ['USE', 'Truck in / out'], ['NADE', 'Frag grenade']
+    ['SWAP', 'Switch weapon'], ['USE', 'Truck in / out'], ['NADE', 'Throw grenade (hold = switch frag / smoke / fire)']
   ] : [
     ['WASD', 'Move'], ['MOUSE', 'Look'], ['LMB / RMB', 'Fire / Aim'], ['R', 'Reload'],
     ['Q', 'Lock on zombie'], ['1-4', 'Weapons'], ['E', 'Truck in / out'],
     ['SHIFT', 'RUN on/off'], ['T', 'Energy shield ON/OFF'],
     ['CTRL', 'Crouch'], ['C', 'Slide'], ['SPACE', 'Jump'],
-    ['H', 'Medkit'], ['G', 'Frag grenade'],
+    ['H', 'Medkit'], ['G', 'Throw grenade'], ['Y', 'Switch frag / smoke / incendiary'],
     // Xbox / standard gamepad (src/player/gamepad.js)
     ['PAD STICKS', 'L move · R look'], ['PAD RT / LT', 'Fire / Aim'], ['PAD A / B', 'Jump / Crouch'],
     ['PAD X / Y', 'Reload / Swap gun'], ['PAD LB / RB', 'Lock on / Grenade'],

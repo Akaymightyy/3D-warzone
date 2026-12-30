@@ -19,10 +19,10 @@ const TIERS = {
 };
 const POOL = {
   common: [
-    { label: 'AMMO +40', ammo: 40 }, { label: 'BASIC MEDKIT', kit: 'basic' }, { label: 'FRAG GRENADE', kit: 'gren' }
+    { label: 'AMMO +40', ammo: 40 }, { label: 'BASIC MEDKIT', kit: 'basic' }, { label: 'FRAG GRENADE', kit: 'gren' }, { label: 'SMOKE GRENADE', kit: 'smoke' }
   ],
   rare: [
-    { label: 'ADVANCED MEDKIT', kit: 'advanced' }, { label: 'KEVLAR +50', armor: 50 }, { label: 'AMMO +90', ammo: 90 }, { label: 'FRAG GRENADE x2', kit: 'gren', n: 2 }
+    { label: 'ADVANCED MEDKIT', kit: 'advanced' }, { label: 'KEVLAR +50', armor: 50 }, { label: 'AMMO +90', ammo: 90 }, { label: 'FRAG GRENADE x2', kit: 'gren', n: 2 }, { label: 'INCENDIARY GRENADE', kit: 'fire' }
   ],
   legend: [
     { label: 'EMERGENCY MEDKIT', kit: 'emergency' }, { label: 'KEVLAR VEST +100', armor: 100 }, { label: 'AMMO +160', ammo: 160 }
@@ -156,6 +156,8 @@ export class Loot {
       cell('ADV. MEDKIT', s.advanced, '+60 HP', s.advanced ? 'on' : '') +
       cell('EMERGENCY KIT', s.emergency, '+100 HP', s.emergency ? 'on' : '') +
       cell('FRAG GRENADE', s.gren, 'max 4', s.gren ? 'on' : '') +
+      cell('SMOKE GRENADE', s.smoke, 'max 3', s.smoke ? 'on' : '') +
+      cell('INCENDIARY', s.fire, 'max 3', s.fire ? 'on' : '') +
       cell('KEVLAR', Math.round(this.game.armor || s.armor || 0) + '%', 'soaks 60%', (this.game.armor || s.armor) ? 'on' : '') +
       cell('AMMO RESERVE', w?.reserve ?? '–', (w?.def?.name || '').toString().slice(0, 14), 'on') +
       cell('CREDITS', s.credits, '', '');

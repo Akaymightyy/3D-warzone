@@ -1,10 +1,13 @@
 /**
- * FRAG GRENADES — pooled throwables (G key / NADE touch button).
+ * GRENADES — pooled throwables (G key / NADE touch button): FRAG, SMOKE, INCENDIARY.
+ * Type cycles with Y (desktop) or a long-press on the NADE button (touch).
  * Arc physics with one bounce, 2.2 s fuse, blast reuses the weapon's
  * explosion FX + co-op-aware zombie damage routing (game.zombieDamage).
  * The grenade COUNT lives in the supplies wallet — bought in the ARMOURY.
  */
 import * as THREE from 'three';
+import { THROWABLES } from './supplies.js';
+import { createFieldEffects } from './smokefire.js';
 
 const MAX = 4;
 const FUSE = 2.2;
@@ -12,9 +15,17 @@ const SPEED = 13;
 const UP_KICK = 3.6;
 const GRAVITY = 12;
 const BOUNCE_DAMP = 0.42;
+const TYPES = ['gren', 'smoke', 'fire'];
+const LABEL = { gren: 'NADE', smoke: 'SMOKE', fire: 'FIRE' };
+const FUSE_BY = { gren: FUSE, smoke: 1.5, fire: 1.5 };
+const BODY = { gren: 0x465233, smoke: 0x9aa1a6, fire: 0x9a2f1e };
+const LONG_PRESS_MS = 450;
 
 export function createGrenades({ game, camera, controls, audio, hud, weapon, supplies }) {
   const root = camera.parent;          // same space the rockets live in
+  const fx = createFieldEffects({ game, root, audio });
+  game.smokeBlocks = fx.smokeBlocks;   // read by hostiles.js (sight + aimed fire)
+  let type = 'gren';
 
   // pool: small olive sphere + darker band
   const pool = [];
@@ -45,14 +56,39 @@ export function createGrenades({ game, camera, controls, audio, hud, weapon, sup
     btn.className = 'btn gren';
     btn.textContent = 'NADE 0';
     fireBtn.parentElement.appendChild(btn);
-    btn.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); tryThrow(); }, { passive: false });
-    btn.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); tryThrow(); });
+    // tap = throw the selected type, hold = switch type (frag > smoke > fire)
+    let pressT = null, longDone = false;
+    const down = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      longDone = false;
+      clearTimeout(pressT);
+      pressT = setTimeout(() => { longDone = true; cycle(); }, LONG_PRESS_MS);
+    };
+    const up = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (pressT == null) return;
+      clearTimeout(pressT); pressT = null;
+      if (!longDone) tryThrow();
+    };
+    btn.addEventListener('touchstart', down, { passive: false });
+    btn.addEventListener('touchend', up, { passive: false });
+    btn.addEventListener('touchcancel', () => { clearTimeout(pressT); pressT = null; });
+    btn.addEventListener('mousedown', down);
+    btn.addEventListener('mouseup', up);
+    btn.addEventListener('mouseleave', () => { clearTimeout(pressT); pressT = null; });
   }
 
   const refresh = () => {
-    const n = supplies?.grenades ?? 0;
-    if (btn && btn.textContent !== `NADE ${n}`) btn.textContent = `NADE ${n}`;
+    const n = supplies?.throwCount?.(type) ?? 0;
+    const text = `${LABEL[type]} ${n}`;
+    if (btn && btn.textContent !== text) btn.textContent = text;
   };
+  function cycle() {
+    type = TYPES[(TYPES.indexOf(type) + 1) % TYPES.length];
+    refresh();
+    hud.notify(`THROWABLE: ${THROWABLES[type].name}`);
+    audio.pickupBlip?.();
+  }
   supplies.onGren = refresh;
   refresh();
 
@@ -62,15 +98,17 @@ export function createGrenades({ game, camera, controls, audio, hud, weapon, sup
   function tryThrow() {
     if (!game || game.dead || game.paused || game.mode === 'drive') return;
     if (hud.el.start && !hud.el.start.classList.contains('hidden')) return;   // menu open
-    if (!supplies?.useGrenade()) { hud.notify('NO GRENADES — BUY IN THE STORE'); return; }
+    if (!supplies?.useThrowable(type)) { hud.notify(`NO ${THROWABLES[type].name}S — BUY IN THE STORE`); return; }
     const g = pool.find((x) => !x.active) || pool[0];
+    g.type = type;
+    g.obj.material.color.setHex(BODY[type]);
     const dir = new THREE.Vector3();
     camera.getWorldDirection(dir);
     const start = camera.localToWorld(new THREE.Vector3(0.18, -0.12, -0.3));
     g.obj.position.copy(start);
     g.vel.copy(dir).multiplyScalar(SPEED);
     g.vel.y += UP_KICK;
-    g.fuse = FUSE;
+    g.fuse = FUSE_BY[type];
     g.bounces = 0;
     g.active = true;
     g.obj.visible = true;
@@ -82,11 +120,14 @@ export function createGrenades({ game, camera, controls, audio, hud, weapon, sup
     g.active = false;
     g.obj.visible = false;
     const p = g.obj.position.clone();
+    if (g.type === 'smoke') { fx.spawnSmoke(p); return; }
+    if (g.type === 'fire') { fx.spawnFire(p); return; }
     weapon.explodeAt(p, 180, 5.2);
     game.onGunshot?.();          // the blast wakes the horde
   }
 
   function update(dt) {
+    fx.update(dt);
     for (const g of pool) {
       if (!g.active) continue;
       g.fuse -= dt;
@@ -122,7 +163,7 @@ export function createGrenades({ game, camera, controls, audio, hud, weapon, sup
           g.bounces++;
           g.vel.x *= BOUNCE_DAMP; g.vel.z *= BOUNCE_DAMP;
           audio.hitThud();
-        } else if (g.fuse < FUSE - 0.35) {
+        } else if (g.fuse < (FUSE_BY[g.type] || FUSE) - 0.35) {
           g.vel.set(0, 0, 0);   // resting
         }
       }
@@ -131,14 +172,15 @@ export function createGrenades({ game, camera, controls, audio, hud, weapon, sup
 
   function reset() {
     for (const g of pool) { g.active = false; g.obj.visible = false; }
+    fx.reset();
     refresh();
   }
 
   addEventListener('keydown', (e) => {
-    if (e.code !== 'KeyG' || e.repeat) return;
+    if ((e.code !== 'KeyG' && e.code !== 'KeyY') || e.repeat) return;
     if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
-    tryThrow();
+    if (e.code === 'KeyY') cycle(); else tryThrow();
   });
 
-  return { update, throwOne: tryThrow, reset, refresh, max: MAX };
+  return { update, throwOne: tryThrow, cycle, reset, refresh, fx, max: MAX, get type() { return type; } };
 }

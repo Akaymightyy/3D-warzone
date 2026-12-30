@@ -12,10 +12,16 @@ export const KITS = [
 const COOLDOWN = 8;
 export const GRENADE_MAX = 4;
 const GRENADE_PRICE = 150;
+// throwables: frag is the original; smoke + incendiary ride the same NADE button
+export const THROWABLES = {
+  gren: { name: 'FRAG GRENADE', max: GRENADE_MAX, price: GRENADE_PRICE, sub: 'AoE BLAST' },
+  smoke: { name: 'SMOKE GRENADE', max: 3, price: 120, sub: 'BLOCKS ENEMY SIGHT' },
+  fire: { name: 'INCENDIARY GRENADE', max: 3, price: 180, sub: 'BURNS AN AREA' }
+};
 const PLATE_PRICE = 350;   // KEVLAR: refills the vest to 100
 
 export function createSupplies({ game, hud, audio, menus }) {
-  let s = { credits: 200, basic: 1, advanced: 0, emergency: 0, gren: 2, armor: 0 };
+  let s = { credits: 200, basic: 1, advanced: 0, emergency: 0, gren: 2, smoke: 1, fire: 1, armor: 0 };
   try { s = { ...s, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* first run */ }
   const save = (cloud = true) => {
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ }
@@ -68,8 +74,9 @@ export function createSupplies({ game, hud, audio, menus }) {
     }).join('');
     const kitRows = KITS.map((k) =>
       card(`data-id="${k.id}"`, `${k.name} +${k.heal} HP`, `${k.price} CREDITS &middot; OWNED ${s[k.id]}/${k.max}`, s.credits < k.price || s[k.id] >= k.max)).join('');
-    const grenRow = card(`data-gren="1"`, 'FRAG GRENADE &mdash; AoE BLAST',
-      `${GRENADE_PRICE} CREDITS &middot; OWNED ${s.gren}/${GRENADE_MAX}`, s.credits < GRENADE_PRICE || s.gren >= GRENADE_MAX);
+    const grenRow = Object.entries(THROWABLES).map(([id, th]) =>
+      card(`data-gren="${id}"`, `${th.name} &mdash; ${th.sub}`,
+        `${th.price} CREDITS &middot; OWNED ${s[id]}/${th.max}`, s.credits < th.price || s[id] >= th.max)).join('');
     const plateRow = card(`data-plate="1"`, 'KEVLAR PLATE &mdash; SOAKS 60% DAMAGE',
       s.armor >= 100 ? 'VEST FULL &#10003;' : `${PLATE_PRICE} CREDITS &middot; ARMOR ${Math.round(s.armor)}/100`,
       s.credits < PLATE_PRICE || s.armor >= 100);
@@ -93,13 +100,15 @@ export function createSupplies({ game, hud, audio, menus }) {
       plateHook?.();
       return;
     }
-    // frag grenade refill
+    // throwable refill (frag / smoke / incendiary)
     if (card.dataset.gren != null) {
-      if (s.credits < GRENADE_PRICE || s.gren >= GRENADE_MAX) return;
-      s.credits -= GRENADE_PRICE; s.gren++;
+      const id = THROWABLES[card.dataset.gren] ? card.dataset.gren : 'gren';
+      const th = THROWABLES[id];
+      if (s.credits < th.price || s[id] >= th.max) return;
+      s.credits -= th.price; s[id]++;
       save(); drawShop(); draw();
       grenHook?.(); audio.pickupBlip();
-      hud.notify('FRAG GRENADE PICKED UP');
+      hud.notify(`${th.name} PICKED UP`);
       return;
     }
     // weapon unlock
@@ -166,23 +175,26 @@ export function createSupplies({ game, hud, audio, menus }) {
     earn(n) { s.credits += n; save(); },
     /** loot: add medkits / grenades up to their caps; returns how many were really added */
     give(id, n = 1) {
-      const cap = id === 'gren' ? GRENADE_MAX : (KITS.find((k) => k.id === id)?.max ?? 0);
+      const cap = THROWABLES[id]?.max ?? (KITS.find((k) => k.id === id)?.max ?? 0);
       const add = Math.max(0, Math.min(n, cap - (s[id] || 0)));
       if (!add) return 0;
       s[id] = (s[id] || 0) + add; save(); draw();
-      if (id === 'gren') grenHook?.();
+      if (THROWABLES[id]) grenHook?.();
       return add;
     },
     /** backpack readout */
-    snapshot() { return { basic: s.basic, advanced: s.advanced, emergency: s.emergency, gren: s.gren, armor: s.armor, credits: s.credits }; },
+    snapshot() { return { basic: s.basic, advanced: s.advanced, emergency: s.emergency, gren: s.gren, smoke: s.smoke, fire: s.fire, armor: s.armor, credits: s.credits }; },
     get credits() { return s.credits; },
     spend(n) { if (s.credits < n) return false; s.credits -= n; save(); return true; },
     /* ---- frag grenades (physics live in grenades.js; the count lives here) */
     get grenades() { return s.gren; },
     set onGren(fn) { grenHook = fn; },
-    useGrenade() {
-      if (s.gren <= 0) return false;
-      s.gren--; save(); grenHook?.();
+    useGrenade() { return this.useThrowable('gren'); },
+    /** count of one throwable type: 'gren' | 'smoke' | 'fire' */
+    throwCount(type) { return THROWABLES[type] ? (s[type] || 0) : 0; },
+    useThrowable(type) {
+      if (!THROWABLES[type] || (s[type] || 0) <= 0) return false;
+      s[type]--; save(); grenHook?.();
       return true;
     },
     /* ---- kevlar: main.js reads armor at boot and reports soaked damage back */
