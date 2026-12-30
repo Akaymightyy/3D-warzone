@@ -419,7 +419,11 @@ export class ActorAnim {
     // around the tube — the re-seater must stand down for them or it yanks the
     // support hand off the baked fire/reload pose. Locomotion/idle keep the
     // per-frame seat so the left hand rides the tube while walking/running.
-    const rpgBaked = this.cls === 'rpg' && /^rpg_(aim|shoot|reload|kneel)/.test(raw);
+    // kneel stays OUT of the stand-down list: the baked clip kneels the legs
+    // but its hand placement does not match the posed launcher — with the
+    // re-seater active the arms stay gripped on the tube while kneeling
+    // (measured live: hand-gun gaps 0.69/0.39 m floating -> 0.03/0.23 gripped)
+    const rpgBaked = this.cls === 'rpg' && /^rpg_(aim|shoot|reload)/.test(raw);
     if (this._uFlinch > 0) { this._uFlinch -= dt; if (this._uT <= 0) this._uFlinch = 0; }
     const target = ARMS_OWN.has(raw) || this._uFlinch > 0 || rpgBaked ? 0 : 1;
     if (this.armIKW !== target) {
