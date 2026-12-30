@@ -429,7 +429,12 @@ export class ActorAnim {
     // (measured live: hand-gun gaps 0.69/0.39 m floating -> 0.03/0.23 gripped)
     const rpgBaked = this.cls === 'rpg' && /^rpg_(aim|shoot|reload)/.test(raw);
     if (this._uFlinch > 0) { this._uFlinch -= dt; if (this._uT <= 0) this._uFlinch = 0; }
-    const target = ARMS_OWN.has(raw) || this._uFlinch > 0 || rpgBaked ? 0 : 1;
+    // every baked reload variant owns the arms (reload / reload2 / reload3 and
+    // their pistol_ class forms): the mag-out -> pouch -> seat choreography is
+    // IN the clip, and the per-frame re-seater used to flatten those hands back
+    // onto the grip (s_pistol_reload2/3 played but never actually reloaded)
+    const reloadOwn = /^(pistol_)?reload/.test(raw);
+    const target = ARMS_OWN.has(raw) || reloadOwn || this._uFlinch > 0 || rpgBaked ? 0 : 1;
     if (this.armIKW !== target) {
       this.armIKW += (target - this.armIKW) * Math.min(1, dt * (target === 0 ? 13 : 8));
       if (Math.abs(this.armIKW - target) < 0.02) this.armIKW = target;
