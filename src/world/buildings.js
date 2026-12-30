@@ -11,6 +11,8 @@ import { pbr } from './pbr.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { facadeTexture, concreteTexture } from './textures.js';
+import { buildArchBuilding } from './archbuildings.js';
+import { distantFacadeTexture } from './archkit.js';
 
 function mulberry(seed) {
   let t = seed >>> 0;
@@ -29,6 +31,9 @@ const BRICK_PALETTES = [
 export function buildBuildings(scene, shootables, obstacles = []) {
   const solid = (x, z, w, d) => obstacles.push({ rect: [x - w / 2, z - d / 2, x + w / 2, z + d / 2] });
   for (const b of CONFIG.buildings) {
+    // arch pass: constructed facades for the polished zones (footprint,
+    // position and obstacle rect stay exactly the spec's)
+    if (b.arch) { buildArchBuilding(scene, shootables, b); continue; }
     const rand = mulberry(b.seed);
     const g = new THREE.Group();
     g.position.set(b.x, 0, b.z);
@@ -197,10 +202,33 @@ export function buildBuildings(scene, shootables, obstacles = []) {
     g.translate(x, h / 2, z);
     skGeos.push(g);
     solid(x, z, w, d);
+    // stepped rooftop masses so the skyline never reads as raw slabs:
+    // machine-room block + staggered upper volume + occasional mast
+    if (sr() < 0.8) {
+      const mw = w * (0.32 + sr() * 0.2), mh = 1.6 + sr() * 2.6;
+      const mg = new THREE.BoxGeometry(mw, mh, d * (0.3 + sr() * 0.2));
+      mg.translate(x + (sr() - 0.5) * w * 0.3, h + mh / 2, z + (sr() - 0.5) * d * 0.3);
+      skGeos.push(mg);
+    }
+    if (sr() < 0.55) {
+      const sw = w * 0.7, sh = h * (0.14 + sr() * 0.16);
+      const sg = new THREE.BoxGeometry(sw, sh, d * 0.72);
+      sg.translate(x + (sr() - 0.5) * 2, h + sh / 2, z + (sr() - 0.5) * 2);
+      skGeos.push(sg);
+    }
+    if (sr() < 0.4) {
+      const ah = 3 + sr() * 6;
+      const ag = new THREE.CylinderGeometry(0.18, 0.28, ah, 5);
+      ag.translate(x + (sr() - 0.5) * w * 0.5, h + ah / 2, z + (sr() - 0.5) * d * 0.5);
+      skGeos.push(ag);
+    }
   }
+  const ringTex = distantFacadeTexture('#' + (RG.color ?? 0x7b8288).toString(16).padStart(6, '0'), (RG.seed ?? 1234) % 7);
+  ringTex.repeat.set(2, 3);
+  ringTex.needsUpdate = true;
   const skyline = new THREE.Mesh(
     mergeGeometries(skGeos),
-    new THREE.MeshStandardMaterial({ color: RG.color ?? 0x7b8288, roughness: 1 })
+    new THREE.MeshStandardMaterial({ map: ringTex, roughness: 0.95 })
   );
   scene.add(skyline);
 

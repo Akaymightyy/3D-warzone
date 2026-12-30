@@ -32,6 +32,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { containerVariants } from './containers.js';
 import { addSurface, addRamp, addStairLink } from './heights.js';
 import { CONFIG } from '../config.js';
+import { pbr } from './pbr.js';
+import { MATS, detail, merged, truss, roofPack, signPanel, ladder as akLadder } from './archkit.js';
 
 /* ---------------------------------------------------- container helpers */
 const C = (x, z, rotY = 0, variant = 0, extra = {}) => ({ position: [x, 0, z], rotY, variant, ...extra });
@@ -77,7 +79,7 @@ export const LAYOUT = {
   // bright Mediterranean noon: warm high sun, azure haze, far sea glitter
   mood: {
     fogColor: 0xcfe0ea,
-    fogDensity: 0.0028,
+    fogDensity: 0.0034,
     skyTop: '#3a76b5',
     skyMid: '#7fb2d8',
     skyHorizon: '#dce8ea',
@@ -140,27 +142,31 @@ export const LAYOUT = {
   spawn: { position: [0, 40], yaw: 0, pitch: 0 },
 
   // Mediterranean town row along the town edge + south row past the plaza
+  // (arch pass: constructed plaster facades, shuttered windows, hip roofs)
   buildings: [
-    { x: -101, z: -96, w: 9, d: 8, h: 7.4, floors: 2, seed: 111, rotY: 0 },
-    { x: -101, z: -80, w: 9, d: 8, h: 10.2, floors: 3, seed: 112, rotY: 0 },
-    { x: -101, z: -64, w: 9, d: 8, h: 7.8, floors: 2, seed: 113, rotY: 0 },
-    { x: -101, z: -48, w: 9, d: 8, h: 9.6, floors: 3, seed: 114, rotY: 0 },
-    { x: -101, z: -32, w: 9, d: 8, h: 7.2, floors: 2, seed: 115, rotY: 0 },
-    { x: -101, z: -16, w: 9, d: 8, h: 8.4, floors: 2, seed: 116, rotY: 0 },
-    { x: -101, z: 0,   w: 9, d: 8, h: 9.8, floors: 3, seed: 117, rotY: 0 },
-    { x: -16, z: 44, w: 10, d: 8, h: 10.0, floors: 3, seed: 118, rotY: Math.PI / 2 },
-    { x: 34, z: 44, w: 9, d: 8, h: 7.6, floors: 2, seed: 119, rotY: Math.PI / 2 }
+    { x: -101, z: -96, w: 9, d: 8, h: 7.4, floors: 2, seed: 111, rotY: 0, arch: true, style: 'med' },
+    { x: -101, z: -80, w: 9, d: 8, h: 10.2, floors: 3, seed: 112, rotY: 0, arch: true, style: 'med' },
+    { x: -101, z: -64, w: 9, d: 8, h: 7.8, floors: 2, seed: 113, rotY: 0, arch: true, style: 'med' },
+    { x: -101, z: -48, w: 9, d: 8, h: 9.6, floors: 3, seed: 114, rotY: 0, arch: true, style: 'med' },
+    { x: -101, z: -32, w: 9, d: 8, h: 7.2, floors: 2, seed: 115, rotY: 0, arch: true, style: 'med' },
+    { x: -101, z: -16, w: 9, d: 8, h: 8.4, floors: 2, seed: 116, rotY: 0, arch: true, style: 'med' },
+    { x: -101, z: 0,   w: 9, d: 8, h: 9.8, floors: 3, seed: 117, rotY: 0, arch: true, style: 'med' },
+    { x: -16, z: 44, w: 10, d: 8, h: 10.0, floors: 3, seed: 118, rotY: Math.PI / 2, arch: true, style: 'med' },
+    { x: 34, z: 44, w: 9, d: 8, h: 7.6, floors: 2, seed: 119, rotY: Math.PI / 2, arch: true, style: 'med' }
   ],
 
   // climbable structures kit (structures.js): warehouses with mezzanines,
   // customs hall, port control tower, coastal bunkers, quay watchtowers,
   // and a catwalk linking PORT-01's roof into the yard
   structureStyle: 'industrial',
+  structureDetail: true,
   structures: [
     // PORT-01: the landmark blue-gated main warehouse, enterable, mezzanine
-    { kind: 'hangar', x: -70, z: -64, w: 26, d: 15, fh: 7.0, mezY: 3.5, mezDepth: 4.2 },
+    { kind: 'hangar', x: -70, z: -64, w: 26, d: 15, fh: 7.0, mezY: 3.5, mezDepth: 4.2,
+      sign: 'PORT-01', signSub: 'MAIN WAREHOUSE' },
     // stevedore store, second big enterable hall
-    { kind: 'hangar', x: -92, z: -14, w: 22, d: 13, fh: 6.4, mezY: 3.2, mezDepth: 4.0 },
+    { kind: 'hangar', x: -92, z: -14, w: 22, d: 13, fh: 6.4, mezY: 3.2, mezDepth: 4.0,
+      sign: 'STEVEDORE STORE', signSub: 'BERTH 2 SUPPLY' },
     // customs depot hall (burning) — partitions inside
     { kind: 'hall', x: -88, z: -96, w: 18, d: 9, fh: 3.4,
       doors: [{ side: 'S' }, { side: 'E', at: 6.2, w: 1.8 }],
@@ -195,9 +201,9 @@ export const LAYOUT = {
   // enterable port offices (houses kit): gatehouse on the plaza, stevedore
   // office by the loading bays, mole office on the north apron
   openHouses: [
-    { x: 26, z: 36, w: 9, d: 7, face: 'W', seedName: 'GATEHOUSE' },
-    { x: -50, z: 8, w: 9, d: 7, face: 'E', seedName: 'STEVEDORE OFFICE' },
-    { x: -20, z: -116, w: 9, d: 7, face: 'S', seedName: 'MOLE OFFICE' }
+    { x: 26, z: 36, w: 9, d: 7, face: 'W', seedName: 'GATEHOUSE', style: 'med' },
+    { x: -50, z: 8, w: 9, d: 7, face: 'E', seedName: 'STEVEDORE OFFICE', style: 'med' },
+    { x: -20, z: -116, w: 9, d: 7, face: 'S', seedName: 'MOLE OFFICE', style: 'med' }
   ],
 
   trees: [
@@ -477,7 +483,7 @@ export const KEYS = ['mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spaw
   'props', 'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'brokenSlabs', 'fallenLog',
   'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires', 'portFires', 'wetGround',
   'burntCars', 'rubbleSpots', 'scatteredBricks', 'ammoPickups', 'zombies', 'containers',
-  'containerStairs', 'portProps', 'portFx', 'structures', 'structureProps', 'structureStyle', 'hmmwvSpots'];
+  'containerStairs', 'portProps', 'portFx', 'structures', 'structureProps', 'structureStyle', 'structureDetail', 'hmmwvSpots'];
 
 /* ================================================================ extras
    Everything the shared builders don't cover: the sea, quay wall and
@@ -555,27 +561,50 @@ function buildSea(scene) {
 /* ------------------------------------------------------ quay + mooring */
 function buildQuay(scene, shootables, obstacles) {
   const g = new THREE.Group();
-  const conc = std({ color: 0xa8a294, roughness: 0.94 });
-  const concDark = std({ color: 0x8f8a7d, roughness: 0.95 });
+  const M = MATS;
+  const conc = pbr(std({ color: 0xa8a294, roughness: 0.94 }), 'wall', 2, 2);
+  const concDark = pbr(std({ color: 0x8f8a7d, roughness: 0.95 }), 'wall', 2, 2);
   const rubber = std({ color: 0x1d1d1f, roughness: 0.9 });
+  const steelM = M.galv();
 
   // quay wall along the water edge (x 58.9..62.1), face east
   const wall = solid(new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.4, 152), conc), shootables);
   wall.position.set(60.5, -2.12, -45);
   g.add(wall);
+  // coping stones (light-catching edge) + weep holes
+  for (const cx2 of [59.15, 61.85]) {
+    const cope = solid(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.28, 152), concDark), shootables);
+    cope.position.set(cx2, 0.02, -45);
+    g.add(cope);
+  }
   // fenders (dark rubber) every 12 m + mooring bollards + ladders
   for (let z = -108; z <= 22; z += 12) {
     const f = solid(new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.15, 2.6), rubber), shootables);
     f.position.set(59.0, -1.05, z + 6);
     g.add(f);
+    // fender panel bolts
+    for (const bz of [-0.8, 0.8]) {
+      detail(scene, shootables, new THREE.CylinderGeometry(0.06, 0.06, 0.1, 6), steelM, 59.28, -0.9, z + 6 + bz, { shadow: false, shoot: false });
+    }
     const b = solid(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.85, 10), concDark), shootables);
     b.position.set(58.55, 0.42, z);
     g.add(b);
+    // bollard horn + base ring
+    detail(scene, shootables, new THREE.CylinderGeometry(0.14, 0.2, 0.62, 8), M.blackIron(), 58.55, 0.62, z, { shadow: false });
+    detail(scene, shootables, new THREE.CylinderGeometry(0.45, 0.45, 0.12, 10), concDark, 58.55, 0.06, z, { shadow: false, shoot: false });
     obstacles.push({ x: 58.55, z, r: 0.42 });
     if (z % 24 === 0) {
       const lad = solid(new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.6, 0.7), std({ color: 0x5d6355, metalness: 0.5, roughness: 0.6 })), shootables);
       lad.position.set(59.0, -1.5, z + 3);
       g.add(lad);
+      // ladder rungs
+      for (let i = 0; i < 10; i++) {
+        detail(scene, shootables, new THREE.BoxGeometry(0.5, 0.05, 0.05), steelM, 59.05, -2.9 + i * 0.36, z + 3, { shadow: false, shoot: false });
+      }
+    }
+    // mooring cleats between the bollards
+    if (z % 24 === 12) {
+      detail(scene, shootables, new THREE.BoxGeometry(0.28, 0.12, 0.14), M.blackIron(), 58.6, 0.1, z + 6, { shadow: false, shoot: false });
     }
   }
   // quay edge hazard stripes + crane rail beams
@@ -589,6 +618,12 @@ function buildQuay(scene, shootables, obstacles) {
     const rail = solid(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.22, 150), railMat), shootables);
     rail.position.set(rx, 0.08, -42);
     g.add(rail);
+    // rail trough (dark strip under each rail)
+    const trough = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 150),
+      new THREE.MeshBasicMaterial({ color: 0x35322d, transparent: true, opacity: 0.55, depthWrite: false }));
+    trough.rotation.x = -Math.PI / 2;
+    trough.position.set(rx, 0.011, -42);
+    g.add(trough);
   }
   // solid barrier along the wall line: players never wade into the basin
   obstacles.push({ rect: [58.55, -121, 61.5, 24] });
@@ -599,20 +634,24 @@ function buildQuay(scene, shootables, obstacles) {
 /* --------------------------------------------------- SEA GUARDIAN ship */
 function buildShip(scene, shootables, obstacles) {
   const g = new THREE.Group();
+  const M = MATS;
   const hullPaint = std({ color: 0x35485e, roughness: 0.62, metalness: 0.28 });
   const oxide = std({ color: 0x7a3b2e, roughness: 0.7, metalness: 0.2 });
   const white = std({ color: 0xe8e6df, roughness: 0.6 });
   const deckMat = std({ color: 0x6d685c, roughness: 0.92 });
+  const glassM = M.glass();
+  const steelM = M.galv();
+  const redM = M.oxide();
 
   // hull: plan-shape extrusion — bow at -Z (north)
-  const s = new THREE.Shape();
-  s.moveTo(-7.8, -44); s.lineTo(-8.5, -28); s.lineTo(-8.5, 22);
-  s.quadraticCurveTo(-8.5, 34, -4.2, 41);
-  s.quadraticCurveTo(-1.6, 44.6, 0, 46);
-  s.quadraticCurveTo(1.6, 44.6, 4.2, 41);
-  s.quadraticCurveTo(8.5, 34, 8.5, 22);
-  s.lineTo(8.5, -28); s.lineTo(7.8, -44); s.lineTo(-7.8, -44);
-  const hullGeo = new THREE.ExtrudeGeometry(s, { depth: 9.6, bevelEnabled: false });
+  const s2 = new THREE.Shape();
+  s2.moveTo(-7.8, -44); s2.lineTo(-8.5, -28); s2.lineTo(-8.5, 22);
+  s2.quadraticCurveTo(-8.5, 34, -4.2, 41);
+  s2.quadraticCurveTo(-1.6, 44.6, 0, 46);
+  s2.quadraticCurveTo(1.6, 44.6, 4.2, 41);
+  s2.quadraticCurveTo(8.5, 34, 8.5, 22);
+  s2.lineTo(8.5, -28); s2.lineTo(7.8, -44); s2.lineTo(-7.8, -44);
+  const hullGeo = new THREE.ExtrudeGeometry(s2, { depth: 9.6, bevelEnabled: false });
   hullGeo.rotateX(-Math.PI / 2);
   const hull = solid(new THREE.Mesh(hullGeo, hullPaint), shootables);
   hull.position.y = -3.4;
@@ -626,41 +665,167 @@ function buildShip(scene, shootables, obstacles) {
   deck.position.set(0, 6.3, 0);
   g.add(deck);
 
-  // deck cargo: container clones arrive async (below)
-  // hatches
+  // hull portholes + loading marks (visual rows on both sides)
+  const portGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.12, 10);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 11; i++) {
+      const pz = -41 + i * 7.0;
+      detail(scene, shootables, portGeo, glassM, side * 8.52, 3.4, pz, { rz: Math.PI / 2, shadow: false });
+      if (i % 2 === 0) detail(scene, shootables, portGeo, glassM, side * 8.52, 4.8, pz + 3.2, { rz: Math.PI / 2, shadow: false });
+    }
+    // deck-line weld seams running the length of the hull
+    for (const sy of [2.6, 4.2, 5.7]) {
+      detail(scene, shootables, new THREE.BoxGeometry(0.05, 0.07, 86), white, side * 8.54, sy, -6, { shadow: false, shoot: false });
+    }
+    // rust streak decals running down from the seams
+    for (const sz of [-38, -26, -10, 6, 18]) {
+      const rk = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 2.6 + (sz % 3)),
+        new THREE.MeshBasicMaterial({ color: 0x5e3a28, transparent: true, opacity: 0.42, depthWrite: false }));
+      rk.position.set(side * 8.55, 3.1, sz);
+      rk.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+      scene.add(rk);
+    }
+    // draft marks near the bow
+    for (let i = 0; i < 5; i++) {
+      detail(scene, shootables, new THREE.BoxGeometry(0.06, 0.14, 0.9), white,
+        side * 8.53, -1.4 + i * 0.5, -38, { shadow: false, shoot: false });
+    }
+  }
+
+  // hatches with coaming ribs + tarpaulin covers
   for (const hz of [-30, -12, 6, 24]) {
     const h = solid(new THREE.Mesh(new THREE.BoxGeometry(11, 0.3, 14), std({ color: 0x4c473f, roughness: 0.95 })), shootables);
     h.position.set(0, 6.55, hz);
     g.add(h);
+    // raised coaming
+    const coam = solid(new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.5, 14.4), std({ color: 0x3a362f, roughness: 0.9 })), shootables);
+    coam.position.set(0, 6.35, hz);
+    g.add(coam);
+    // cleat lugs around the coaming
+    for (let i = 0; i < 6; i++) {
+      detail(scene, shootables, new THREE.BoxGeometry(0.18, 0.18, 0.3), M.blackIron(),
+        (i % 2 ? 1 : -1) * 5.5, 6.75, hz - 5 + (i >> 1) * 5, { shadow: false, shoot: false });
+    }
   }
-  // bridge castle aft (z 30..42) + funnel
-  const castle = solid(new THREE.Mesh(new THREE.BoxGeometry(13, 13.5, 12), white), shootables);
-  castle.position.set(0, 13.2, 36);
-  g.add(castle);
-  const bridgeWin = solid(new THREE.Mesh(new THREE.BoxGeometry(12.2, 1.7, 10.8), std({ color: 0x18242e, roughness: 0.25, metalness: 0.5 })), shootables);
-  bridgeWin.position.set(0, 18.2, 35.4);
-  g.add(bridgeWin);
+
+  // ============ SUPERSTRUCTURE: layered bridge castle aft (z 30..42) ============
+  // tier 1: main deckhouse with portholes + doors
+  const t1 = solid(new THREE.Mesh(new THREE.BoxGeometry(13, 3.4, 12), white), shootables);
+  t1.position.set(0, 8.2, 36);
+  g.add(t1);
+  // tier 2: officers deck (inset)
+  const t2 = solid(new THREE.Mesh(new THREE.BoxGeometry(11.2, 3.2, 10.4), white), shootables);
+  t2.position.set(0, 11.5, 36.4);
+  g.add(t2);
+  // tier 3: bridge deck with wings extending past the hull sides
+  const t3 = solid(new THREE.Mesh(new THREE.BoxGeometry(15.6, 2.9, 9.2), white), shootables);
+  t3.position.set(0, 14.5, 36.6);
+  g.add(t3);
+  // bridge wings: outboard platforms with railing
+  for (const side of [-1, 1]) {
+    const wing = solid(new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.22, 7.4), white), shootables);
+    wing.position.set(side * 7.2, 13.2, 36.6);
+    g.add(wing);
+    const wingRail = detail(scene, shootables, new THREE.BoxGeometry(0.05, 0.9, 7.4), M.blackIron(), side * 8.85, 13.85, 36.6, { shadow: false });
+    // bridge wing support brackets
+    for (const dz of [-2.8, 0, 2.8]) {
+      detail(scene, shootables, new THREE.BoxGeometry(0.16, 1.6, 0.16), steelM, side * 7.9, 12.4, 36.6 + dz, { rz: side * 0.5, shadow: false });
+    }
+  }
+  // navigation window band around the bridge (dark glass strips)
+  for (const [wx, wz, ww, alongZ] of [
+    [0, 32.1, 14.6, false], [0, 41.1, 14.6, false],
+    [-7.75, 36.6, 8.6, true], [7.75, 36.6, 8.6, true]
+  ]) {
+    const along = alongZ;
+    const win = solid(new THREE.Mesh(new THREE.BoxGeometry(along ? 0.14 : ww, 1.25, along ? ww : 0.14), glassM), shootables);
+    win.position.set(wx, 15.35, wz);
+    g.add(win);
+    // window frame Mulliers
+    const nMull = Math.round(ww / 1.6);
+    for (let i = 1; i < nMull; i++) {
+      const t = -ww / 2 + (ww * i) / nMull;
+      detail(scene, shootables, new THREE.BoxGeometry(along ? 0.2 : 0.1, 1.3, along ? 0.1 : 0.2), M.whiteFrame(),
+        wx + (along ? 0 : t), 15.35, wz + (along ? t : 0), { shadow: false, shoot: false });
+    }
+  }
+  // tier deck railings (bridge + officers decks)
+  for (const [ry, rw, rd, rz] of [[13.2, 15.5, 9.1, 36.6], [10.0, 11.1, 10.3, 36.4]]) {
+    for (const [bx, bz, along2] of [[0, rz - rd / 2, false], [0, rz + rd / 2, false], [-rw / 2, rz, true], [rw / 2, rz, true]]) {
+      detail(scene, shootables, new THREE.BoxGeometry(along2 ? rw : 0.05, 0.06, along2 ? 0.05 : rd), M.blackIron(),
+        bx, ry + 0.9, bz, { shadow: false, shoot: false });
+      detail(scene, shootables, new THREE.BoxGeometry(along2 ? rw : 0.04, 0.04, along2 ? 0.04 : rd), M.blackIron(),
+        bx, ry + 0.5, bz, { shadow: false, shoot: false });
+    }
+  }
+  // deckhouse entrance doors + funnel
+  for (const side of [-1, 1]) {
+    detail(scene, shootables, new THREE.BoxGeometry(0.12, 1.9, 0.9), M.pmetal(0x4e585f, 8), side * 6.55, 9.3, 33.2, { shadow: false });
+  }
   const funnel = solid(new THREE.Mesh(new THREE.BoxGeometry(4.6, 5.5, 6.5), std({ color: 0xb98850, roughness: 0.7 })), shootables);
   funnel.position.set(0, 16.1, 41.2);
   g.add(funnel);
   const cap = solid(new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.8, 6.7), std({ color: 0x14161a, roughness: 0.8 })), shootables);
   cap.position.set(0, 19.1, 41.2);
   g.add(cap);
-  // deck cranes fore + mid
+  // funnel stays (thin rods to the deckhouse)
+  for (const side of [-1, 1]) {
+    const stay = detail(scene, shootables, new THREE.CylinderGeometry(0.03, 0.03, 4.4, 4), steelM, side * 2.6, 19.6, 38.6, { rz: side * 0.55, shadow: false, shoot: false });
+  }
+  // radar mast on the bridge top with yardarms
+  const mastTop = detail(scene, shootables, new THREE.CylinderGeometry(0.09, 0.14, 3.2, 6), steelM, 0, 18.4, 35.2, { shadow: false });
+  detail(scene, shootables, new THREE.BoxGeometry(2.4, 0.06, 0.06), steelM, 0, 19.6, 35.2, { shadow: false, shoot: false });
+  detail(scene, shootables, new THREE.BoxGeometry(1.4, 0.5, 0.1), M.blackIron(), 0, 19.0, 35.2, { shadow: false, shoot: false }); // radar array
+
+  // ============ DECK CRANES fore + mid with LATTICE JIBS ============
   const craneMat = std({ color: 0xc9962e, roughness: 0.6, metalness: 0.35 });
   for (const cz of [-24, -4]) {
+    // pedestal + slewing unit
     const post = solid(new THREE.Mesh(new THREE.BoxGeometry(3.4, 6.5, 3.4), craneMat), shootables);
     post.position.set(0, 9.6, cz);
     g.add(post);
-    const jib = solid(new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.0, 15), craneMat), shootables);
-    jib.position.set(0, 14.2, cz - 5);
-    jib.rotation.x = 0.42;
-    g.add(jib);
+    const slew = solid(new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.2, 0.9, 12), craneMat), shootables);
+    slew.position.set(0, 13.1, cz);
+    g.add(slew);
+    // lattice jib (angled up over the bow)
+    truss(scene, shootables, 0, 14.4, cz, 0, 19.6, cz - 13.5, craneMat, { w: 1.0, ww: 0.5, panel: 1.5 });
+    // operator cab on the pedestal flank
+    const cab = solid(new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.6, 1.7), craneMat), shootables);
+    cab.position.set(2.1, 13.6, cz + 0.6);
+    g.add(cab);
+    detail(scene, shootables, new THREE.BoxGeometry(0.06, 0.8, 1.3), glassM, 2.85, 13.7, cz + 0.6, { shadow: false, shoot: false });
+    // hook block hanging from the jib head
+    detail(scene, shootables, new THREE.BoxGeometry(0.3, 0.5, 0.24), M.blackIron(), 0, 15.2, cz - 10.5, { shadow: false });
   }
-  // bow mast + foredeck bulwark hint
+
+  // hawse pipes + anchor plates on the bow cheeks
+  for (const side of [-1, 1]) {
+    detail(scene, shootables, new THREE.CylinderGeometry(0.34, 0.34, 0.7, 10), M.blackIron(), side * 5.4, 6.2, -41.5, { rz: Math.PI / 2, shadow: false });
+  }
+  // bow mast + windlass + anchor + bulwark hint
   const mast = solid(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 7, 8), craneMat), shootables);
   mast.position.set(0, 16.5, -38);
   g.add(mast);
+  detail(scene, shootables, new THREE.BoxGeometry(0.1, 0.1, 3.4), steelM, 0, 19.4, -38, { shadow: false, shoot: false });   // yardarm
+  detail(scene, shootables, new THREE.BoxGeometry(1.8, 0.5, 0.8), M.blackIron(), 0, 6.9, -41.5, { shadow: false });          // windlass
+  detail(scene, shootables, new THREE.CylinderGeometry(0.24, 0.34, 0.5, 8), M.blackIron(), -1.6, 6.9, -41.2, { rx: 0, shadow: false, shoot: false }); // anchor
+  // deck bollards + fairleads along both rails
+  for (const side of [-1, 1]) {
+    for (const bz of [-36, -16, 4, 20, 28]) {
+      detail(scene, shootables, new THREE.CylinderGeometry(0.14, 0.18, 0.5, 8), M.blackIron(), side * 7.9, 6.9, bz, { shadow: false });
+      detail(scene, shootables, new THREE.BoxGeometry(0.3, 0.16, 0.5), M.blackIron(), side * 8.15, 6.75, bz, { shadow: false, shoot: false });
+    }
+    // life-raft canisters aft
+    for (const rz of [30, 32.6]) {
+      detail(scene, shootables, new THREE.CylinderGeometry(0.32, 0.32, 1.0, 8), M.plant(0xc9c1b4), side * 6.6, 7.1, rz, { rz: Math.PI / 2, shadow: false });
+    }
+  }
+  // deck edge bulwarks forward (open bow work area)
+  for (const side of [-1, 1]) {
+    const bul = solid(new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.0, 26), hullPaint), shootables);
+    bul.position.set(side * 8.1, 6.9, -26);
+    g.add(bul);
+  }
 
   // name boards on bow + quarters
   const nameTex = canvasTex(512, 128, (c, w, h) => {
@@ -676,6 +841,19 @@ function buildShip(scene, shootables, obstacles) {
     nb.rotation.y = side * Math.PI / 2;
     g.add(nb);
   }
+  // IMO-style funnel emblem
+  const embTex = canvasTex(128, 128, (c) => {
+    c.fillStyle = 'rgba(0,0,0,0)'; c.fillRect(0, 0, 128, 128);
+    c.fillStyle = '#e8e6df'; c.font = 'bold 86px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('SG', 64, 68);
+  });
+  for (const side of [-1, 1]) {
+    const emb = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4),
+      new THREE.MeshBasicMaterial({ map: embTex, transparent: true, depthWrite: false }));
+    emb.position.set(side * 2.32, 16.4, 41.2);
+    emb.rotation.y = side * Math.PI / 2;
+    g.add(emb);
+  }
   // mooring ropes to the quay bollards
   const ropeMat = new THREE.LineBasicMaterial({ color: 0x4a4034 });
   for (const [sz, bz] of [[22, 22], [8, 10], [-24, -26], [-38, -38]]) {
@@ -684,6 +862,11 @@ function buildShip(scene, shootables, obstacles) {
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ropeMat);
     g.add(line);
   }
+  // accommodation gangway down to the quay side
+  const gang = solid(new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.1, 9.5), M.galv()), shootables);
+  gang.position.set(9.4, 6.4, 31);
+  gang.rotation.y = -0.5;
+  g.add(gang);
   g.position.set(74.5, 0, -40);
   scene.add(g);
   obstacles.push({ rect: [64, -92, 86, 8] });   // hull footprint (in the basin)
@@ -721,9 +904,12 @@ function loadShipCargo(shipGroup, shootables) {
 /* ----------------------------------------------------- gantry cranes */
 function buildCranes(scene, shootables, obstacles) {
   const g = new THREE.Group();
-  const blue = std({ color: 0x2c5d8e, roughness: 0.55, metalness: 0.35 });
-  const dark = std({ color: 0x27405c, roughness: 0.6, metalness: 0.3 });
-  const yellow = std({ color: 0xd9a13b, roughness: 0.55, metalness: 0.3 });
+  const M = MATS;
+  const blue = M.pmetal(0x2c5d8e, 4);
+  const dark = M.pmetal(0x27405c, 5);
+  const yellow = M.yellow();
+  const steelM = M.galv();
+  const glassM = M.glass();
 
   for (const cz of [-20, -58]) {
     const crane = new THREE.Group();
@@ -737,12 +923,30 @@ function buildCranes(scene, shootables, obstacles) {
         const bogie = solid(new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.5, 3.4), dark), shootables);
         bogie.position.set(lx, 0.75, cz + lz);
         crane.add(bogie);
+        // bogie wheel packs + bogie frame detail
+        for (const wz of [-1.1, 1.1]) {
+          const wheel = detail(scene, shootables, new THREE.CylinderGeometry(0.55, 0.55, 0.24, 12), dark, lx, 0.55, cz + lz + wz, { rz: Math.PI / 2, shadow: false });
+        }
         obstacles.push({ x: lx, z: cz + lz, r: 1.15 });
       }
       // portal beam
       const pb = solid(new THREE.Mesh(new THREE.BoxGeometry(8.4, 1.5, 1.6), blue), shootables);
       pb.position.set((50.5 + 57.5) / 2, 20.6, cz + (lx === 50.5 ? -9 : 9));
       crane.add(pb);
+      // X-braces between the two legs of each portal (lattice look)
+      for (const s of [-1, 1]) {
+        const br = detail(scene, shootables, new THREE.BoxGeometry(0.12, 12.4, 0.12), steelM,
+          lx, 8.0, cz + s * 9, { shadow: false, shoot: false });
+        br.rotation.z = s * 0.24;
+        const br2 = detail(scene, shootables, new THREE.BoxGeometry(0.12, 12.4, 0.12), steelM,
+          lx, 8.0, cz + s * 9, { shadow: false, shoot: false });
+        br2.rotation.z = -s * 0.24;
+      }
+      // access ladder on the land-side leg + rest platform at the top
+      if (lx === 50.5) {
+        akLadder(scene, shootables, lx + 0.72, 0.4, 19.6, cz - 9, 90, { mat: steelM, w: 0.5 });
+        const plat = detail(scene, shootables, new THREE.BoxGeometry(1.6, 0.1, 2.4), steelM, lx + 0.4, 19.9, cz - 9, { shadow: false });
+      }
     }
     // sill beams along z on both leg pairs
     for (const lx of [50.5, 57.5]) {
@@ -750,15 +954,29 @@ function buildCranes(scene, shootables, obstacles) {
       sill.position.set(lx, 20.2, cz);
       crane.add(sill);
     }
-    // main girder cantilevering over the ship (x 44..100)
-    const girder = solid(new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.2, 58), blue), shootables);
-    girder.rotation.y = Math.PI / 2;
-    girder.position.set(72, 24.6, cz);
-    crane.add(girder);
-    // A-frame + tie cables
-    const aframe = solid(new THREE.Mesh(new THREE.BoxGeometry(1.3, 9, 1.3), dark), shootables);
-    aframe.position.set(54, 27.5, cz);
-    crane.add(aframe);
+    // main girder: LATTICE truss cantilevering over the ship (x 44..100)
+    truss(scene, shootables, 43.5, 23.7, cz, 100.5, 25.7, cz, blue, { w: 2.3, ww: 1.15, panel: 2.2 });
+    // machinery room floor on the truss + room itself
+    const floorPlate = solid(new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.2, 5.4), steelM), shootables);
+    floorPlate.position.set(56.2, 21.6, cz + 5.4);
+    crane.add(floorPlate);
+    const house = solid(new THREE.Mesh(new THREE.BoxGeometry(5.4, 3.6, 4.6), yellow), shootables);
+    house.position.set(56.2, 23.5, cz + 5.4);
+    crane.add(house);
+    // louvre vents + seam ribs on the machinery house
+    for (const s of [-1, 1]) {
+      detail(scene, shootables, new THREE.BoxGeometry(1.3, 0.8, 0.08), dark, 56.2, 23.5, cz + 5.4 + s * 2.34, { shadow: false, shoot: false });
+    }
+    // A-frame twin legs + cross bracing + tie cables
+    for (const s of [-1, 1]) {
+      const aframe = solid(new THREE.Mesh(new THREE.BoxGeometry(1.3, 9, 1.3), dark), shootables);
+      aframe.position.set(54 + s * 1.4, 27.5, cz);
+      aframe.rotation.z = s * 0.075;
+      crane.add(aframe);
+    }
+    const across = solid(new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.5, 0.7), dark), shootables);
+    across.position.set(54, 31.2, cz);
+    crane.add(across);
     const ropeMat = new THREE.LineBasicMaterial({ color: 0x333333 });
     const tie = new THREE.Line(new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(54, 31.6, cz), new THREE.Vector3(88, 25.4, cz)]), ropeMat);
@@ -767,20 +985,30 @@ function buildCranes(scene, shootables, obstacles) {
       new THREE.Vector3(54, 31.6, cz), new THREE.Vector3(50, 24.9, cz)]), ropeMat);
     crane.add(tie2);
     // machinery house + operator cab
-    const house = solid(new THREE.Mesh(new THREE.BoxGeometry(5.4, 3.6, 4.6), yellow), shootables);
-    house.position.set(56.2, 22.9, cz + 5.4);
-    crane.add(house);
     const cab = solid(new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.1, 2.6), dark), shootables);
     cab.position.set(58.8, 17.6, cz + 3);
     crane.add(cab);
+    // cab glazing front + access ladder up the leg to the cab platform
+    detail(scene, shootables, new THREE.BoxGeometry(0.08, 1.0, 2.0), glassM, 59.85, 17.9, cz + 3, { shadow: false, shoot: false });
+    akLadder(scene, shootables, 58.8 + 1.15, 0.4, 16.4, cz + 3.2, 90, { mat: steelM, w: 0.5 });
+    // festoon cable loop along the girder
+    for (let fx = 47; fx < 97; fx += 5) {
+      detail(scene, shootables, new THREE.BoxGeometry(0.08, 0.5, 0.08), M.cable(), fx, 22.9, cz + 0.75, { shadow: false, shoot: false });
+    }
     // trolley + spreader ropes + hanging container (spreaders arrive async)
     const trolley = solid(new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.3, 2.6), yellow), shootables);
     trolley.position.set(79, 23.2, cz);
     crane.add(trolley);
+    // trolley sheave heads
     for (const dx of [-0.7, 0.7]) {
+      detail(scene, shootables, new THREE.CylinderGeometry(0.22, 0.22, 0.16, 10), dark, 79 + dx, 22.6, cz, { shadow: false, shoot: false });
       const rope = new THREE.Line(new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(79 + dx, 22.5, cz), new THREE.Vector3(79 + dx, 7.4, cz)]), ropeMat);
       crane.add(rope);
+    }
+    // boom floodlights + hazard bands at the leg bases
+    for (const fz of [-13.5, 13.5]) {
+      detail(scene, shootables, new THREE.BoxGeometry(0.3, 0.2, 0.24), yellow, 54, 21.4, cz + fz, { shadow: false, shoot: false });
     }
     crane.position.set(0, 0, 0);
     g.add(crane);

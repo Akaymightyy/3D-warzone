@@ -27,6 +27,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import {
   concreteTexture, facadeTexture, rustTexture
 } from './textures.js';
+import {
+  MATS, windowUnit, boardedWindow, rollerShutter, doorFrame,
+  pilasters, trimBand, roofPack, hazardStrip, signPanel, ladder as akLadder
+} from './archkit.js';
 
 const T = 0.28;            // wall thickness
 const RISE = 0.19;         // visual step rise
@@ -92,6 +96,20 @@ function makeStyleRaw(kind) {
       rail: new THREE.MeshStandardMaterial({ color: 0x2e2e30, roughness: 0.8, metalness: 0.4 })
     };
   }
+  if (kind === 'industrial' && CONFIG.structureDetail) {
+    // polish pass: regular-rib sheet metal (v2) instead of the noisy camo
+    // blotch version — same family, far cleaner read at combat distance
+    return {
+      wall: MATS.corr2(0x9a8f84, 1),
+      wallIn: MATS.corr2(0x8a8078, 2),
+      floor: new THREE.MeshStandardMaterial({ map: concreteTexture('#6f6b62', 81), roughness: 0.98 }),
+      roof: MATS.corr2(0x6d655c, 3),
+      trim: new THREE.MeshStandardMaterial({ map: rustTexture('#8a5a30', 82), roughness: 0.85, metalness: 0.3 }),
+      metal: new THREE.MeshStandardMaterial({ map: rustTexture('#845430', 83), roughness: 0.8, metalness: 0.35 }),
+      stair: new THREE.MeshStandardMaterial({ map: rustTexture('#6d6258', 84), roughness: 0.85, metalness: 0.3 }),
+      rail: new THREE.MeshStandardMaterial({ map: rustTexture('#5a4a3a', 85), roughness: 0.7, metalness: 0.5 })
+    };
+  }
   return {   // industrial
     wall: new THREE.MeshStandardMaterial({ map: corrugatedTexture(), color: 0x9a8f84, roughness: 0.85, metalness: 0.2 }),
     wallIn: new THREE.MeshStandardMaterial({ map: corrugatedTexture(), color: 0x8a8078, roughness: 0.9, metalness: 0.15 }),
@@ -107,6 +125,51 @@ function makeStyleRaw(kind) {
 /* -------------------------------------------------------- helpers */
 
 function makeKit(scene, shootables, obstacles, M) {
+  const detailOn = !!CONFIG.structureDetail;
+  const dressRand = (() => {
+    let t = 0x9e3779b9;
+    return () => {
+      t += 0x6D2B79F5;
+      let r = Math.imul(t ^ (t >>> 15), 1 | t);
+      r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
+  })();
+
+  /** dress one opening with real hardware (visual only — opening stays open) */
+  const dressOpening = (side, x0, z0, x1, z1, y0, y1, o, opts = {}) => {
+    if (!detailOn) return;
+    const sill = o.sill ?? 1.05, head = o.head ?? 2.35;
+    const w = o.w, h = head - sill;
+    if (w < 0.6 || h < 0.5) return;
+    const alongNS = side === 'N' || side === 'S';
+    const cx = alongNS ? x0 + o.at : (side === 'E' ? x1 - T / 2 : x0 + T / 2);
+    const cz = alongNS ? (side === 'S' ? z1 - T / 2 : z0 + T / 2) : z0 + o.at;
+    const cy = y0 + (sill + head) / 2;
+    const seed = ((o.at * 91 + y0 * 37) | 0) % 997;
+    if (sill <= 0.25) {
+      // ground level: door or loading shutter
+      if (w >= 3.2 && head >= 3.4) {
+        rollerShutter(scene, shootables, side, cx, cz, w, head + y0, { mats: MATS, open: true });
+        if (opts.hazard !== false) hazardStrip(scene, cx + (side === 'E' ? 0.32 : side === 'W' ? -0.32 : 0), 0.035,
+          cz + (side === 'S' ? 0.32 : side === 'N' ? -0.32 : 0), w + 0.9, 0.5,
+          alongNS ? 0 : Math.PI / 2, false);
+      } else if (w <= 2.6) {
+        doorFrame(scene, shootables, side, cx, cy, cz, w, head - sill, {
+          mats: MATS, open: dressRand() < 0.75, swing: 1.7 + dressRand() * 0.3
+        });
+      }
+      return;
+    }
+    // window opening: recessed glass + frame, or boarded when derelict
+    if (opts.boarded || dressRand() < 0.16) {
+      boardedWindow(scene, shootables, side, cx, cy, cz, w, h, { mats: MATS, rand: dressRand, boards: 2 + (seed % 2) });
+    } else {
+      windowUnit(scene, shootables, side, cx, cy, cz, Math.min(w, 1.7), h, {
+        mats: MATS, sillMat: M.trim, seed, streak: dressRand() > 0.55
+      });
+    }
+  };
   const mesh = (geo, mat, x, y, z, opts = {}) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
@@ -178,7 +241,7 @@ function makeKit(scene, shootables, obstacles, M) {
     return m;
   };
 
-  return { scene, shootables, obstacles, M, mesh, wall, slab, rail, steps };
+  return { scene, shootables, obstacles, M, mesh, wall, slab, rail, steps, dressOpening, dressRand, detailOn };
 }
 
 /* ---------------------------------------------------- stairwell shaft */
@@ -284,6 +347,9 @@ function facadeSide(K, x0, z0, x1, z1, side, y0, y1, openings, mat) {
     else K.wall(x1 - T, z0 + a, x1, z0 + b, yy0, yy1, mat);
   };
   for (const [a, b, kind, extra] of segs) put(a, b, kind, extra);
+  if (K.dressOpening) {
+    for (const o of openings) K.dressOpening(side, x0, z0, x1, z1, y0, y1, o, K.dressOpts || {});
+  }
 }
 
 /** evenly spaced window openings for a side of length L */
@@ -409,6 +475,25 @@ function buildTower(K, spec) {
   // canopy over the stair exit
   K.mesh(new THREE.BoxGeometry(H.ax === 'z' ? 2.8 : 2.4, 0.12, H.ax === 'z' ? 2.4 : 2.8),
     K.M.roof, H.cx, roofY + 2.4, H.cz);
+  if (K.detailOn) {
+    roofPack(K.scene, K.shootables, x0, z0, x1, z1, roofY, {
+      seed: (spec.seed ?? (x * 31 + z)) | 0, parH: 0.85, capMat: K.M.trim,
+      ac: 1, vents: 2, duct: false, skylight: false, antenna: true, hatch: false
+    });
+    if (spec.sign) {
+      const [sx, sz, sy] = sideSignPos(door, x0, x1, z0, z1);
+      signPanel(K.scene, K.shootables, spec.sign, spec.signSub || '', Math.min(4.6, w * 0.5), 0.8, sx, sy, sz,
+        door === 'S' ? Math.PI : door === 'N' ? 0 : door === 'E' ? Math.PI / 2 : -Math.PI / 2, { shoot: false });
+    }
+  }
+}
+
+/** sign position just off a facade side (outside the wall plane) */
+function sideSignPos(side, x0, x1, z0, z1) {
+  if (side === 'S') return [(x0 + x1) / 2, z1 + 0.1, 2.55];
+  if (side === 'N') return [(x0 + x1) / 2, z0 - 0.1, 2.55];
+  if (side === 'E') return [x1 + 0.1, (z0 + z1) / 2, 2.55];
+  return [x0 - 0.1, (z0 + z1) / 2, 2.55];
 }
 
 /**
@@ -462,6 +547,12 @@ function buildHall(K, spec) {
 
   for (const p of spec.partitions || []) {
     K.wall(p[0], p[1], p[2], p[3], 0, p[4] ?? 2.6, K.M.wallIn);
+  }
+  if (K.detailOn) {
+    roofPack(K.scene, K.shootables, x0, z0, x1, z1, fh, {
+      seed: ((spec.x * 17 + spec.z) | 0) % 999, parH: 0.8, capMat: K.M.trim,
+      ac: 1, vents: 2, duct: false, skylight: false, antenna: false, hatch: false
+    });
   }
 }
 
@@ -553,6 +644,32 @@ function buildHangar(K, spec) {
     const cxx = ix0t + (ix1t - ix0t) * (0.12 + i * 0.25);
     K.mesh(new THREE.BoxGeometry(0.3, mezY, 0.3), K.M.metal, cxx, mezY / 2, deckZ1 - 0.4);
   }
+  if (K.detailOn) {
+    // facade rhythm: concrete pilasters between the bays
+    pilasters(K.scene, K.shootables, 'S', [x0, z1 - T, x1, z1], 0.4, fh - 0.25,
+      Math.max(4, Math.round(w / 5.4)), { mats: MATS, seed: (x * 13) % 31, w: 0.48, d: 0.22 });
+    pilasters(K.scene, K.shootables, 'N', [x0, z0, x1, z0 + T], 0.4, fh - 0.25,
+      Math.max(4, Math.round(w / 5.4)), { mats: MATS, seed: (x * 13) % 31, w: 0.44, d: 0.18 });
+    // roof plant + edge trim (parH matches the slab)
+    roofPack(K.scene, K.shootables, x0, z0, x1, z1, fh, {
+      seed: ((x * 29 + z) | 0) % 991, parH: 0.3, capMat: K.M.trim,
+      ac: 2, vents: 4, duct: true, skylight: w > 20, antenna: false, hatch: true
+    });
+    // gutter + corner downpipes
+    const MET = MATS;
+    K.mesh(new THREE.BoxGeometry(w + 0.5, 0.18, 0.22), MET.galv(), x, fh + 0.28, z1 + 0.24);
+    K.mesh(new THREE.BoxGeometry(w + 0.5, 0.18, 0.22), MET.galv(), x, fh + 0.28, z0 - 0.24);
+    for (const s of [-1, 1]) {
+      K.mesh(new THREE.CylinderGeometry(0.07, 0.07, fh - 0.3, 6), MET.galv(), x + s * (w / 2 + 0.2), (fh - 0.3) / 2 + 0.1, z1 + 0.24);
+    }
+    // landmark signage over the main entrance
+    if (spec.sign) {
+      signPanel(K.scene, K.shootables, spec.sign, spec.signSub || 'PORT AUTHORITY', Math.min(7.5, w * 0.55), 1.0,
+        x, fh - 0.55, z1 + 0.14, Math.PI, { bg: '#2e3a44', color: '#e8e4d2', subColor: '#c9a227', size: 62, shoot: false });
+    }
+    // band trim under the roofline
+    trimBand(K.scene, K.shootables, [x0, z0, x1, z1], fh - 0.35, 0.16, 0.07, K.M.trim, { shadow: false, shoot: false });
+  }
 }
 
 /**
@@ -592,6 +709,15 @@ function buildBunker(K, spec) {
   if (gapSide === 'E') { seg('E', 0, gapMidB - gLenB / 2); seg('E', gapMidB + gLenB / 2, d); }
   else { seg('W', 0, gapMidB - gLenB / 2); seg('W', gapMidB + gLenB / 2, d); }
   buildExtStair(K, x0, z0, x1, z1, fh, gapSide, startB, 1.3);
+  if (K.detailOn) {
+    doorFrame(K.scene, K.shootables, 'S', x, 1.08, z1, 1.9, 2.15, { mats: MATS, open: false, frameMat: MATS.darkFrame() });
+    // vent stacks on the roof
+    const MET = MATS;
+    for (const [vx, vz] of [[x + w * 0.22, z - d * 0.2], [x - w * 0.25, z + d * 0.15]]) {
+      K.mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.55, 8), MET.galv(), vx, fh + 0.55 + 0.27, vz);
+      K.mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 8), MET.plant(0x9aa0a4), vx, fh + 0.85, vz);
+    }
+  }
 }
 
 /**
@@ -628,6 +754,28 @@ function buildWatchtower(K, spec) {
   }
   K.mesh(new THREE.BoxGeometry(sz - 0.9, 1.5, sz - 0.9), K.M.metal, x, h + 0.85, z);
   K.mesh(new THREE.BoxGeometry(sz + 0.2, 0.12, sz + 0.2), K.M.roof, x, h + 1.75, z, { rz: 0.04 });
+  if (K.detailOn) {
+    const MET = MATS;
+    // X-braces between the splayed legs (two faces)
+    for (const [lx, lz] of [[-1, -1], [1, 1], [-1, 1], [1, -1]]) {
+      const br = K.mesh(new THREE.BoxGeometry(0.07, h * 0.72, 0.07), MET.galv(),
+        x + lx * (sz / 4 - 0.1), h * 0.36, z + lz * (sz / 4 - 0.1), { shoot: false });
+      br.rotation.z = lx * 0.24;
+      br.rotation.x = -lz * 0.24;
+    }
+    // cabin glazing band + open firing slit
+    for (const [gx, gz, gy, gw] of [
+      [x, z + (sz - 0.9) / 2, h + 1.05, sz - 1.0],
+      [x, z - (sz - 0.9) / 2, h + 1.05, sz - 1.0],
+      [x + (sz - 0.9) / 2, z, h + 1.05, sz - 1.0],
+      [x - (sz - 0.9) / 2, z, h + 1.05, sz - 1.0]
+    ]) {
+      const alongZ = Math.abs(gx - x) > 0.01;
+      K.mesh(new THREE.BoxGeometry(alongZ ? 0.05 : gw, 0.42, alongZ ? gw : 0.05), MET.glass(), gx, gy, gz, { shadow: false, shoot: false });
+    }
+    // antenna + guy wires on the roof
+    K.mesh(new THREE.CylinderGeometry(0.03, 0.04, 1.7, 6), MET.galv(), x + sz * 0.2, h + 2.6, z + sz * 0.2, { shadow: false, shoot: false });
+  }
 
   // steep stair from ground to deck on side `dir`
   const run = Math.max(7.2, h / 0.62);
@@ -779,8 +927,9 @@ export function structureProps(scene, shootables, obstacles) {
   const specs = CONFIG.structureProps;
   if (!specs?.length) return;
   const M = makeStyle(CONFIG.structureStyle || 'urban');
+  const crateMat = CONFIG.structureDetail ? MATS.wood() : M.trim;
   for (const p of specs) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), p.metal ? M.metal : M.trim);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), p.metal ? M.metal : crateMat);
     m.position.set(p.x, p.h / 2, p.z);
     if (p.rotY) m.rotation.y = p.rotY;
     m.castShadow = true;

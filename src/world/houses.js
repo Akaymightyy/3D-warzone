@@ -13,6 +13,8 @@ import * as THREE from 'three';
 import { pbr } from './pbr.js';
 import { CONFIG } from '../config.js';
 import { concreteTexture } from './textures.js';
+import { MATS, windowUnit, detail } from './archkit.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const WOOD = 0x6d5334;
 const WALL = 0x8d8577;
@@ -58,6 +60,11 @@ export function createHouses(scene, shootables, obstacles, game) {
   const buildHouse = (spec) => {
     const { x, z, w = 10, d = 8, face = 'S', seedName = 'HOUSE' } = spec;
     const H = 3.2, T = 0.3;
+    const med = spec.style === 'med';
+    const hseed = (seedName || 'H').split('').reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+    const MED_T = ['#d8cdb0', '#cfc0a0', '#d9c9a8', '#c8b894', '#e0d6bc'];
+    const medWallMat = med ? MATS.plaster(MED_T[hseed % MED_T.length], (hseed % 5) + 1) : null;
+    const medTrimM = med ? MATS.pconc((hseed % 7) + 2) : null;
     const g = new THREE.Group();
     scene.add(g);
 
@@ -66,15 +73,17 @@ export function createHouses(scene, shootables, obstacles, game) {
     floor.position.set(x, 0.12, z);
     floor.receiveShadow = true;
     g.add(floor);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.3, d + 0.6), roofMat);
-    roof.position.set(x, H + 0.15, z);
-    roof.castShadow = true;
-    g.add(roof);
+    if (!med) {
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.3, d + 0.6), roofMat);
+      roof.position.set(x, H + 0.15, z);
+      roof.castShadow = true;
+      g.add(roof);
+    }
 
     // outer walls: door opening (1.6 wide) in the middle of `face`
     const wallRects = [];          // structural wall rects (safehouse AI data)
     const seg = (w, d, x, z) => {
-      const m = box(w, H, d, x, H / 2, z, wallMat, { obstacle: true });
+      const m = box(w, H, d, x, H / 2, z, med ? medWallMat : wallMat, { obstacle: true });
       if (m.userData.obstacleRect) wallRects.push(m.userData.obstacleRect);
       return m;
     };
@@ -143,6 +152,61 @@ export function createHouses(scene, shootables, obstacles, game) {
       box(0.65, 1.8, 0.7, wx0 + (face === 'E' ? 0.6 : w - 0.6), 0.9, wz0 + 0.7, clothMat, { obstacle: true });
       box(2.2, 0.5, 1.5, divX + sgn * 1.6, 0.4, z - d / 4, clothMat, { obstacle: true });
       box(0.5, 1.9, 1.1, divX + sgn * 0.6, 0.95, z + d / 4 - 0.3, woodMat, { obstacle: true });
+    }
+
+    /* ---- Mediterranean dressing: pitched tile roof, shuttered windows,
+       door surround, chimney (visual only — walls/obstacles unchanged) ---- */
+    if (med) {
+      const over = 0.42, rh = 0.95;
+      const halfD = d / 2 + over;
+      const ang = Math.atan2(rh, halfD);
+      const slopeLen = Math.hypot(rh, halfD);
+      const geos = [];
+      for (const sign of [-1, 1]) {
+        const geo = new THREE.BoxGeometry(w + over * 2, 0.1, slopeLen + 0.02);
+        geo.rotateX(sign * -ang);
+        geo.translate(x, H + rh / 2, z + sign * halfD / 2);
+        geos.push(geo);
+      }
+      const roofMesh = new THREE.Mesh(mergeGeometries(geos), MATS.tile(0xa3543c, (hseed % 4) + 1));
+      roofMesh.castShadow = true;
+      roofMesh.receiveShadow = true;
+      g.add(roofMesh);
+      // ridge cap + fascia
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.14, 0.4), MATS.tile(0x8f4432, 2));
+      ridge.position.set(x, H + rh + 0.06, z);
+      g.add(ridge);
+      // gable infills at the x ends (triangle-ish slabs under the slopes)
+      for (const sx of [-1, 1]) {
+        const gab = new THREE.Mesh(new THREE.BoxGeometry(0.16, rh * 0.9, d * 0.7), medWallMat);
+        gab.position.set(x + sx * (w / 2 - 0.05), H + rh * 0.42, z);
+        g.add(gab);
+      }
+      // shuttered windows on the front + back + sides (flush-mounted panes)
+      const doorOff = dw; // front door sits centred; windows flank it
+      const winM = MATS.whiteFrame();
+      for (const [wx2, wz2, side] of [
+        [x - w / 4, face === 'S' ? z + d / 2 - T / 2 : face === 'N' ? z - d / 2 + T / 2 : z + d / 2 - T / 2, face === 'N' ? 'N' : 'S'],
+        [x + w / 4, face === 'S' ? z + d / 2 - T / 2 : face === 'N' ? z - d / 2 + T / 2 : z + d / 2 - T / 2, face === 'N' ? 'N' : 'S']
+      ]) {
+        windowUnit(g, shootables, side, wx2, 1.75, wz2, 0.95, 1.05, {
+          mats: MATS, frameMat: winM, sillMat: medTrimM, seed: hseed, shutters: true, shutterMat: MATS.wood(), streak: false, depth: 0.1
+        });
+      }
+      // one window on each side wall
+      const sideSides = face === 'S' || face === 'N' ? ['W', 'E'] : ['S', 'N'];
+      for (const side of sideSides) {
+        const [cx2, cz2] = side === 'W' ? [x - w / 2 + T / 2, z] : side === 'E' ? [x + w / 2 - T / 2, z]
+          : side === 'N' ? [x, z - d / 2 + T / 2] : [x, z + d / 2 - T / 2];
+        windowUnit(g, shootables, side, cx2, 1.75, cz2, 0.9, 1.0, {
+          mats: MATS, frameMat: winM, sillMat: medTrimM, seed: hseed + 1, shutters: true, shutterMat: MATS.wood(), streak: false, depth: 0.1
+        });
+      }
+      // chimney block on the ridge
+      if (hseed % 3 !== 2) {
+        const chx = x + (hseed % 2 ? w * 0.22 : -w * 0.18);
+        detail(g, shootables, new THREE.BoxGeometry(0.5, 1.15, 0.5), medTrimM, chx, H + rh + 0.4, z, { shadow: false });
+      }
     }
 
     /* ---- ceiling lamp (cheap emissive + one point light) ---- */
