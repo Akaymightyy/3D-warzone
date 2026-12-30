@@ -45,6 +45,7 @@ const VIEWS = ZONE === 'breakwater' ? [
   ['port01-door', -70, -48, 1.7, 0, 0],
   ['warehouse-street', -92, -30, 1.7, 180, 0],
   ['town-row', -90, -60, 1.7, -90, 4],
+  ['curtain-macro', -91, -48, 1.75, 90, 0],
   ['town-close', -93, -26, 1.7, -107, 2],
   ['yard-lane', 0, -70, 1.7, 0, 0],
   ['yard-container-top', 12, -61, 4.6, 30, 8],

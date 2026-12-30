@@ -28,6 +28,8 @@ export function pbr(mat, kind = 'wall', rx = 2, ry = 2, strength = 0.9) {
   if (kind === 'dirt') {
     mat.normalMap = sized('dirt_n', rx, ry);
     mat.normalScale = new THREE.Vector2(strength, strength);
+    const dorm = sized('dirt_orm', rx, ry);
+    mat.roughnessMap = dorm; mat.aoMap = dorm; mat.aoMapIntensity = 0.6;
   } else if (kind === 'roof') {
     mat.map = sized('roof_bc', rx, ry, true);
     mat.color.setHex(0xffffff);

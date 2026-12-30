@@ -40,6 +40,7 @@ import { operatorPerks, loadOpState, saveOpState, OPERATORS, OP_EVENT } from './
 import { loadSoldierState, saveSoldierState, SOLDIERS, SOLDIER_EVENT } from './ui/soldierdefs.js';
 import { Missions } from './missions/missions.js';
 import { mergeStatic } from './world/merge.js';
+import { applyEnvironment } from './world/env.js';
 import { FPControls } from './player/controls.js';
 import { Weapon } from './player/weapon.js';
 import { ThirdPerson } from './player/tps.js';
@@ -94,6 +95,9 @@ const zoneRt = zoneRuntime(zoneId);
 const isAshford = zoneId === 'ashford' || zoneId === 'salvage' || zoneId === 'breakwater';   // salvage + breakwater reuse Ashford's enterable houses
 if (zoneRt) applyZone(CONFIG, zoneId);
 const { renderer, scene, camera, applyTier } = createRenderer(container, quality);
+// PBR environment reflections from the supplied lit-interior HDRs
+// (loaded async, quality tier >= 1 only; zone picks its environment)
+applyEnvironment(scene, renderer, quality, zoneId);
 const _hdgV = new THREE.Vector3();
 scene.add(camera);
 

@@ -62,7 +62,7 @@ function buildMed(g, scene, shootables, b, rand, R) {
   const tint = MED_TINTS[(b.seed || 1) % MED_TINTS.length];
   const wallM = MATS.plaster(tint, (b.seed || 1) + 1);
   const sideM = MATS.plaster(shadeTint(tint, -14), (b.seed || 1) + 2);
-  const coreM = new THREE.MeshStandardMaterial({ color: 0x191713, roughness: 1 });
+  const coreM = MATS.darkCore(0xb9b1a2);   // dark furnished room behind the glass
   const trimM = MATS.pconc((b.seed || 1) + 3);
   const floors = Math.max(2, b.floors || 2);
   const fh = H / floors;
@@ -112,7 +112,8 @@ function buildMed(g, scene, shootables, b, rand, R) {
       if (Math.abs(wz - doorAt) < 1.1 && f === 1) continue;
       windowUnit(g, shootables, 'E', x1 - T / 2, cy, wz, 1.05, 1.3, {
         mats: M, frameMat: M.whiteFrame(), sillMat: trimM, seed: b.seed,
-        shutters: rand() < 0.72, shutterMat: M.wood(), streak: rand() > 0.6
+        shutters: rand() < 0.72, shutterMat: M.wood(), streak: rand() > 0.6,
+        curtains: rand() < 0.4
       });
       // wrought-iron Juliet rail under some windows
       if (rand() < 0.4) {
@@ -243,7 +244,7 @@ function buildIndustrial(g, scene, shootables, b, rand, R) {
   const cladM = b.concrete ? M.pconc(seed) : M.corr2(clad, seed % 5 + 1);
   const wainscotM = M.pmetal(b.concrete ? 0x8d8679 : 0x5d666d, seed % 4 + 2);
   const trimM = M.pconc(seed + 4);
-  const coreM = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 1 });
+  const coreM = MATS.darkCore(0x6a6f74);   // dark plant interior behind the glass
 
   // dark core
   detail(g, shootables, new THREE.BoxGeometry(D - 2 * T - 0.3, H - 0.4, W - 2 * T - 0.3), coreM, 0, (H - 0.4) / 2, 0, { shadow: false, shoot: false });

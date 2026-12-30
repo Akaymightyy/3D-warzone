@@ -190,7 +190,8 @@ export function createHouses(scene, shootables, obstacles, game) {
         [x + w / 4, face === 'S' ? z + d / 2 - T / 2 : face === 'N' ? z - d / 2 + T / 2 : z + d / 2 - T / 2, face === 'N' ? 'N' : 'S']
       ]) {
         windowUnit(g, shootables, side, wx2, 1.75, wz2, 0.95, 1.05, {
-          mats: MATS, frameMat: winM, sillMat: medTrimM, seed: hseed, shutters: true, shutterMat: MATS.wood(), streak: false, depth: 0.1
+          mats: MATS, frameMat: winM, sillMat: medTrimM, seed: hseed, shutters: true, shutterMat: MATS.wood(), streak: false, depth: 0.1,
+          curtains: hseed % 3 !== 0
         });
       }
       // one window on each side wall

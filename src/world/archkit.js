@@ -29,6 +29,35 @@ import {
   concreteTexture, rustTexture, woodTexture
 } from './textures.js';
 
+/* runtime-loaded texture set from the supplied art pack */
+const _loaded = new Map();
+function loadTex(path, srgb = true) {
+  if (!_loaded.has(path)) {
+    const t = new THREE.TextureLoader().load(path);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    _loaded.set(path, t);
+  }
+  return _loaded.get(path);
+}
+
+/** dark room backdrop (T_dark_interior) for building cores seen through glass */
+function darkInteriorTexture() { return loadTex('/textures/dark_interior.webp'); }
+
+/** curtain atlas (T_Curtains): grey-on-black converted to alpha webp */
+function curtainsTexture() { return loadTex('/textures/curtains.webp'); }
+let _curtainRegion = null;
+function curtainRegionTexture() {
+  if (!_curtainRegion) {
+    // top-right atlas cell: a single full-height curtain
+    _curtainRegion = curtainsTexture().clone();
+    _curtainRegion.offset.set(0.517, 0.550);
+    _curtainRegion.repeat.set(0.455, 0.442);
+    _curtainRegion.needsUpdate = true;
+  }
+  return _curtainRegion;
+}
+
 /* ------------------------------------------------------- texture gen */
 const _tex = new Map();
 
@@ -340,6 +369,15 @@ export const MATS = {
   glass: () => mat('glass', () => new THREE.MeshStandardMaterial({
     color: 0x131a20, roughness: 0.16, metalness: 0.7
   })),
+  /** dark furnished room seen through the windows (supplied T_dark_interior) */
+  darkCore: (tint) => mat('darkCore_' + (tint ?? 0), () => new THREE.MeshStandardMaterial({
+    map: darkInteriorTexture(), color: tint ?? 0xffffff, roughness: 0.96
+  })),
+  /** hanging cloth curtain (supplied T_Curtains atlas) */
+  curtain: () => mat('curtain', () => new THREE.MeshStandardMaterial({
+    map: curtainRegionTexture(), color: 0xcfc9bd, roughness: 0.94,
+    alphaTest: 0.45, side: THREE.DoubleSide
+  })),
   glassLite: () => mat('glassLite', () => new THREE.MeshStandardMaterial({
     color: 0x31414c, roughness: 0.32, metalness: 0.45
   })),
@@ -512,6 +550,16 @@ export function windowUnit(scene, shootables, side, cx, cy, cz, w, h, opts = {})
     st.position.set(cx + dx * depth * 0.4, cy, cz + dz * depth * 0.4);
     st.rotation.y = side === 'S' ? 0 : side === 'N' ? Math.PI : side === 'E' ? Math.PI / 2 : -Math.PI / 2;
     scene.add(st);
+  }
+
+  // cloth curtain hanging inside the reveal, behind the glass
+  if (opts.curtains) {
+    const cq = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.92, h * 0.96), M.curtain());
+    cq.position.set(cx - dx * depth * 0.2, cy, cz - dz * depth * 0.2);   // in front of the glass, inside the reveal
+    cq.rotation.y = side === 'S' ? 0 : side === 'N' ? Math.PI : side === 'E' ? Math.PI / 2 : -Math.PI / 2;
+    cq.castShadow = false;
+    cq.receiveShadow = false;
+    scene.add(cq);
   }
 
   // wooden shutters (Mediterranean) flanking the pane
