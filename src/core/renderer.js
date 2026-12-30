@@ -68,7 +68,8 @@ export function createRenderer(container, quality) {
     const cap = PHONE ? Math.min(1.35, CONFIG.quality.pixelRatioCap) : CONFIG.quality.pixelRatioCap;
     const dpr = Math.min(window.devicePixelRatio || 1, cap);
     renderer.setPixelRatio(dpr * CONFIG.quality.pixelRatioMul[t]);
-    renderer.shadowMap.enabled = !PHONE;
+    // phones: sun shadows from the medium tier up (AUTO drops the tier — and the shadows — if frames sag)
+    renderer.shadowMap.enabled = !PHONE || t >= 1;
     if (renderer.shadowMap.type !== THREE.PCFSoftShadowMap) {
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.shadowMap.needsUpdate = true;

@@ -89,9 +89,15 @@ export const LAYOUT = {
     hemiGround: 0x6f6757,
     hemiIntensity: 1.18,
     sunColor: 0xfff0d6,
-    sunIntensity: 1.42,
+    sunIntensity: 1.6,
     sunPosition: [-45, 78, 24],
-    sunTarget: [0, 0, -40]
+    sunTarget: [0, 0, -40],
+    // realism pass: real sky, less flat fill so the sun can model the buildings
+    clearSky: true,
+    hemiK: 1.05,
+    ambIntensity: 0.5,
+    facadeFill: 0.9,
+    exposure: 1.06
   },
 
   groundTheme: 'industrial',
