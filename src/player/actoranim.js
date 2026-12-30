@@ -35,7 +35,15 @@ function upperClip(clip) {
   return new THREE.AnimationClip(clip.name + '|up', clip.duration, tracks);
 }
 
-const CLASS_ALIAS = { shotgun: { idle: 'aim' }, rpg: { idle: 'aim', cidle: 'kneel' } };   // rpg: shouldered carry, kneel when crouched still (s_rpg_kneel, baked from the launcher pack)
+/** states where a missing class clip may fall back to the shared one (legs only) */
+const LOCO_STATES = new Set(['idle', 'walk', 'run', 'sprint', 'cwalk', 'cidle', 'walkl', 'walkr', 'walkb',
+  'runl', 'runr', 'runb', 'walkfl', 'walkfr', 'runfl', 'runfr']);
+
+const CLASS_ALIAS = { shotgun: { idle: 'aim' }, rpg: { idle: 'aim', cidle: 'kneel' },   // rpg: shouldered carry, kneel when crouched still (s_rpg_kneel, baked from the launcher pack)
+  // pistol: the rig carries NO rifle, so every locomotion clip that would put
+  // rifle-carry arms on a pistol body resolves to the baked pistol walk
+  // (s_pistol_walk) — correct stance beats directional variety
+  pistol: { sprint: 'walk', run: 'walk', runl: 'walk', runr: 'walk', runb: 'walk', walkl: 'walk', walkr: 'walk', walkb: 'walk' } };
 
 export class ActorAnim {
   /**
@@ -84,13 +92,17 @@ export class ActorAnim {
   has(state) { const c = this.clips && this.clips[this._name(state)]; return !!c && !(c.duration < 0.05); }   // 0-duration bake stubs (army_frank diagonals) count as missing, so the picker falls back to a real clip instead of freezing the pose
   /** clip name for a state. With a weapon class set, a class-specific clip `s_<class>_<state>` wins when it was
    *  baked (MotionSmith pistol / shotgun clips); otherwise the shared rifle clip plays. CLASS_ALIAS maps a state
-   *  to another class clip (the shotgun carries in its shouldered 'aim' pose while standing). */
+   *  to another class clip (the shotgun carries in its shouldered 'aim' pose while standing).
+   *  LOCOMOTION states fall back to the shared clip when the rig has no class variant — every rig walks, and the
+   *  per-frame hand re-seater re-grips the arms onto the actual weapon, so the shared legs + corrected arms read
+   *  as a proper class walk (this is what keeps pistol bodies walking on rigs whose bake lacks s_pistol_walk). */
   _name(state) {
     const c = this.cls;
     if (c && this.clips) {
       const st = (CLASS_ALIAS[c] && CLASS_ALIAS[c][state]) || state;
       const cn = `${this.k}_${c}_${st}`;
       if (this.clips[cn]) return cn;
+      if (LOCO_STATES.has(state)) return `${this.k}_${st}`;   // legs are weapon-agnostic; the re-seater owns the arms
     }
     return `${this.k}_${state}`;
   }

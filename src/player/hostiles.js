@@ -195,9 +195,11 @@ export class Hostiles {
     // procedural rig once ready; the rig stays as fallback
     if (body.userData.animRig) {
       const anim = new ActorAnim(body, body.userData.animRig, 's');
+      anim.setClass(body.userData.weaponClass || '');   // pistol / shotgun / rpg bodies play their OWN baked clips
       anim.ready.then((a) => { if (a && a.ok && s.state !== STATE.DEAD) s._useBaked = true; });   // never re-pose a body that already died procedurally
       s.anim = anim;
     }
+    s._px = s._pz = null;          // strafe split: previous-position cache
     return s;
   }
 
@@ -888,6 +890,15 @@ export class Hostiles {
       const farAnim = distP > 55 ? dt * 0.5 : dt;   // skeleton LOD (brains stay full rate)
       if (s._useBaked && s.anim) {
         s.anim.update(farAnim);
+        // velocity split (body space) feeds the directional strafe clips
+        let vf = 0, vr = 0;
+        if (s._px !== null && s._px !== undefined && dt > 0) {
+          const mvx = s.pos.x - s._px, mvz = s.pos.z - s._pz;
+          const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
+          vf = (mvx * fx + mvz * fz) / dt;
+          vr = (mvx * fz - mvz * fx) / dt;
+        }
+        s._px = s.pos.x; s._pz = s.pos.z;
         if (!s.anim.busy) {
           const g = moved ? speed : 0;
           const crouched = (s.state === STATE.COVER && speed === 0)
@@ -896,7 +907,7 @@ export class Hostiles {
             s.anim.play('aim', { fade: 0.16 });
             s.anim.aimHold?.(false);
           } else {
-            s.anim.locomotion(g, { crouch: crouched, walkTop: 2.4, runTop: 5.8 });
+            s.anim.locomotion(g, { crouch: crouched, walkTop: 2.4, runTop: 5.8, vf, vr });
             // advancing with a live contact: keep the weapon shouldered
             // (upper-body aim over the legs — never stomps a mid-play shot)
             if (!s.anim.uBusy) {

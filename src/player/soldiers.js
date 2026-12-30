@@ -276,9 +276,11 @@ export class Soldiers {
     // breaks if the JSON fetch fails
     if (body.userData.animRig) {
       const anim = new ActorAnim(body, body.userData.animRig, 's');
+      anim.setClass(body.userData.weaponClass || '');   // pistol / shotgun / rpg bodies play their OWN baked clips
       anim.ready.then((a) => { if (a && a.ok && s.state !== STATE.DEAD) s._useBaked = true; });
       s.anim = anim;
     }
+    s._px = s._pz = null;          // strafe split: previous-position cache
     // a green indicator above friendly soldiers (readable in a crowd)
     const mark = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.13),
@@ -827,6 +829,15 @@ export class Soldiers {
       s.body.rotation.y = s.yaw + Math.PI;   // rig faces -Z; yaw is +Z-forward
       if (s._useBaked && s.anim) {
         s.anim.update(far ? dt * 0.5 : dt);
+        // velocity split (body space) feeds the directional strafe clips
+        let vf = 0, vr = 0;
+        if (s._px !== null && s._px !== undefined && dt > 0) {
+          const mvx = s.pos.x - s._px, mvz = s.pos.z - s._pz;
+          const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
+          vf = (mvx * fx + mvz * fz) / dt;
+          vr = (mvx * fz - mvz * fx) / dt;
+        }
+        s._px = s.pos.x; s._pz = s.pos.z;
         if (!s.anim.busy) {
           const g = moved ? speed : 0;
           if (g < 0.35 && s.target && distP < 45 && s.reloadT <= 0 && !ducking) {
@@ -841,7 +852,7 @@ export class Soldiers {
           } else {
             s.anim.locomotion(g, {
               crouch: ducking || (s.state === STATE.COVER && g < 2.5),
-              walkTop: 2.4, runTop: 5.6
+              walkTop: 2.4, runTop: 5.6, vf, vr
             });
           }
         }
