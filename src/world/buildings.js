@@ -12,7 +12,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { CONFIG } from '../config.js';
 import { facadeTexture, concreteTexture } from './textures.js';
 import { buildArchBuilding } from './archbuildings.js';
-import { distantFacadeTexture } from './archkit.js';
+import { distantFacadeTexture, towerFacadeTexture, TOWER_TILE } from './archkit.js';
 
 function mulberry(seed) {
   let t = seed >>> 0;
@@ -28,6 +28,22 @@ const BRICK_PALETTES = [
   '#a9856a', '#9c7a63', '#b08d72', '#8e7461', '#a68e79', '#997e6c', '#b8997c', '#9d8268'
 ];
 
+
+/** BoxGeometry UVs in world metres: walls tile every TOWER_TILE, roofs/floors sample the solid parapet band. */
+function worldScaleBoxUV(g, w, h, d, x, z) {
+  const uv = g.attributes.uv;
+  const ou = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;   // per-tower offset (no RNG draw: keeps the layout identical)
+  const dims = [[d, h], [d, h], [null], [null], [w, h], [w, h]];   // +x -x +y -y +z -z
+  for (let f = 0; f < 6; f++) {
+    for (let i = 0; i < 4; i++) {
+      const k = f * 4 + i;
+      if (f === 2 || f === 3) { uv.setXY(k, 0.5, 0.985); continue; }     // roof / underside
+      const [fw, fh] = dims[f];
+      uv.setXY(k, uv.getX(k) * fw / TOWER_TILE.w + ou, uv.getY(k) * fh / TOWER_TILE.h);
+    }
+  }
+  uv.needsUpdate = true;
+}
 export function buildBuildings(scene, shootables, obstacles = []) {
   const solid = (x, z, w, d) => obstacles.push({ rect: [x - w / 2, z - d / 2, x + w / 2, z + d / 2] });
   for (const b of CONFIG.buildings) {
@@ -199,6 +215,7 @@ export function buildBuildings(scene, shootables, obstacles = []) {
       h = (RG.hMin ?? 22) + sr() * (RG.hVar ?? 40),
       d = (RG.dMin ?? 8) + sr() * (RG.dVar ?? 14);
     const g = new THREE.BoxGeometry(w, h, d);
+    if (RG.worldUV) worldScaleBoxUV(g, w, h, d, x, z);
     g.translate(x, h / 2, z);
     skGeos.push(g);
     solid(x, z, w, d);
@@ -223,9 +240,10 @@ export function buildBuildings(scene, shootables, obstacles = []) {
       skGeos.push(ag);
     }
   }
-  const ringTex = distantFacadeTexture('#' + (RG.color ?? 0x7b8288).toString(16).padStart(6, '0'), (RG.seed ?? 1234) % 7);
-  ringTex.repeat.set(2, 3);
-  ringTex.needsUpdate = true;
+  const ringHex = '#' + (RG.color ?? 0x7b8288).toString(16).padStart(6, '0');
+  // worldUV zones get a hi-res curtain-wall tile mapped in metres (windows keep a real size on every tower)
+  const ringTex = RG.worldUV ? towerFacadeTexture(ringHex, (RG.seed ?? 1234) % 7) : distantFacadeTexture(ringHex, (RG.seed ?? 1234) % 7);
+  if (!RG.worldUV) { ringTex.repeat.set(2, 3); ringTex.needsUpdate = true; }
   const skyline = new THREE.Mesh(
     mergeGeometries(skGeos),
     new THREE.MeshStandardMaterial({ map: ringTex, roughness: 0.95 })

@@ -80,7 +80,7 @@ export const LAYOUT = {
   skyline: {
     roofscape: null,
     brokenTower: null,
-    ring: { color: 0x56606b, count: 30, hMin: 16, hVar: 26, wMin: 14, wVar: 18, seed: 411 },
+    ring: { worldUV: true, color: 0x56606b, count: 30, hMin: 16, hVar: 26, wMin: 14, wVar: 18, seed: 411 },
     plumes: [
       { position: [38, 26, -82], rate: 1.1 },   // cooling tower 1
       { position: [58, 26, -82], rate: 1.0 },   // cooling tower 2

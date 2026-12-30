@@ -112,6 +112,76 @@ export function distantFacadeTexture(tint = '#a8a294', seed = 1) {
   return t;
 }
 
+/**
+ * Hi-res curtain-wall / concrete office tower facade: 8x8 windows per tile with frames, mullions,
+ * sky-reflecting glass, spandrel panels, floor slabs and grime streaks. Meant to be mapped in WORLD
+ * size (see TOWER_TILE) so a window is ~3.2 x 3.8 m on every tower instead of stretching with it.
+ * Row 0 of the canvas (top strip) is a solid parapet band that roofs sample.
+ */
+export const TOWER_TILE = { w: 25.6, h: 30.4 };   // metres covered by one texture tile
+export function towerFacadeTexture(tint = '#8a929b', seed = 1) {
+  const key = `tower_${tint}_${seed}`;
+  if (_tex.has(key)) return _tex.get(key);
+  const S = 512, N = 8, cell = S / N;
+  const c = document.createElement('canvas');
+  c.width = S; c.height = S;
+  const g = c.getContext('2d');
+  const rand = mulberry(seed + 11);
+  g.fillStyle = tint; g.fillRect(0, 0, S, S);
+  // subtle panel-to-panel tone variation
+  for (let r = 0; r < N; r++) for (let k = 0; k < N; k++) {
+    const v = (rand() - 0.5) * 0.10;
+    g.fillStyle = v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`;
+    g.fillRect(k * cell, r * cell, cell, cell);
+  }
+  for (let r = 1; r < N; r++) {                      // floor slab lines + shadow under them
+    g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(0, r * cell - 2, S, 3);
+    g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(0, r * cell + 1, S, 2);
+  }
+  for (let r = 1; r < N; r++) {
+    for (let k = 0; k < N; k++) {
+      const x = k * cell + 9, y = r * cell + 11, w = cell - 18, h = cell - 24;
+      // recessed frame
+      g.fillStyle = 'rgba(14,16,19,0.92)'; g.fillRect(x - 3, y - 3, w + 6, h + 6);
+      // glass: sky reflection (bright top) fading to dark room
+      const gl = g.createLinearGradient(0, y, 0, y + h);
+      const lit = rand();
+      if (lit < 0.07) { gl.addColorStop(0, '#d9c88c'); gl.addColorStop(1, '#8a7a4c'); }       // lit office
+      else if (lit < 0.30) { gl.addColorStop(0, '#5f7488'); gl.addColorStop(0.55, '#34434f'); gl.addColorStop(1, '#161c22'); }
+      else { gl.addColorStop(0, '#7f93a4'); gl.addColorStop(0.5, '#3c4c58'); gl.addColorStop(1, '#1b232a'); }
+      g.fillStyle = gl; g.fillRect(x, y, w, h);
+      // diagonal glare
+      g.fillStyle = 'rgba(255,255,255,0.10)';
+      g.beginPath(); g.moveTo(x, y + h); g.lineTo(x + w * 0.5, y); g.lineTo(x + w * 0.72, y); g.lineTo(x + w * 0.22, y + h); g.closePath(); g.fill();
+      // mullion + transom
+      g.fillStyle = 'rgba(14,16,19,0.85)';
+      g.fillRect(x + w / 2 - 1, y, 2, h);
+      if (rand() < 0.5) g.fillRect(x, y + h * 0.38, w, 2);
+      // sill
+      g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(x - 3, y + h + 3, w + 6, 2);
+      // missing / blinded panes
+      const m = rand();
+      if (m < 0.06) { g.fillStyle = 'rgba(8,9,11,0.88)'; g.fillRect(x, y, w, h); }
+      else if (m < 0.12) { g.fillStyle = 'rgba(190,180,160,0.55)'; g.fillRect(x, y, w, h * (0.3 + rand() * 0.5)); }
+    }
+  }
+  // parapet band (roofs sample here)
+  g.fillStyle = tint; g.fillRect(0, 0, S, cell - 14);
+  g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, 0, S, cell - 14);
+  // rain streaks
+  for (let i = 0; i < 70; i++) {
+    const x = rand() * S, y = cell + rand() * (S - cell), l = 30 + rand() * 120;
+    const sg = g.createLinearGradient(0, y, 0, y + l);
+    sg.addColorStop(0, 'rgba(25,22,18,0)'); sg.addColorStop(0.3, `rgba(25,22,18,${0.05 + rand() * 0.10})`); sg.addColorStop(1, 'rgba(25,22,18,0)');
+    g.fillStyle = sg; g.fillRect(x, y, 2 + rand() * 4, l);
+  }
+  grime(g, S, S, rand, 14, '40,36,30', 0.16);
+  const tex = finishRepeat(c);
+  tex.anisotropy = 8;
+  _tex.set(key, tex);
+  return tex;
+}
+
 function finishRepeat(c) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;

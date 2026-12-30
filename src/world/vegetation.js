@@ -124,17 +124,39 @@ export function buildVegetation(scene, quality) {
   grass.receiveShadow = false;
   scene.add(grass);
 
-  // ------------------------------------------------ bushes (dark blobs)
-  const bushMat = new THREE.MeshStandardMaterial({ color: 0x273a1f, roughness: 1, flatShading: true });
-  const bushMat2 = new THREE.MeshStandardMaterial({ color: 0x324627, roughness: 1, flatShading: true });
+  // ------------------------------------------------ bushes
+  // Soft, lumpy shrubs instead of 20-face flat-shaded gems: subdivided sphere, hash-noise displacement
+  // (no rand() draws, so everything placed after keeps its layout), smooth normals, per-vertex tint
+  // from dark under-leaf to sun-lit tips.
+  const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, vertexColors: true });
+  const hash3 = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
+  const lumpy = (r, seed) => {
+    const g = new THREE.IcosahedronGeometry(r, 2);
+    const pos = g.attributes.position, col = new Float32Array(pos.count * 3);
+    const base = new THREE.Color(seed < 0.5 ? 0x2f4524 : 0x3b5229), tip = new THREE.Color(0x6b7f3c);
+    const c = new THREE.Color();
+    for (let k = 0; k < pos.count; k++) {
+      const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
+      const n = hash3(Math.round(x * 6 + seed * 9), Math.round(y * 6), Math.round(z * 6));
+      const f = 1 + (n - 0.5) * 0.42;
+      pos.setXYZ(k, x * f, y * f * (y > 0 ? 1 : 0.55), z * f);
+      c.copy(base).lerp(tip, Math.max(0, Math.min(1, (y / r) * 0.5 + n * 0.45)));
+      col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    return g;
+  };
   for (const [bx, bz] of CONFIG.bushes) {
-    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55 + rand() * 0.5, 0), rand() < 0.5 ? bushMat : bushMat2);
+    const bush = new THREE.Mesh(lumpy(0.55 + rand() * 0.5, rand()), bushMat);
     bush.position.set(bx, 0.35, bz);
     bush.scale.y = 0.7 + rand() * 0.3;
+    bush.rotation.y = hash3(bx, 1, bz) * 6.28;
     bush.castShadow = true;
+    bush.receiveShadow = true;
     scene.add(bush);
     if (rand() < 0.6) {
-      const b2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3 + rand() * 0.3, 0), bushMat2);
+      const b2 = new THREE.Mesh(lumpy(0.3 + rand() * 0.3, hash3(bz, 2, bx)), bushMat);
       b2.position.set(bx + (rand() - 0.5) * 1.4, 0.25, bz + (rand() - 0.5) * 1.2);
       scene.add(b2);
     }

@@ -106,7 +106,7 @@ export const LAYOUT = {
   skyline: {
     roofscape: null,
     brokenTower: null,
-    ring: { color: 0x9d917c, count: 38, hMin: 11, hVar: 20, wMin: 12, wVar: 16, seed: 91 },
+    ring: { worldUV: true, color: 0x9d917c, count: 38, hMin: 11, hVar: 20, wMin: 12, wVar: 16, seed: 91 },
     plumes: [
       { position: [74.5, 22, -4], rate: 0.5 },      // SEA GUARDIAN funnel
       { position: [-88, 5, -96], rate: 0.65 },      // customs depot fire

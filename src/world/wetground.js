@@ -16,10 +16,10 @@ export function buildWetGround(scene, gltfScene, rects) {
     const t = mat[k];
     if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
   }
-  mat.roughness = 0.6;                       // wet: the roughness map is multiplied down
+  mat.roughness = 0.7;                       // wet: the roughness map is multiplied down
   mat.metalness = 0;
   mat.normalScale = new THREE.Vector2(0.9, 0.9);
-  mat.color.setScalar(0.78);
+  mat.color.setScalar(1.25);
   mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -1;
 
   const seen = new Set();
