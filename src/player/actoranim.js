@@ -372,13 +372,17 @@ export class ActorAnim {
   }
 
   /** death: play once and clamp (caller keeps the corpse pose).
-   *  Soldiers get a random pick from die / die2 / die3. */
+   *  Soldiers get a random pick from die / die2 / die3. Weapon-class rigs
+   *  (pistol / shotgun / rpg) have no s_<class>_die bake — fall back to the
+   *  shared death clips so a classed body is never left standing in its last
+   *  living pose when killed (remote avatars carry any weapon class). */
   die() {
     if (!this.mixer) return false;
     this.stopUpper();               // the death clip owns the whole body
     this._loco = '';
     if (this.k === 's') {
-      const pool = ['die', 'die2', 'die3'].filter((s) => this.has(s));
+      let pool = ['die', 'die2', 'die3'].filter((s) => this.has(s));
+      if (!pool.length) pool = ['die', 'die2', 'die3'].filter((s) => !!this.clips[`${this.k}_${s}`]);
       if (!pool.length) return false;
       return this.play(pool[Math.floor(Math.random() * pool.length)], { once: true, fade: 0.14 });
     }

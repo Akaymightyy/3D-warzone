@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OPERATORS, BAKED_RIG, buildSoldier } from '../ui/opview.js';
+import { freezeWeapon, restoreWeapon } from '../player/soldiers.js';
 import { SOLDIER_BY_ID, tintBody } from '../ui/soldierdefs.js';
 import { ActorAnim } from '../player/actoranim.js';
 import { makeShieldRig } from '../player/shield.js';
@@ -259,11 +260,13 @@ export class RemoteAvatars {
     const gs = a.body.userData.gunState;
     if (gs) gs.kick = Math.max(0, gs.kick - dt * 9);
     if (a._down) {                                          // killed: fall clip, clamped
-      if (!a._dead) { a._dead = true; a._air = false; an.die(); }
+      // _deadBody tracking: a weapon swap replaces the body mid-death — the new
+      // body must play its own fall (and its own gun freeze), not stand frozen
+      if (!a._dead || a._deadBody !== a.body) { a._dead = true; a._deadBody = a.body; a._air = false; an.die(); freezeWeapon(a.body); }
       a.body.rotation.x = 0; a.body.position.y = 0;
       return;
     }
-    if (a._dead) { a._dead = false; an.reset(); }
+    if (a._dead) { a._dead = false; a._deadBody = null; restoreWeapon(a.body); an.reset(); }
     const speed = Math.hypot(vr, vf);
     // airborne: take-off clip -> air loop; touching down plays the landing absorb
     if (mode === 'jump') {
@@ -494,7 +497,10 @@ export class RemoteAvatars {
         if (a._sw) this._tickSwitch(a, dt);
         if (a._baked && a.anim?.ok) {
           this._driveBaked(a, p, dt, vr, vf);
-          a.body.userData.aimArms?.(a.anim.armIKW);         // clips animate the body; re-seat hands unless a clip owns them
+          // dead bodies: the gun rides the hand bone (freezeWeapon) and the hand
+          // re-seater must stand down or it would yank the frozen gun back to the
+          // chest point every frame
+          if (!a._down) a.body.userData.aimArms?.(a.anim.armIKW);         // clips animate the body; re-seat hands unless a clip owns them
           continue;
         }
         a.rig.update(dt, vr, vf, p.mode === 'sprint', crouched);

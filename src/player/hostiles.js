@@ -26,7 +26,7 @@ import { CONFIG } from '../config.js';
 import { isWalkable } from '../world/nav.js';
 import { insideRect } from '../world/collide.js';
 import { buildSoldier } from '../ui/opview.js';
-import { walkStep, panTo, layDown } from './soldiers.js';
+import { walkStep, panTo, layDown, freezeWeapon } from './soldiers.js';
 import { ActorAnim } from './actoranim.js';
 
 const V = THREE.Vector3;
@@ -263,6 +263,7 @@ export class Hostiles {
       // instead and OWNS the corpse — a dead soldier must never be left standing
       let fell = false;
       if (s._useBaked && s.anim) fell = !!s.anim.die();
+      if (fell) freezeWeapon(s.body);   // the gun rides the hand through the fall — no rifle hanging in mid-air above the corpse
       if (!fell) { s._useBaked = false; s._deadProc = true; s.body.userData.rig?.setDown(true); }
       this.audio.soldierDeath?.(this._distP(s), panTo(this.game, s.pos.x, s.pos.z));
       this.onKilled?.(s);
@@ -579,7 +580,7 @@ export class Hostiles {
       }
       if (q.hp <= 0 && s.state !== STATE.DEAD) {
         s.hp = 0; s.state = STATE.DEAD; s.deadT = 0;
-        if (s._useBaked && s.anim) s.anim.die();
+        if (s._useBaked && s.anim) { if (s.anim.die()) freezeWeapon(s.body); }
         else s.body.userData.rig?.setDown(true);
         continue;
       }

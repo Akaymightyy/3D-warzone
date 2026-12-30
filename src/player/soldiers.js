@@ -40,6 +40,22 @@ export function standUp(s) {
   s._fall = undefined; s.body.rotation.x = 0; s.body.rotation.order = 'XYZ';
 }
 
+/* ------------------------------------------------- weapon glue on death */
+/** Parent the carried weapon to the right-hand bone for the death fall: the
+ *  die clips animate the skeleton while the gun stays parented to the body
+ *  root, so after the collapse it hung in the air at chest height. Attaching
+ *  it to the hand keeps gun + hands together through the fall and on the
+ *  ground (both hands keep believable contact). restoreWeapon puts it back
+ *  under the body root when the corpse is revived / the body is reused. */
+export function freezeWeapon(body) {
+  const gi = body?.userData?.gunInfo;
+  if (gi?.gun && gi.hand && gi.gun.parent !== gi.hand) gi.hand.attach(gi.gun);
+}
+export function restoreWeapon(body) {
+  const gi = body?.userData?.gunInfo;
+  if (gi?.gun && body && gi.gun.parent !== body) body.attach(gi.gun);
+}
+
 export function panTo(game, x, z) {
   const cam = game?.controls?.camera;
   const p = game?.playerPos;
@@ -312,7 +328,7 @@ export class Soldiers {
         s.state = s.assigned ? STATE.FOLLOW : STATE.PATROL;
         s.deadT = 0;
         s.body.position.y = 0; standUp(s); s._deadProc = false;
-        if (s.anim && s.anim.ok) { s._useBaked = true; s.anim.reset(); }   // drop the death clamp, stand back up
+        if (s.anim && s.anim.ok) { s._useBaked = true; s.anim.reset(); restoreWeapon(s.body); }   // drop the death clamp, stand back up
         else s.body.userData.rig?.setDown(false);
         s.body.userData.rig?.setDown(false);
       }
@@ -373,6 +389,7 @@ export class Soldiers {
       { const pp = this.game.playerPos; this.audio.soldierDeath?.(pp ? Math.hypot(pp.x - s.pos.x, pp.z - s.pos.z) : 0, panTo(this.game, s.pos.x, s.pos.z)); }
       let fell = false;
       if (s._useBaked && s.anim) fell = !!s.anim.die();   // baked fall + clamp, the pose stays
+      if (fell) freezeWeapon(s.body);   // gun rides the hand through the fall — no floating rifle above the corpse
       if (!fell) { s._useBaked = false; s._deadProc = true; s.body.userData.rig?.setDown(true); }   // procedural fall owns the corpse
       this.game.hud?.notify?.('SOLDIER DOWN');
       this._updateChip();
