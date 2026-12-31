@@ -54,6 +54,26 @@ export function pbr(mat, kind = 'wall', rx = 2, ry = 2, strength = 0.9) {
   return mat;
 }
 
+/** real photo-PBR set (ambientCG scans converted to webp in /textures/pbr):
+ *  'asphalt022' | 'gravel025' | 'concrete047a'. NormalGL + Roughness maps only —
+ *  the caller keeps its own albedo (e.g. the road lane-paint composite). */
+export function pbrNormalRough(mat, set, rx = 1, ry = 1, strength = 0.9, rough = 0.95) {
+  mat.normalMap = sized(set + '_n', rx, ry);
+  mat.normalScale = new THREE.Vector2(strength, strength);
+  mat.roughnessMap = sized(set + '_r', rx, ry);
+  mat.roughness = rough;
+  mat.needsUpdate = true;
+  return mat;
+}
+
+/** full set: albedo + NormalGL + Roughness with per-surface tiling rx/ry (repeats).
+ *  Clones share one decoded image / GPU upload per map (same as pbr() above). */
+export function pbrReal(mat, set, rx = 1, ry = 1, strength = 0.9, rough = 0.95) {
+  mat.map = sized(set + '_bc', rx, ry, true);
+  mat.color.setHex(0xffffff);
+  return pbrNormalRough(mat, set, rx, ry, strength, rough);
+}
+
 /**
  * Derive a tangent-space normal map from an albedo canvas (Sobel on luminance).
  * Gives procedural textures real lighting relief (corrugation ribs, seams,

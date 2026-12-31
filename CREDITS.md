@@ -19,6 +19,14 @@
 Check the metadata of each file in `public/models/` for author and licence before redistributing.
 The Ferrari was generated with Tripo.
 
+## Ground PBR texture sets (`public/textures/pbr/`)
+
+- **Asphalt022** (roads), **Gravel025** (dirt / gravel grounds) and **Concrete047A**
+  (kerbs, sidewalks, concrete yards) by **ambientCG** (https://ambientcg.com) — CC0 1.0,
+  no attribution required. Colour/NormalGL/Roughness 1K JPG sets converted to WebP
+  (color maps graded to the game palette); used by `src/world/pbr.js` (`pbrReal`)
+  and `src/world/photopbr.js` (road albedo with the preserved lane paint).
+
 ## Nature models (`public/models/nature/`)
 Names match Poly Haven assets (CC0, https://polyhaven.com): rock_moss_set_01, shrub_02,
 tree_stump_01, shrub_sorrel_01, dry_branches_medium_01.

@@ -5,12 +5,13 @@
  * road slabs, scattered bricks, rubble and the fallen log.
  */
 import * as THREE from 'three';
-import { pbr, normalFromAlbedo } from './pbr.js';
+import { pbr, pbrReal, pbrNormalRough } from './pbr.js';
+import { roadAlbedo } from './photopbr.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { districtAt } from './nav.js';
 import {
-  asphaltTexture, asphaltSource, paintTexture, concreteTexture, woodTexture, dirtTexture, slabTexture
+  paintTexture, woodTexture, slabTexture
 } from './textures.js';
 
 function standardMat(map, { rough = 0.94, metal = 0.0, color = 0xffffff } = {}) {
@@ -85,28 +86,24 @@ function roadFurniture(scene, roads) {
   make(grates, load('textures/grate.jpg'), 0.95, 0.65, 0.65);
 }
 
-let asphaltN = null;   // shared asphalt normal map
-
 export function buildGround(scene, shootables) {
   const roads = CONFIG.nav.roads;
   const walk = CONFIG.nav.walk;
   // zone ground themes: military bases use dirt aprons and no sidewalks;
   // urban/industrial zones pour concrete yards. Undefined = sector 7/ashford.
   const theme = CONFIG.groundTheme;
-  const roadTex = asphaltTexture(1, 1);
-  const alleyTex = asphaltTexture(1, 1);
-  const walkTex = concreteTexture('#7b7873', 5);
-  const curbTex = concreteTexture('#6e6c66', 6);
-  const dirtTex = dirtTexture();
-  const lotTex = CONFIG.groundSlab ? slabTexture('#7d7a73', 21) : concreteTexture('#84817a', 9);
-  const dangerTex = asphaltTexture(1, 1);
+  // real photo-PBR sets: Asphalt022 roads, Gravel025 dirt, Concrete047A kerbs
+  // + sidewalks (ambientCG scans, webp in /textures/pbr, shared GPU uploads).
+  const roadTex = roadAlbedo();          // photo asphalt + preserved lane paint
+  const dangerTex = roadTex;
+  const lotTex = CONFIG.groundSlab ? slabTexture('#7d7a73', 21) : null;
 
   roadFurniture(scene, roads);
 
   // ------------------------------------------------------- base terrain
   const base = new THREE.Mesh(
     new THREE.PlaneGeometry(190, 170),
-    pbr(standardMat(tiled(dirtTex, 24, 22)), 'dirt', 40, 36, 0.7)
+    pbrReal(new THREE.MeshStandardMaterial({ roughness: 0.97 }), 'gravel025', 190 / 3, 170 / 3, 0.75)
   );
   base.rotation.x = -Math.PI / 2;
   base.position.set(0, -0.06, -28);
@@ -122,32 +119,36 @@ export function buildGround(scene, shootables) {
     const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
     const alley = !road && Math.min(w, l) <= 4.2;
     if (!road && !alley) {
-      // district yard surface: dirt for military/residential, concrete
-      // for city + industrial, scorched asphalt for the danger zone.
+      // district yard surface: gravel for military/residential, concrete
+      // for city + industrial, worn photo asphalt for the danger zone.
       // Zone themes force their own surface language.
       const d = districtAt(cx, cz);
-      const tex = theme === 'military' ? tiled(dirtTex, w / 6, l / 6)
-        : theme === 'urban' || theme === 'industrial' ? tiled(lotTex, w / 6, l / 6)
-        : d === 'DANGER ZONE' ? tiled(dangerTex, w / 5, l / 5)
-        : (d === 'INDUSTRIAL DOCKS' || d === 'CITY CORE') ? tiled(lotTex, w / 6, l / 6)
-        : tiled(dirtTex, w / 6, l / 6);
-      const lot = new THREE.Mesh(new THREE.PlaneGeometry(w, l), pbr(standardMat(tex), 'wall', w / 3, l / 3, 0.7));
+      let lotMat;
+      if (theme === 'military') {
+        lotMat = pbrReal(standardMat(), 'gravel025', w / 3.5, l / 3.5, 0.75, 0.97);
+      } else if (theme === 'urban' || theme === 'industrial') {
+        lotMat = lotTex
+          ? pbr(standardMat(tiled(lotTex, w / 6, l / 6)), 'wall', w / 3, l / 3, 0.7)
+          : pbrReal(standardMat(), 'concrete047a', w / 6, l / 6, 0.8, 0.92);
+      } else if (d === 'DANGER ZONE') {
+        lotMat = pbrNormalRough(standardMat(tiled(dangerTex, w / 5, l / 5)), 'asphalt022', w / 5, l / 5, 0.85, 0.92);
+      } else if (d === 'INDUSTRIAL DOCKS' || d === 'CITY CORE') {
+        lotMat = pbrReal(standardMat(), 'concrete047a', w / 6, l / 6, 0.8, 0.92);
+      } else {
+        lotMat = pbrReal(standardMat(), 'gravel025', w / 3.5, l / 3.5, 0.75, 0.97);
+      }
+      const lot = new THREE.Mesh(new THREE.PlaneGeometry(w, l), lotMat);
       lot.rotation.x = -Math.PI / 2;
       lot.position.set(cx, 0.004 + (ri % 40) * 0.00018, cz);
       lot.receiveShadow = true;
       scene.add(lot);
       continue;
     }
-    const tex = tiled(alley ? alleyTex : roadTex, w / 4.5, l / 4.5);
-    const roadMat = pbr(standardMat(tex), 'wall', w / 3, l / 3, 0.35);
-    // grain / crack relief derived from the asphalt albedo itself (built once, shared by every road)
-    if (!asphaltN) {
-      const src = asphaltSource(), half = document.createElement('canvas');
-      half.width = half.height = 512; half.getContext('2d').drawImage(src, 0, 0, 512, 512);
-      asphaltN = normalFromAlbedo(half, 0.8);
-    }
-    roadMat.normalMap = tiled(asphaltN, w / 4.5, l / 4.5);
-    roadMat.normalScale = new THREE.Vector2(0.9, 0.9);
+    // real Asphalt022 albedo (lane-paint composite) + NormalGL/Roughness maps
+    const roadMat = pbrNormalRough(
+      standardMat(tiled(roadTex, w / 4.5, l / 4.5)),
+      'asphalt022', w / 4.5, l / 4.5, 0.9, 0.92
+    );
     const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, l), roadMat);
     roadMesh.rotation.x = -Math.PI / 2;
     roadMesh.position.set(cx, 0.0005 + (ri % 40) * 0.00018, cz);
@@ -196,7 +197,7 @@ export function buildGround(scene, shootables) {
         const off = side * (halfW + SW / 2);
         const walk = new THREE.Mesh(
           new THREE.BoxGeometry(ns ? SW : len, 0.14, ns ? len : SW),
-          standardMat(tiled(walkTex, 1, len / 5))
+          pbrReal(standardMat(), 'concrete047a', 1, Math.max(1, len / 5), 0.7, 0.88)
         );
         walk.position.set(ns ? longC + off : c, 0.07, ns ? c : longC + off);
         walk.receiveShadow = true;
@@ -205,7 +206,7 @@ export function buildGround(scene, shootables) {
         // curb on the road-facing edge
         const curb = new THREE.Mesh(
           new THREE.BoxGeometry(ns ? 0.22 : len, 0.2, ns ? len : 0.22),
-          standardMat(curbTex)
+          pbrReal(standardMat(), 'concrete047a', 1, Math.max(1, len / 3), 0.6, 0.82)
         );
         curb.position.set(
           ns ? longC + side * (halfW + 0.11) : c, 0.1, ns ? c : longC + side * (halfW + 0.11));
@@ -233,7 +234,8 @@ export function buildGround(scene, shootables) {
     }
   }
   if (cornerGeos.length) {
-    const corners = new THREE.Mesh(mergeGeometries(cornerGeos), standardMat(walkTex));
+    const corners = new THREE.Mesh(mergeGeometries(cornerGeos),
+      pbrReal(standardMat(), 'concrete047a', 1, 1, 0.7, 0.88));
     corners.receiveShadow = true;
     scene.add(corners);
     shootables.push(corners);
@@ -283,7 +285,7 @@ export function buildGround(scene, shootables) {
   }
 
   // ------------------------------------------------- broken road slabs
-  const slabMat = standardMat(concreteTexture('#96938b', 12));
+  const slabMat = pbrReal(standardMat(), 'concrete047a', 1, 1, 0.75, 0.9);
   for (const s of CONFIG.brokenSlabs) {
     const slab = new THREE.Mesh(new THREE.BoxGeometry(...s.size), slabMat);
     slab.position.set(s.position[0], s.size[1] / 2, s.position[2]);
