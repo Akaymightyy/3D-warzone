@@ -245,6 +245,18 @@ export function dirtTexture(seed = 33) {
   const rand = mulberry(seed);
   ctx.fillStyle = '#4c4438';
   ctx.fillRect(0, 0, 256, 256);
+  // broad tonal blotches (wrapped so the tile stays seamless) break the flat, repeating look from a distance
+  for (let i = 0; i < 16; i++) {
+    const x = rand() * 256, y = rand() * 256, r = 36 + rand() * 60, dark = rand() < 0.5;
+    const tone = dark ? '28,22,16' : '104,92,70', al = 0.10 + rand() * 0.14;
+    for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
+      const g = ctx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+      g.addColorStop(0, `rgba(${tone},${al.toFixed(2)})`);
+      g.addColorStop(1, `rgba(${tone},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   for (let i = 0; i < 3200; i++) {
     const v = rand();
     const g = 40 + v * 46;

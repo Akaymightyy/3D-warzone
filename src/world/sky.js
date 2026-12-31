@@ -16,15 +16,17 @@ function clearSkyTexture(m) {
   grad.addColorStop(0.68, m.skyHorizon);
   grad.addColorStop(1, m.skyHorizon);
   g.fillStyle = grad; g.fillRect(0, 0, W, H);
+  const cloud = new THREE.Color(0xffffff).lerp(new THREE.Color(m.skyHorizon), m.cloudTint ?? 0.0);
+  const cc = `${Math.round(cloud.r * 255)},${Math.round(cloud.g * 255)},${Math.round(cloud.b * 255)}`;
   let s = 4242;
   const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   // soft white cloud puffs, flatter and denser toward the horizon; drawn wrapped so the seam is invisible
   const puff = (x, y, r, a) => {
     for (const ox of [-W, 0, W]) {
       const cg = g.createRadialGradient(x + ox, y, 0, x + ox, y, r);
-      cg.addColorStop(0, `rgba(255,255,255,${a})`);
-      cg.addColorStop(0.55, `rgba(250,250,252,${a * 0.45})`);
-      cg.addColorStop(1, 'rgba(255,255,255,0)');
+      cg.addColorStop(0, `rgba(${cc},${a})`);
+      cg.addColorStop(0.55, `rgba(${cc},${a * 0.45})`);
+      cg.addColorStop(1, `rgba(${cc},0)`);
       g.fillStyle = cg;
       g.save(); g.translate(x + ox, y); g.scale(1, 0.42); g.translate(-(x + ox), -y);
       g.beginPath(); g.arc(x + ox, y, r, 0, Math.PI * 2); g.fill();
@@ -37,8 +39,10 @@ function clearSkyTexture(m) {
   }
   for (let i = 0; i < 26; i++) puff(rnd() * W, 60 + rnd() * 90, 34 + rnd() * 70, 0.06 + rnd() * 0.08);   // thin high cirrus
   const hz = g.createLinearGradient(0, H * 0.58, 0, H);  // horizon haze so the far ridge melts into the sky
-  hz.addColorStop(0, 'rgba(255,255,255,0)');
-  hz.addColorStop(1, 'rgba(255,248,236,0.55)');
+  const hc = new THREE.Color(m.skyHorizon).lerp(new THREE.Color(0xfff8ec), m.hazeWhite ?? 1.0);
+  const hcs = `${Math.round(hc.r * 255)},${Math.round(hc.g * 255)},${Math.round(hc.b * 255)}`;
+  hz.addColorStop(0, `rgba(${hcs},0)`);
+  hz.addColorStop(1, `rgba(${hcs},${m.hazeA ?? 0.55})`);
   g.fillStyle = hz; g.fillRect(0, H * 0.58, W, H * 0.42);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

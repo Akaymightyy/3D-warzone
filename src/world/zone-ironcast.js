@@ -31,7 +31,9 @@ export const LAYOUT = {
     sunIntensity: 1.7,
     sunPosition: [42, 40, -58],
     sunTarget: [0, 0, -10],
-    exposure: 0.93
+    exposure: 0.93,
+    clearSky: true, cloudTint: 0.85, hazeWhite: 0.0, hazeA: 0.4, towerLit: 0.3,
+    ambIntensity: 0.5, facadeFill: 1.0, hemiK: 1.0
   },
 
   groundTheme: 'military',

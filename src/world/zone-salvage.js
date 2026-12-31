@@ -40,7 +40,9 @@ export const LAYOUT = {
     sunColor: 0xfff2dd,
     sunIntensity: 0.95,
     sunPosition: [-26, 46, 18],
-    sunTarget: [0, 0, -30]
+    sunTarget: [0, 0, -30],
+    clearSky: true, cloudTint: 0.55, hazeWhite: 0.3, hazeA: 0.2, towerLit: 0.05,
+    ambIntensity: 0.4, facadeFill: 0.75, hemiK: 0.95, exposure: 0.96
   },
 
   groundTheme: 'industrial',

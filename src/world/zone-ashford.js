@@ -19,7 +19,9 @@ export const LAYOUT = {
     skyTop: '#39443e',
     skyMid: '#6b776c',
     skyHorizon: '#9aa392',
-    hemiSky: 0x8fa08f
+    hemiSky: 0x8fa08f,
+    clearSky: true, cloudTint: 0.55, hazeWhite: 0.3, hazeA: 0.5, towerLit: 0.06,
+    ambIntensity: 0.46, facadeFill: 0.9, hemiK: 1.0
   },
 
   // -------------------------------------------------------------- nav

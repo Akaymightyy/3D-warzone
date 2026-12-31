@@ -119,8 +119,9 @@ export function distantFacadeTexture(tint = '#a8a294', seed = 1) {
  * Row 0 of the canvas (top strip) is a solid parapet band that roofs sample.
  */
 export const TOWER_TILE = { w: 25.6, h: 30.4 };   // metres covered by one texture tile
-export function towerFacadeTexture(tint = '#8a929b', seed = 1) {
-  const key = `tower_${tint}_${seed}`;
+export function towerFacadeTexture(tint = '#8a929b', seed = 1, opts = {}) {
+  const lit0 = opts.lit ?? 0.07, sky = opts.sky || '#7f93a4';
+  const key = `tower_${tint}_${seed}_${lit0}_${sky}`;
   if (_tex.has(key)) return _tex.get(key);
   const S = 512, N = 8, cell = S / N;
   const c = document.createElement('canvas');
@@ -146,9 +147,9 @@ export function towerFacadeTexture(tint = '#8a929b', seed = 1) {
       // glass: sky reflection (bright top) fading to dark room
       const gl = g.createLinearGradient(0, y, 0, y + h);
       const lit = rand();
-      if (lit < 0.07) { gl.addColorStop(0, '#d9c88c'); gl.addColorStop(1, '#8a7a4c'); }       // lit office
-      else if (lit < 0.30) { gl.addColorStop(0, '#5f7488'); gl.addColorStop(0.55, '#34434f'); gl.addColorStop(1, '#161c22'); }
-      else { gl.addColorStop(0, '#7f93a4'); gl.addColorStop(0.5, '#3c4c58'); gl.addColorStop(1, '#1b232a'); }
+      if (lit < lit0) { gl.addColorStop(0, '#e6d29a'); gl.addColorStop(1, '#9a8550'); }          // lit office
+      else if (lit < lit0 + 0.23) { gl.addColorStop(0, '#5f7488'); gl.addColorStop(0.55, '#34434f'); gl.addColorStop(1, '#161c22'); }
+      else { gl.addColorStop(0, sky); gl.addColorStop(0.5, '#3c4c58'); gl.addColorStop(1, '#1b232a'); }
       g.fillStyle = gl; g.fillRect(x, y, w, h);
       // diagonal glare
       g.fillStyle = 'rgba(255,255,255,0.10)';

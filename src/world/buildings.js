@@ -215,7 +215,7 @@ export function buildBuildings(scene, shootables, obstacles = []) {
       h = (RG.hMin ?? 22) + sr() * (RG.hVar ?? 40),
       d = (RG.dMin ?? 8) + sr() * (RG.dVar ?? 14);
     const g = new THREE.BoxGeometry(w, h, d);
-    if (RG.worldUV) worldScaleBoxUV(g, w, h, d, x, z);
+    if (RG.worldUV !== false) worldScaleBoxUV(g, w, h, d, x, z);
     g.translate(x, h / 2, z);
     skGeos.push(g);
     solid(x, z, w, d);
@@ -242,8 +242,8 @@ export function buildBuildings(scene, shootables, obstacles = []) {
   }
   const ringHex = '#' + (RG.color ?? 0x7b8288).toString(16).padStart(6, '0');
   // worldUV zones get a hi-res curtain-wall tile mapped in metres (windows keep a real size on every tower)
-  const ringTex = RG.worldUV ? towerFacadeTexture(ringHex, (RG.seed ?? 1234) % 7) : distantFacadeTexture(ringHex, (RG.seed ?? 1234) % 7);
-  if (!RG.worldUV) { ringTex.repeat.set(2, 3); ringTex.needsUpdate = true; }
+  const ringTex = RG.worldUV !== false ? towerFacadeTexture(ringHex, (RG.seed ?? 1234) % 7, { lit: RG.lit ?? CONFIG.mood.towerLit ?? 0.07, sky: CONFIG.mood.skyMid }) : distantFacadeTexture(ringHex, (RG.seed ?? 1234) % 7);
+  if (RG.worldUV === false) { ringTex.repeat.set(2, 3); ringTex.needsUpdate = true; }
   const skyline = new THREE.Mesh(
     mergeGeometries(skGeos),
     new THREE.MeshStandardMaterial({ map: ringTex, roughness: 0.95 })
