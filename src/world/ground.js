@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { CONFIG } from '../config.js';
 import { districtAt } from './nav.js';
 import {
-  asphaltTexture, concreteTexture, woodTexture, dirtTexture
+  asphaltTexture, concreteTexture, woodTexture, dirtTexture, slabTexture
 } from './textures.js';
 
 function standardMat(map, { rough = 0.94, metal = 0.0, color = 0xffffff } = {}) {
@@ -96,7 +96,7 @@ export function buildGround(scene, shootables) {
   const walkTex = concreteTexture('#7b7873', 5);
   const curbTex = concreteTexture('#6e6c66', 6);
   const dirtTex = dirtTexture();
-  const lotTex = concreteTexture('#84817a', 9);
+  const lotTex = CONFIG.groundSlab ? slabTexture('#7d7a73', 21) : concreteTexture('#84817a', 9);
   const dangerTex = asphaltTexture(1, 1);
 
   roadFurniture(scene, roads);

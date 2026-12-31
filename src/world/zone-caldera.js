@@ -46,6 +46,7 @@ export const RELAY_SITES = [
 ];
 
 export const LAYOUT = {
+  groundSlab: true,   // poured-slab yards with joints, stains and patches
   ivyScale: 0.15,   // working port / plant, not an overgrown ruin
 
   relaySites: RELAY_SITES,
@@ -330,7 +331,7 @@ export const LAYOUT = {
   }
 };
 
-export const KEYS = ['ivyScale', 'mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
+export const KEYS = ['groundSlab', 'ivyScale', 'mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
   'props', 'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'brokenSlabs', 'fallenLog',
   'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires',
   'burntCars', 'rubbleSpots', 'scatteredBricks', 'ammoPickups', 'zombies', 'containers',

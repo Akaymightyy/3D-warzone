@@ -173,6 +173,70 @@ export function concreteTexture(tint = '#8d8a83', seed = 3) {
   return tex;
 }
 
+/**
+ * Industrial yard slab: 2x2 poured slabs per tile (one tile = 6 m, so slabs are 3 x 3 m) with sunken
+ * joints, per-slab tone shifts, tar-filled cracks, oil / coolant stains, tyre scuffs and patch repairs.
+ */
+export function slabTexture(tint = '#8a877f', seed = 21) {
+  const key = `slab_${tint}_${seed}`;
+  if (cache.has(key)) return cache.get(key);
+  const S = 512, H = S / 2;
+  const [c, ctx] = makeCanvas(S, S);
+  const rand = mulberry(seed);
+  ctx.fillStyle = tint; ctx.fillRect(0, 0, S, S);
+  for (let sx = 0; sx < 2; sx++) for (let sy = 0; sy < 2; sy++) {      // each slab a slightly different pour
+    const v = (rand() - 0.5) * 0.16;
+    ctx.fillStyle = v > 0 ? `rgba(255,252,240,${v})` : `rgba(10,10,12,${-v})`;
+    ctx.fillRect(sx * H, sy * H, H, H);
+    const gl = ctx.createLinearGradient(sx * H, sy * H, sx * H + H, sy * H + H);   // trowel / curing gradient
+    gl.addColorStop(0, 'rgba(255,255,255,0.05)'); gl.addColorStop(1, 'rgba(0,0,0,0.07)');
+    ctx.fillStyle = gl; ctx.fillRect(sx * H, sy * H, H, H);
+  }
+  for (let i = 0; i < 9000; i++) {                                      // aggregate speckle
+    const g = rand() * 70;
+    ctx.fillStyle = `rgba(${g},${g},${g},${(0.04 + rand() * 0.10).toFixed(2)})`;
+    ctx.fillRect(rand() * S, rand() * S, 1 + rand() * 2, 1 + rand() * 2);
+  }
+  grime(ctx, S, S, rand, 22, '38,34,30', 0.30);
+  const stain = (x, y, r, col, a) => {                                  // oil / coolant pools
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+      const g = ctx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+      g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(0.6, `rgba(${col},${a * 0.5})`); g.addColorStop(1, `rgba(${col},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.ellipse(x + ox, y + oy, r, r * (0.55 + rand() * 0.4), rand() * 3, 0, 6.283); ctx.fill();
+    }
+  };
+  for (let i = 0; i < 7; i++) stain(rand() * S, rand() * S, 14 + rand() * 40, '22,20,18', 0.22 + rand() * 0.2);
+  for (let i = 0; i < 2; i++) stain(rand() * S, rand() * S, 18 + rand() * 24, '70,62,44', 0.18);   // rust bloom
+  ctx.lineCap = 'round';                                                // tar-filled cracks
+  for (let i = 0; i < 8; i++) {
+    ctx.strokeStyle = `rgba(22,20,18,${0.35 + rand() * 0.3})`; ctx.lineWidth = 0.8 + rand() * 1.4;
+    let x = rand() * S, y = rand() * S;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    for (let s = 0; s < 6; s++) { x += (rand() - 0.5) * 70; y += (rand() - 0.5) * 70; ctx.lineTo(x, y); }
+    ctx.stroke();
+  }
+  for (let i = 0; i < 4; i++) {                                         // patch repairs
+    const x = rand() * (S - 90), y = rand() * (S - 60), w = 40 + rand() * 50, h = 24 + rand() * 36;
+    ctx.fillStyle = `rgba(${rand() < 0.5 ? '30,30,32' : '120,116,108'},0.38)`; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = 'rgba(20,18,16,0.45)'; ctx.lineWidth = 1.2; ctx.strokeRect(x, y, w, h);
+  }
+  ctx.strokeStyle = 'rgba(20,20,22,0.14)'; ctx.lineWidth = 6;           // tyre scuffs
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath(); const y = rand() * S, x = rand() * S;
+    ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 80, y + (rand() - 0.5) * 70, x + 170, y + (rand() - 0.5) * 30); ctx.stroke();
+  }
+  for (const k of [0, H]) {                                             // joints: dark gap + lit edge
+    ctx.fillStyle = 'rgba(18,17,15,0.78)'; ctx.fillRect(k - 1.6, 0, 3.2, S); ctx.fillRect(0, k - 1.6, S, 3.2);
+    ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fillRect(k + 1.6, 0, 1.6, S); ctx.fillRect(0, k + 1.6, S, 1.6);
+  }
+  ctx.fillStyle = 'rgba(18,17,15,0.78)'; ctx.fillRect(S - 1.6, 0, 1.6, S); ctx.fillRect(0, S - 1.6, S, 1.6);
+  const tex = finish(c, { repeat: true });
+  tex.anisotropy = 8;
+  cache.set(key, tex);
+  return tex;
+}
+
 /* --------------------------------------------------------------- dirt */
 export function dirtTexture(seed = 33) {
   const key = `dirt_${seed}`;
