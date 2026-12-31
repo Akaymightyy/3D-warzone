@@ -243,7 +243,8 @@ export class Soldiers {
   /* --------------------------------------------------------------- spawn */
   /** one soldier body (cloned per spawn, model cached inside buildSoldier) */
   async _makeBody() {
-    const body = await buildSoldier('military', CONFIG.weapons[0]);
+    // friendly kit: the modern AR-15 (the old bolt-action rifle looked out of place in a squad's hands)
+    const body = await buildSoldier('military', CONFIG.weapons.find((w) => w.file === 'gun_ar15.glb') || CONFIG.weapons[0]);
     body.traverse((o) => {
       if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; }
     });
