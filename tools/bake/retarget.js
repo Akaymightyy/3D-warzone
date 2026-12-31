@@ -140,6 +140,22 @@ export function makeRetargeter(THREE, srcScene, srcType, dstScene, dstType) {
   for (const k in DB) { const b = DB[k]; b.matrixWorld.decompose(tmp, tq, ts); dBind.set(b, { q: tq.clone(), p: tmp.clone() }); }
   const keys = KEYS.filter((k) => SB[k] && DB[k]);
   const missing = KEYS.filter((k) => !DB[k]);
+  // virtual middle spine: source rigs with a two-bone spine (the Human Soldier
+  // pack walks Hips->Spine->Chest) leave the destination's middle spine bone
+  // (mixamorigSpine1 / Bip01_Spine1 / lowpoly Spine1) with no track — the torso
+  // bends at its ends but the middle vertebra stays in the bind pose, kinking
+  // the mesh on every torso-driven clip. Synthesize it as the proportional
+  // in-between of the s1/s3 world deltas: both end orientations still come
+  // straight from the source (each key is an absolute world delta), the middle
+  // vertebra just interpolates smoothly. No motion is invented — the fraction
+  // comes from the destination's own bind-pose bone lengths.
+  let s2v = null;
+  if (!SB.s2 && SB.s1 && SB.s3 && DB.s1 && DB.s2 && DB.s3) {
+    const p1 = dBind.get(DB.s1).p, p2 = dBind.get(DB.s2).p, p3 = dBind.get(DB.s3).p;
+    const d13 = p3.distanceTo(p1);
+    s2v = { f: d13 > 1e-6 ? Math.min(0.85, Math.max(0.15, p2.distanceTo(p1) / d13)) : 0.5 };
+    keys.splice(keys.indexOf('s1') + 1, 0, 's2');
+  }
   const bp = (b, map) => map.get(b);
 
   // full orientation frame of a rig (X = its left, Y = up, Z = forward) so rigs exported
@@ -175,7 +191,8 @@ export function makeRetargeter(THREE, srcScene, srcType, dstScene, dstType) {
   function pose() {
     srcScene.updateMatrixWorld(true);
     const sw = {}, sp = {};
-    for (const k of keys) { sw[k] = SB[k].getWorldQuaternion(new THREE.Quaternion()); sp[k] = SB[k].getWorldPosition(new THREE.Vector3()); }
+    for (const k of keys) { if (!SB[k]) continue;   // virtual s2 has no source bone
+      sw[k] = SB[k].getWorldQuaternion(new THREE.Quaternion()); sp[k] = SB[k].getWorldPosition(new THREE.Vector3()); }
     for (const k in SB) if (!sw[k]) { sw[k] = SB[k].getWorldQuaternion(new THREE.Quaternion()); sp[k] = SB[k].getWorldPosition(new THREE.Vector3()); }
     const out = {};
     for (const k of order) {
@@ -183,9 +200,12 @@ export function makeRetargeter(THREE, srcScene, srcType, dstScene, dstType) {
       const lb = dLocalBind.get(k);
       b.quaternion.copy(lb.q);               // bind first, so parent chain is current
       b.updateWorldMatrix(true, false);
-      // world delta from the source bind pose
-      const sbq = sBind.get(SB[k]).q;
-      const d = sw[k].clone().multiply(sbq.clone().invert());
+      // world delta from the source bind pose (virtual s2: the proportional
+      // in-between of the s1/s3 deltas — see the synthesis note above)
+      const d = s2v && k === 's2'
+        ? sw.s1.clone().multiply(sBind.get(SB.s1).q.clone().invert())
+            .slerp(sw.s3.clone().multiply(sBind.get(SB.s3).q.clone().invert()), s2v.f)
+        : sw[k].clone().multiply(sBind.get(SB[k]).q.clone().invert());
       const dd = R.clone().multiply(d).multiply(Rinv);
       let Wt = dd.multiply(dBind.get(b).q);
       const ck = CHILD[k];
