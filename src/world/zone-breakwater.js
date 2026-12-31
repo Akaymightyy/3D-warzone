@@ -75,7 +75,16 @@ const GAP3 = [[-36, -25.7], [-22.3, -1.7], [1.7, 22.3], [25.7, 36]];
 const GAP2 = [[-36, -25.7], [-22.3, 22.3], [25.7, 36]];
 
 /* ------------------------------------------------------------ LAYOUT */
+// objective sites (relay plant / defend / disarm; read by player/relay.js and the painted markers below).
+// Both sit on fully clear 7 m discs: A = warehouse forecourt on the west apron, B = the north-east
+// container-yard cross lane. ~90 m and ~120 m from the checkpoint spawn.
+export const RELAY_SITES = [
+  { id: 'A', x: -62, z: -26, r: 7 },
+  { id: 'B', x: 30,  z: -76, r: 7 }
+];
+
 export const LAYOUT = {
+  relaySites: RELAY_SITES,
   ivyScale: 0.15,   // working port / plant, not an overgrown ruin
 
   // bright Mediterranean noon: warm high sun, azure haze, far sea glitter
@@ -487,7 +496,7 @@ export const LAYOUT = {
 };
 
 /** every CONFIG key this zone replaces (applyZone merges mood/props/zombies) */
-export const KEYS = ['ivyScale', 'mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
+export const KEYS = ['relaySites', 'ivyScale', 'mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
   'props', 'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'brokenSlabs', 'fallenLog',
   'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires', 'portFires', 'wetGround',
   'burntCars', 'rubbleSpots', 'scatteredBricks', 'ammoPickups', 'zombies', 'containers',
@@ -1399,6 +1408,37 @@ function restoreContainerHeights() {
   }
 }
 
+/** painted A / B objective squares + a soft beam so the sites read from across the yard */
+function buildRelayMarkers(scene) {
+  const tex = (letter) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.lineWidth = 12; g.strokeStyle = 'rgba(255,200,40,0.9)'; g.strokeRect(10, 10, 236, 236);
+    g.setLineDash([26, 18]); g.lineWidth = 5; g.strokeStyle = 'rgba(255,255,255,0.55)'; g.strokeRect(34, 34, 188, 188);
+    g.setLineDash([]);
+    g.fillStyle = 'rgba(255,200,40,0.9)'; g.font = 'bold 150px sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(letter, 128, 136);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const grp = new THREE.Group();
+  for (const s of RELAY_SITES) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(13, 13),
+      new THREE.MeshBasicMaterial({ map: tex(s.id), transparent: true, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(s.x, 0.045, s.z);
+    grp.add(m);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 11, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffc828, transparent: true, opacity: 0.38, depthWrite: false,
+        blending: THREE.AdditiveBlending, fog: false }));
+    beam.position.set(s.x, 5.5, s.z);
+    grp.add(beam);
+  }
+  scene.add(grp);
+}
+
 export function buildBreakwaterExtras(scene, shootables, obstacles = []) {
   restoreContainerHeights();
   if (/[?&]bwnan\b/.test(location.search)) {   // debug: report NaN transforms/attributes before batching
@@ -1435,5 +1475,6 @@ export function buildBreakwaterExtras(scene, shootables, obstacles = []) {
   buildFences(scene, shootables, obstacles);
   buildGateArch(scene, shootables, obstacles);
   buildDressing(scene);
+  buildRelayMarkers(scene);
   return null;
 }
