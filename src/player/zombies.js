@@ -401,6 +401,11 @@ export class ZombieManager {
   _makeSuper(boss = false) {
     const src = this.raw['super_human.glb'].scene;
     const obj = boss ? src.clone(true) : src;
+    // the clone inherits src's baked normalization (scale + lifted position);
+    // reset both so the box math below normalizes from the raw model state
+    // (otherwise the boss spawns ~130 m in the sky)
+    obj.position.set(0, 0, 0);
+    obj.scale.setScalar(1);
     const box = new THREE.Box3().setFromObject(obj);
     const dims = new THREE.Vector3(); box.getSize(dims);
     obj.scale.setScalar((boss ? 2.75 : 2.15) / dims.y);

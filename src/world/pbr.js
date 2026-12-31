@@ -35,6 +35,14 @@ export function pbr(mat, kind = 'wall', rx = 2, ry = 2, strength = 0.9) {
     mat.color.setHex(0xffffff);
     mat.normalMap = sized('concrete_n', rx, ry);
     mat.normalScale = new THREE.Vector2(strength, strength);
+  } else if (kind === 'trim') {
+    mat.normalMap = sized('trim_n', rx, ry);
+    mat.normalScale = new THREE.Vector2(strength, strength);
+    const orm = sized('trim_orm', rx, ry);
+    mat.roughnessMap = orm; mat.aoMap = orm; mat.aoMapIntensity = 0.5;
+  } else if (kind === 'damage') {
+    mat.normalMap = sized('damage_n', rx, ry);
+    mat.normalScale = new THREE.Vector2(strength, strength);
   } else {
     mat.normalMap = sized('concrete_n', rx, ry);
     mat.normalScale = new THREE.Vector2(strength, strength);
@@ -44,4 +52,44 @@ export function pbr(mat, kind = 'wall', rx = 2, ry = 2, strength = 0.9) {
   }
   mat.needsUpdate = true;
   return mat;
+}
+
+/**
+ * Derive a tangent-space normal map from an albedo canvas (Sobel on luminance).
+ * Gives procedural textures real lighting relief (corrugation ribs, seams,
+ * chips) with zero extra draw calls — the normal rides the material.
+ */
+export function normalFromAlbedo(canvas, strength = 1.2) {
+  const w = canvas.width, h = canvas.height;
+  const src = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const out = document.createElement('canvas');
+  out.width = w; out.height = h;
+  const og = out.getContext('2d');
+  const img = og.createImageData(w, h);
+  const L = (x, y) => {
+    const i = (((y + h) % h) * w + ((x + w) % w)) * 4;
+    return (src[i] * 0.299 + src[i + 1] * 0.587 + src[i + 2] * 0.114) / 255;
+  };
+  const k = strength * 2.5;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = (L(x + 1, y - 1) + 2 * L(x + 1, y) + L(x + 1, y + 1))
+               - (L(x - 1, y - 1) + 2 * L(x - 1, y) + L(x - 1, y + 1));
+      const dy = (L(x - 1, y + 1) + 2 * L(x, y + 1) + L(x + 1, y + 1))
+               - (L(x - 1, y - 1) + 2 * L(x, y - 1) + L(x + 1, y - 1));
+      let nx = -dx * k, ny = -dy * k, nz = 1;
+      const il = 1 / Math.hypot(nx, ny, nz);
+      nx *= il; ny *= il; nz *= il;
+      const o = (y * w + x) * 4;
+      img.data[o] = Math.round((nx * 0.5 + 0.5) * 255);
+      img.data[o + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      img.data[o + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      img.data[o + 3] = 255;
+    }
+  }
+  og.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(out);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
 }

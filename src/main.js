@@ -40,6 +40,8 @@ import { operatorPerks, loadOpState, saveOpState, OPERATORS, OP_EVENT } from './
 import { loadSoldierState, saveSoldierState, SOLDIERS, SOLDIER_EVENT } from './ui/soldierdefs.js';
 import { Missions } from './missions/missions.js';
 import { mergeStatic } from './world/merge.js';
+import { censusStaticShadowCasters, applyShadowBudget } from './world/shadowbudget.js';
+import { createPostFX } from './core/postfx.js';
 import { applyEnvironment } from './world/env.js';
 import { FPControls } from './player/controls.js';
 import { Weapon } from './player/weapon.js';
@@ -95,6 +97,8 @@ const zoneRt = zoneRuntime(zoneId);
 const isAshford = zoneId === 'ashford' || zoneId === 'salvage' || zoneId === 'breakwater';   // salvage + breakwater reuse Ashford's enterable houses
 if (zoneRt) applyZone(CONFIG, zoneId);
 const { renderer, scene, camera, applyTier } = createRenderer(container, quality);
+// phone anti-aliasing: FXAA composer at tier >= 1 (postfx.js)
+const postFX = createPostFX(renderer, scene, camera, quality);
 // PBR environment reflections from the supplied lit-interior HDRs
 // (loaded async, quality tier >= 1 only; zone picks its environment)
 applyEnvironment(scene, renderer, quality, zoneId);
@@ -493,6 +497,9 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
 
   // batch the static world (sky and smoke move, so they stay as they are)
   mergeStatic(scene, scene.children.filter((o) => o !== camera && !o.isLight && !o.userData.dynamic), world.shootables);
+  // phone shadow budget: census of static casters BEFORE dynamic pools spawn
+  // (zombies/soldiers/vehicles/avatars keep casting regardless of budget)
+  censusStaticShadowCasters(scene);
 
   hud.setProgress(0.56, 'parking the pickup...');
   truck = new Truck({ scene, game, audio });
@@ -1256,12 +1263,33 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   if (import.meta.env.DEV) window.__dbg = { game, controls, houses, hud }; window.__r = renderer;   // dev probe
 
   // debug hook
-  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, hud, THREE, lockon, nav: { isWalkable, isRoad, districtAt }, heights: { heightStats, groundAt, nearestStair, snapY }, get ballistics() { return game.ballistics; }, get avatars() { return avatars; }, rectDistance };
+  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, hud, THREE, lockon, nav: { isWalkable, isRoad, districtAt }, heights: { heightStats, groundAt, nearestStair, snapY }, get ballistics() { return game.ballistics; }, get avatars() { return avatars; }, rectDistance, postFX };
 
   /* ----------------------------------------------------------- loop */
   const clock = new THREE.Clock();
   const portraitPhone = window.matchMedia('(pointer: coarse) and (orientation: portrait)');
   let fpsSmooth = 60;
+  // --- phone shadow budget: per-frame needsUpdate flag + 0.5 s caster re-gate
+  let shadowKeepT = 0;
+  let shadowBudgetT = 0;
+  function actorNearShadow(p) {
+    // any moving actor inside the shadow radius keeps the map live
+    for (const z of zombieMgr.zombies) {
+      if (z.active && z.state !== 3 && Math.abs(z.pos.x - p.x) < 62 && Math.abs(z.pos.z - p.z) < 62) return true;
+    }
+    const sq = game.soldiers?.soldiers;
+    if (sq) for (const s of sq) {
+      if (s.hp > 0 && Math.abs(s.pos.x - p.x) < 62 && Math.abs(s.pos.z - p.z) < 62) return true;
+    }
+    if (avatars?.map) for (const a of avatars.map.values()) {
+      const r = a.root?.position;
+      if (r && Math.abs(r.x - p.x) < 62 && Math.abs(r.z - p.z) < 62) return true;
+    }
+    if (game.hmmwvs) for (const h of game.hmmwvs.vehicles) {
+      if (Math.abs(h.pos.x - p.x) < 62 && Math.abs(h.pos.z - p.z) < 62) return true;
+    }
+    return false;
+  }
   let lastTier = quality.current;
   let groanTimer = 4;
 
@@ -1429,6 +1457,17 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
     game.muzzleFx?.update(dt);
     portFx?.update(dt, t, camera, renderer);
     world.lights.followPlayer(game.playerPos.x, game.playerPos.z);
+    // shadow budget: re-render the sun map only when something relevant moved
+    shadowKeepT += dt;
+    renderer.shadowMap.needsUpdate = world.lights.shadowCellMoved()
+      || actorNearShadow(game.playerPos)
+      || shadowKeepT > 0.25;              // 4 Hz keep-alive (doors, fires, FX)
+    if (shadowKeepT > 0.25) shadowKeepT = 0;
+    shadowBudgetT += dt;                  // caster re-gate every 0.5 s
+    if (shadowBudgetT > 0.5) {
+      shadowBudgetT = 0;
+      applyShadowBudget(game.playerPos.x, game.playerPos.z, quality.current);
+    }
     hud.setStats(game.kills, game.survived);
     camera.getWorldDirection(_hdgV); hud.setHeading(Math.atan2(_hdgV.x, -_hdgV.z) * 57.29578);
     hud.syncLoadout(weapon, game);
@@ -1443,7 +1482,8 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
     }
 
     cullZombies();
-    renderer.render(scene, camera);
+    postFX.update();
+    postFX.render();
     weapon.render(renderer);
   });
 })().catch((err) => {

@@ -55,10 +55,34 @@ export function buildLighting(scene) {
     m.sunPosition[1] - m.sunTarget[1],
     m.sunPosition[2] - m.sunTarget[2]
   );
+  // Texel-grid snapping: the sun direction never changes, so the light-view
+  // rotation is fixed. Snapping the follow target to whole texels in that
+  // fixed space kills the sub-texel shimmer while walking and lets the
+  // renderer skip shadow-map updates when the player stands still.
+  const _viewRot = new THREE.Matrix4();
+  const _viewRotInv = new THREE.Matrix4();
+  const _lp = new THREE.Vector3();
+  _viewRot.lookAt(new THREE.Vector3(0, 0, 0), sunOffset.clone().negate().normalize(), new THREE.Vector3(0, 1, 0));
+  _viewRotInv.copy(_viewRot).invert();
+  let lastSX = Infinity, lastSZ = Infinity;
+  let cellMoved = true;
   function followPlayer(x, z) {
-    sun.target.position.set(x, 0, z);
-    sun.position.set(x + sunOffset.x, sunOffset.y, z + sunOffset.z);
+    const cam = sun.shadow.camera;
+    const tex = (cam.right - cam.left) / sun.shadow.mapSize.x;
+    _lp.set(x, 0, z).applyMatrix4(_viewRot);
+    _lp.x = Math.round(_lp.x / tex) * tex;
+    _lp.y = Math.round(_lp.y / tex) * tex;
+    _lp.applyMatrix4(_viewRotInv);
+    sun.target.position.copy(_lp);
+    sun.position.copy(_lp).add(sunOffset);
+    cellMoved = _lp.x !== lastSX || _lp.z !== lastSZ;
+    lastSX = _lp.x; lastSZ = _lp.z;
   }
+  // true when the snapped shadow cell moved this frame (shadow map must be
+  // re-rendered under autoUpdate=false). Caller combines with an "actor is
+  // moving nearby" check and a 4 Hz keep-alive so slow world changes
+  // (doors, fires) never leave stale shadows.
+  function shadowCellMoved() { return cellMoved; }
 
-  return { sun, hemi, fill, fillL, fillR, amb, followPlayer };
+  return { sun, hemi, fill, fillL, fillR, amb, followPlayer, shadowCellMoved };
 }

@@ -23,7 +23,7 @@
  * W = min-x, E = max-x. N/S walls run along X, E/W walls run along Z.
  */
 import * as THREE from 'three';
-import { pbr } from './pbr.js';
+import { pbr, normalFromAlbedo } from './pbr.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   concreteTexture, rustTexture, woodTexture
@@ -151,6 +151,15 @@ export function towerFacadeTexture(tint = '#8a929b', seed = 1, opts = {}) {
       else if (lit < lit0 + 0.23) { gl.addColorStop(0, '#5f7488'); gl.addColorStop(0.55, '#34434f'); gl.addColorStop(1, '#161c22'); }
       else { gl.addColorStop(0, sky); gl.addColorStop(0.5, '#3c4c58'); gl.addColorStop(1, '#1b232a'); }
       g.fillStyle = gl; g.fillRect(x, y, w, h);
+      // reveal depth: dark head shadow falling into the recess + lit sill lip
+      const reveal = g.createLinearGradient(0, y - 3, 0, y + h * 0.34);
+      reveal.addColorStop(0, 'rgba(6,8,10,0.78)');
+      reveal.addColorStop(1, 'rgba(6,8,10,0)');
+      g.fillStyle = reveal; g.fillRect(x - 3, y - 3, w + 6, h * 0.34 + 3);
+      const sillGlow = g.createLinearGradient(0, y + h, 0, y + h + 3);
+      sillGlow.addColorStop(0, 'rgba(236,232,222,0.34)');
+      sillGlow.addColorStop(1, 'rgba(236,232,222,0)');
+      g.fillStyle = sillGlow; g.fillRect(x - 3, y + h, w + 6, 3);
       // diagonal glare
       g.fillStyle = 'rgba(255,255,255,0.10)';
       g.beginPath(); g.moveTo(x, y + h); g.lineTo(x + w * 0.5, y); g.lineTo(x + w * 0.72, y); g.lineTo(x + w * 0.22, y + h); g.closePath(); g.fill();
@@ -188,6 +197,7 @@ function finishRepeat(c) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 4;
+  t.userData.canvas = c;   // kept for normalFromAlbedo() relief derivation
   return t;
 }
 
@@ -249,7 +259,7 @@ export function plasterTexture(tint = '#cfc4a8', seed = 1) {
     g.fillStyle = lg;
     g.fillRect(x, 0, 1.2 + rand() * 2.2, 24 + rand() * 80);
   }
-  // bottom splash / moss skirt
+  // bottom splash / moss skirt + ground-in dirt band at the wall base
   for (let i = 0; i < 22; i++) {
     const x = rand() * 256, y = 210 + rand() * 46, r = 6 + rand() * 20;
     const rg = g.createRadialGradient(x, y, 0, x, y, r);
@@ -257,6 +267,22 @@ export function plasterTexture(tint = '#cfc4a8', seed = 1) {
     rg.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = rg;
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+  // rain-washed dirt rising from the base line (splash zone)
+  const base = g.createLinearGradient(0, 256, 0, 196);
+  base.addColorStop(0, 'rgba(58,52,42,0.30)');
+  base.addColorStop(0.45, 'rgba(58,52,42,0.14)');
+  base.addColorStop(1, 'rgba(58,52,42,0)');
+  g.fillStyle = base;
+  g.fillRect(0, 196, 256, 60);
+  // rust streaks bleeding down from cracks and fastener points
+  for (let i = 0; i < 9; i++) {
+    const x = rand() * 256, y = 60 + rand() * 150;
+    const lg = g.createLinearGradient(x, y, x, y + 26 + rand() * 60);
+    lg.addColorStop(0, `rgba(${104 + (rand() * 44) | 0},52,20,${0.22 + rand() * 0.26})`);
+    lg.addColorStop(1, 'rgba(104,52,20,0)');
+    g.fillStyle = lg;
+    g.fillRect(x, y, 1 + rand() * 2.4, 26 + rand() * 60);
   }
   grime(g, 256, 256, rand, 10, '52,48,40', 0.22);
   const t = finishRepeat(c);
@@ -494,9 +520,16 @@ export const MATS = {
     map: plasterTexture(tint, seed), roughness: 0.94
   }), 'wall', 2, 2)),
   /** painted metal sheeting (cladding, doors) */
-  pmetal: (c, seed) => mat(`pmetalM_${c}_${seed}`, () => new THREE.MeshStandardMaterial({
-    map: paintedMetalTexture(hex(c), seed), roughness: 0.78, metalness: 0.22
-  })),
+  pmetal: (c, seed) => mat(`pmetalM_${c}_${seed}`, () => {
+    const t = paintedMetalTexture(hex(c), seed);
+    const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.78, metalness: 0.22 });
+    const n = normalFromAlbedo(t.userData.canvas, 1.1);
+    n.repeat.copy(t.repeat);
+    m.normalMap = n;
+    m.normalScale = new THREE.Vector2(0.7, 0.7);
+    m.needsUpdate = true;
+    return m;
+  }),
   /** board-formed concrete */
   pconc: (seed) => mat(`pconcM_${seed}`, () => pbr(new THREE.MeshStandardMaterial({
     map: panelConcreteTexture('#9d978c', seed), roughness: 0.95
@@ -505,10 +538,17 @@ export const MATS = {
   tile: (c, seed) => mat(`tileM_${c}_${seed}`, () => pbr(new THREE.MeshStandardMaterial({
     map: tileRoofTexture(hex(c), seed), roughness: 0.9
   }), 'roof', 3, 3, 0.5)),
-  /** corrugated sheet v2 */
-  corr2: (c, seed) => mat(`corr2M_${c}_${seed}`, () => new THREE.MeshStandardMaterial({
-    map: corrugated2Texture(hex(c), seed), roughness: 0.85, metalness: 0.18
-  })),
+  /** corrugated sheet v2 — Sobel relief from the rib canvas, real corrugation shading */
+  corr2: (c, seed) => mat(`corr2M_${c}_${seed}`, () => {
+    const t = corrugated2Texture(hex(c), seed);
+    const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, metalness: 0.18 });
+    const n = normalFromAlbedo(t.userData.canvas, 1.5);
+    n.repeat.copy(t.repeat);
+    m.normalMap = n;
+    m.normalScale = new THREE.Vector2(0.85, 0.85);
+    m.needsUpdate = true;
+    return m;
+  }),
   /** plain concrete with relief (global texture set) */
   concrete: (tint, seed) => mat(`concM_${tint}_${seed}`, () => pbr(new THREE.MeshStandardMaterial({
     map: concreteTexture(tint, seed), roughness: 0.95

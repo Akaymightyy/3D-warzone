@@ -50,6 +50,10 @@ export function createRenderer(container, quality) {
   renderer.toneMappingExposure = CONFIG.mood.exposure;
   renderer.shadowMap.enabled = !PHONE;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // shadow budget: the map is re-rendered only when flagged per frame
+  // (player cell moved / actor moving nearby / 4 Hz keep-alive) instead of
+  // every single frame — standing still costs zero shadow-pass draws
+  renderer.shadowMap.autoUpdate = false;
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -72,8 +76,8 @@ export function createRenderer(container, quality) {
     renderer.shadowMap.enabled = !PHONE || t >= 1;
     if (renderer.shadowMap.type !== THREE.PCFSoftShadowMap) {
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      renderer.shadowMap.needsUpdate = true;
     }
+    renderer.shadowMap.needsUpdate = true;   // (re)fill the map after any tier swap
     camera.fov = camera.userData.ads ? CONFIG.weapon.adsFov : CONFIG.weapon.hipFov;
     camera.updateProjectionMatrix();
     scene.traverse((o) => {

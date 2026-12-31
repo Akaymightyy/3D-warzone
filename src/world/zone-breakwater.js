@@ -687,12 +687,12 @@ function buildShip(scene, shootables, obstacles) {
   for (const side of [-1, 1]) {
     for (let i = 0; i < 11; i++) {
       const pz = -41 + i * 7.0;
-      detail(scene, shootables, portGeo, glassM, side * 8.52, 3.4, pz, { rz: Math.PI / 2, shadow: false });
-      if (i % 2 === 0) detail(scene, shootables, portGeo, glassM, side * 8.52, 4.8, pz + 3.2, { rz: Math.PI / 2, shadow: false });
+      detail(g, shootables, portGeo, glassM, side * 8.52, 3.4, pz, { rz: Math.PI / 2, shadow: false });
+      if (i % 2 === 0) detail(g, shootables, portGeo, glassM, side * 8.52, 4.8, pz + 3.2, { rz: Math.PI / 2, shadow: false });
     }
     // deck-line weld seams running the length of the hull
     for (const sy of [2.6, 4.2, 5.7]) {
-      detail(scene, shootables, new THREE.BoxGeometry(0.05, 0.07, 86), white, side * 8.54, sy, -6, { shadow: false, shoot: false });
+      detail(g, shootables, new THREE.BoxGeometry(0.05, 0.07, 86), white, side * 8.54, sy, -6, { shadow: false, shoot: false });
     }
     // rust streak decals running down from the seams
     for (const sz of [-38, -26, -10, 6, 18]) {
@@ -704,7 +704,7 @@ function buildShip(scene, shootables, obstacles) {
     }
     // draft marks near the bow
     for (let i = 0; i < 5; i++) {
-      detail(scene, shootables, new THREE.BoxGeometry(0.06, 0.14, 0.9), white,
+      detail(g, shootables, new THREE.BoxGeometry(0.06, 0.14, 0.9), white,
         side * 8.53, -1.4 + i * 0.5, -38, { shadow: false, shoot: false });
     }
   }
@@ -720,7 +720,7 @@ function buildShip(scene, shootables, obstacles) {
     g.add(coam);
     // cleat lugs around the coaming
     for (let i = 0; i < 6; i++) {
-      detail(scene, shootables, new THREE.BoxGeometry(0.18, 0.18, 0.3), M.blackIron(),
+      detail(g, shootables, new THREE.BoxGeometry(0.18, 0.18, 0.3), M.blackIron(),
         (i % 2 ? 1 : -1) * 5.5, 6.75, hz - 5 + (i >> 1) * 5, { shadow: false, shoot: false });
     }
   }
@@ -743,10 +743,10 @@ function buildShip(scene, shootables, obstacles) {
     const wing = solid(new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.22, 7.4), white), shootables);
     wing.position.set(side * 7.2, 13.2, 36.6);
     g.add(wing);
-    const wingRail = detail(scene, shootables, new THREE.BoxGeometry(0.05, 0.9, 7.4), M.blackIron(), side * 8.85, 13.85, 36.6, { shadow: false });
+    const wingRail = detail(g, shootables, new THREE.BoxGeometry(0.05, 0.9, 7.4), M.blackIron(), side * 8.85, 13.85, 36.6, { shadow: false });
     // bridge wing support brackets
     for (const dz of [-2.8, 0, 2.8]) {
-      detail(scene, shootables, new THREE.BoxGeometry(0.16, 1.6, 0.16), steelM, side * 7.9, 12.4, 36.6 + dz, { rz: side * 0.5, shadow: false });
+      detail(g, shootables, new THREE.BoxGeometry(0.16, 1.6, 0.16), steelM, side * 7.9, 12.4, 36.6 + dz, { rz: side * 0.5, shadow: false });
     }
   }
   // navigation window band around the bridge (dark glass strips)
@@ -762,22 +762,22 @@ function buildShip(scene, shootables, obstacles) {
     const nMull = Math.round(ww / 1.6);
     for (let i = 1; i < nMull; i++) {
       const t = -ww / 2 + (ww * i) / nMull;
-      detail(scene, shootables, new THREE.BoxGeometry(along ? 0.2 : 0.1, 1.3, along ? 0.1 : 0.2), M.whiteFrame(),
+      detail(g, shootables, new THREE.BoxGeometry(along ? 0.2 : 0.1, 1.3, along ? 0.1 : 0.2), M.whiteFrame(),
         wx + (along ? 0 : t), 15.35, wz + (along ? t : 0), { shadow: false, shoot: false });
     }
   }
   // tier deck railings (bridge + officers decks)
   for (const [ry, rw, rd, rz] of [[13.2, 15.5, 9.1, 36.6], [10.0, 11.1, 10.3, 36.4]]) {
     for (const [bx, bz, along2] of [[0, rz - rd / 2, false], [0, rz + rd / 2, false], [-rw / 2, rz, true], [rw / 2, rz, true]]) {
-      detail(scene, shootables, new THREE.BoxGeometry(along2 ? rw : 0.05, 0.06, along2 ? 0.05 : rd), M.blackIron(),
+      detail(g, shootables, new THREE.BoxGeometry(along2 ? rw : 0.05, 0.06, along2 ? 0.05 : rd), M.blackIron(),
         bx, ry + 0.9, bz, { shadow: false, shoot: false });
-      detail(scene, shootables, new THREE.BoxGeometry(along2 ? rw : 0.04, 0.04, along2 ? 0.04 : rd), M.blackIron(),
+      detail(g, shootables, new THREE.BoxGeometry(along2 ? rw : 0.04, 0.04, along2 ? 0.04 : rd), M.blackIron(),
         bx, ry + 0.5, bz, { shadow: false, shoot: false });
     }
   }
   // deckhouse entrance doors + funnel
   for (const side of [-1, 1]) {
-    detail(scene, shootables, new THREE.BoxGeometry(0.12, 1.9, 0.9), M.pmetal(0x4e585f, 8), side * 6.55, 9.3, 33.2, { shadow: false });
+    detail(g, shootables, new THREE.BoxGeometry(0.12, 1.9, 0.9), M.pmetal(0x4e585f, 8), side * 6.55, 9.3, 33.2, { shadow: false });
   }
   const funnel = solid(new THREE.Mesh(new THREE.BoxGeometry(4.6, 5.5, 6.5), std({ color: 0xb98850, roughness: 0.7 })), shootables);
   funnel.position.set(0, 16.1, 41.2);
@@ -787,12 +787,12 @@ function buildShip(scene, shootables, obstacles) {
   g.add(cap);
   // funnel stays (thin rods to the deckhouse)
   for (const side of [-1, 1]) {
-    const stay = detail(scene, shootables, new THREE.CylinderGeometry(0.03, 0.03, 4.4, 4), steelM, side * 2.6, 19.6, 38.6, { rz: side * 0.55, shadow: false, shoot: false });
+    const stay = detail(g, shootables, new THREE.CylinderGeometry(0.03, 0.03, 4.4, 4), steelM, side * 2.6, 19.6, 38.6, { rz: side * 0.55, shadow: false, shoot: false });
   }
   // radar mast on the bridge top with yardarms
-  const mastTop = detail(scene, shootables, new THREE.CylinderGeometry(0.09, 0.14, 3.2, 6), steelM, 0, 18.4, 35.2, { shadow: false });
-  detail(scene, shootables, new THREE.BoxGeometry(2.4, 0.06, 0.06), steelM, 0, 19.6, 35.2, { shadow: false, shoot: false });
-  detail(scene, shootables, new THREE.BoxGeometry(1.4, 0.5, 0.1), M.blackIron(), 0, 19.0, 35.2, { shadow: false, shoot: false }); // radar array
+  const mastTop = detail(g, shootables, new THREE.CylinderGeometry(0.09, 0.14, 3.2, 6), steelM, 0, 18.4, 35.2, { shadow: false });
+  detail(g, shootables, new THREE.BoxGeometry(2.4, 0.06, 0.06), steelM, 0, 19.6, 35.2, { shadow: false, shoot: false });
+  detail(g, shootables, new THREE.BoxGeometry(1.4, 0.5, 0.1), M.blackIron(), 0, 19.0, 35.2, { shadow: false, shoot: false }); // radar array
 
   // ============ DECK CRANES fore + mid with LATTICE JIBS ============
   const craneMat = std({ color: 0xc9962e, roughness: 0.6, metalness: 0.35 });
@@ -810,31 +810,31 @@ function buildShip(scene, shootables, obstacles) {
     const cab = solid(new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.6, 1.7), craneMat), shootables);
     cab.position.set(2.1, 13.6, cz + 0.6);
     g.add(cab);
-    detail(scene, shootables, new THREE.BoxGeometry(0.06, 0.8, 1.3), glassM, 2.85, 13.7, cz + 0.6, { shadow: false, shoot: false });
+    detail(g, shootables, new THREE.BoxGeometry(0.06, 0.8, 1.3), glassM, 2.85, 13.7, cz + 0.6, { shadow: false, shoot: false });
     // hook block hanging from the jib head
-    detail(scene, shootables, new THREE.BoxGeometry(0.3, 0.5, 0.24), M.blackIron(), 0, 15.2, cz - 10.5, { shadow: false });
+    detail(g, shootables, new THREE.BoxGeometry(0.3, 0.5, 0.24), M.blackIron(), 0, 15.2, cz - 10.5, { shadow: false });
   }
 
   // hawse pipes + anchor plates on the bow cheeks
   for (const side of [-1, 1]) {
-    detail(scene, shootables, new THREE.CylinderGeometry(0.34, 0.34, 0.7, 10), M.blackIron(), side * 5.4, 6.2, -41.5, { rz: Math.PI / 2, shadow: false });
+    detail(g, shootables, new THREE.CylinderGeometry(0.34, 0.34, 0.7, 10), M.blackIron(), side * 5.4, 6.2, -41.5, { rz: Math.PI / 2, shadow: false });
   }
   // bow mast + windlass + anchor + bulwark hint
   const mast = solid(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 7, 8), craneMat), shootables);
   mast.position.set(0, 16.5, -38);
   g.add(mast);
-  detail(scene, shootables, new THREE.BoxGeometry(0.1, 0.1, 3.4), steelM, 0, 19.4, -38, { shadow: false, shoot: false });   // yardarm
-  detail(scene, shootables, new THREE.BoxGeometry(1.8, 0.5, 0.8), M.blackIron(), 0, 6.9, -41.5, { shadow: false });          // windlass
-  detail(scene, shootables, new THREE.CylinderGeometry(0.24, 0.34, 0.5, 8), M.blackIron(), -1.6, 6.9, -41.2, { rx: 0, shadow: false, shoot: false }); // anchor
+  detail(g, shootables, new THREE.BoxGeometry(0.1, 0.1, 3.4), steelM, 0, 19.4, -38, { shadow: false, shoot: false });   // yardarm
+  detail(g, shootables, new THREE.BoxGeometry(1.8, 0.5, 0.8), M.blackIron(), 0, 6.9, -41.5, { shadow: false });          // windlass
+  detail(g, shootables, new THREE.CylinderGeometry(0.24, 0.34, 0.5, 8), M.blackIron(), -1.6, 6.9, -41.2, { rx: 0, shadow: false, shoot: false }); // anchor
   // deck bollards + fairleads along both rails
   for (const side of [-1, 1]) {
     for (const bz of [-36, -16, 4, 20, 28]) {
-      detail(scene, shootables, new THREE.CylinderGeometry(0.14, 0.18, 0.5, 8), M.blackIron(), side * 7.9, 6.9, bz, { shadow: false });
-      detail(scene, shootables, new THREE.BoxGeometry(0.3, 0.16, 0.5), M.blackIron(), side * 8.15, 6.75, bz, { shadow: false, shoot: false });
+      detail(g, shootables, new THREE.CylinderGeometry(0.14, 0.18, 0.5, 8), M.blackIron(), side * 7.9, 6.9, bz, { shadow: false });
+      detail(g, shootables, new THREE.BoxGeometry(0.3, 0.16, 0.5), M.blackIron(), side * 8.15, 6.75, bz, { shadow: false, shoot: false });
     }
     // life-raft canisters aft
     for (const rz of [30, 32.6]) {
-      detail(scene, shootables, new THREE.CylinderGeometry(0.32, 0.32, 1.0, 8), M.plant(0xc9c1b4), side * 6.6, 7.1, rz, { rz: Math.PI / 2, shadow: false });
+      detail(g, shootables, new THREE.CylinderGeometry(0.32, 0.32, 1.0, 8), M.plant(0xc9c1b4), side * 6.6, 7.1, rz, { rz: Math.PI / 2, shadow: false });
     }
   }
   // deck edge bulwarks forward (open bow work area)
