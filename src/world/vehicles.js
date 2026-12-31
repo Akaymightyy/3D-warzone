@@ -87,9 +87,19 @@ export function buildVehicles(scene, shootables) {
   shootables.push(car);
 
   // oil stain under the car
+  // soft-edged (a hard black 12-gon read as a hole in the ground wherever the car had been moved away)
+  const sc = document.createElement('canvas'); sc.width = sc.height = 128;
+  const sx = sc.getContext('2d');
+  for (let i = 0; i < 6; i++) {
+    const x = 64 + Math.sin(i * 2.1) * 20, y = 64 + Math.cos(i * 1.7) * 18, r = 26 + (i % 3) * 8;
+    const g = sx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(16,15,14,0.55)'); g.addColorStop(0.6, 'rgba(16,15,14,0.28)'); g.addColorStop(1, 'rgba(16,15,14,0)');
+    sx.fillStyle = g; sx.beginPath(); sx.arc(x, y, r, 0, Math.PI * 2); sx.fill();
+  }
+  const stainTex = new THREE.CanvasTexture(sc);
   const stain = new THREE.Mesh(
-    new THREE.CircleGeometry(1.6, 12),
-    new THREE.MeshStandardMaterial({ color: 0x151412, roughness: 1, transparent: true, opacity: 0.65 })
+    new THREE.PlaneGeometry(3.6, 3.6),
+    new THREE.MeshStandardMaterial({ map: stainTex, roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
   );
   stain.rotation.x = -Math.PI / 2;
   stain.position.set(CONFIG.car.position[0], 0.012, CONFIG.car.position[2]);

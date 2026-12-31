@@ -5,12 +5,12 @@
  * road slabs, scattered bricks, rubble and the fallen log.
  */
 import * as THREE from 'three';
-import { pbr } from './pbr.js';
+import { pbr, normalFromAlbedo } from './pbr.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { districtAt } from './nav.js';
 import {
-  asphaltTexture, concreteTexture, woodTexture, dirtTexture, slabTexture
+  asphaltTexture, asphaltSource, paintTexture, concreteTexture, woodTexture, dirtTexture, slabTexture
 } from './textures.js';
 
 function standardMat(map, { rough = 0.94, metal = 0.0, color = 0xffffff } = {}) {
@@ -85,6 +85,8 @@ function roadFurniture(scene, roads) {
   make(grates, load('textures/grate.jpg'), 0.95, 0.65, 0.65);
 }
 
+let asphaltN = null;   // shared asphalt normal map
+
 export function buildGround(scene, shootables) {
   const roads = CONFIG.nav.roads;
   const walk = CONFIG.nav.walk;
@@ -137,7 +139,16 @@ export function buildGround(scene, shootables) {
       continue;
     }
     const tex = tiled(alley ? alleyTex : roadTex, w / 4.5, l / 4.5);
-    const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, l), pbr(standardMat(tex), 'wall', w / 3, l / 3, 0.6));
+    const roadMat = pbr(standardMat(tex), 'wall', w / 3, l / 3, 0.35);
+    // grain / crack relief derived from the asphalt albedo itself (built once, shared by every road)
+    if (!asphaltN) {
+      const src = asphaltSource(), half = document.createElement('canvas');
+      half.width = half.height = 512; half.getContext('2d').drawImage(src, 0, 0, 512, 512);
+      asphaltN = normalFromAlbedo(half, 0.8);
+    }
+    roadMat.normalMap = tiled(asphaltN, w / 4.5, l / 4.5);
+    roadMat.normalScale = new THREE.Vector2(0.9, 0.9);
+    const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(w, l), roadMat);
     roadMesh.rotation.x = -Math.PI / 2;
     roadMesh.position.set(cx, 0.0005 + (ri % 40) * 0.00018, cz);
     roadMesh.receiveShadow = true;
@@ -264,7 +275,7 @@ export function buildGround(scene, shootables) {
     const stripes = new THREE.Mesh(
       mergeGeometries(stripeGeos),
       new THREE.MeshStandardMaterial({
-        color: 0xb9b5a6, roughness: 1, transparent: true, opacity: 0.42,
+        map: paintTexture(), color: 0xc9c5b4, roughness: 0.9, transparent: true, opacity: 0.8, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -1
       })
     );

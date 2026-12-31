@@ -63,70 +63,117 @@ function withBlind(cb) {
 }
 
 /* -------------------------------------------------------------- asphalt */
+/** wrapped soft blotch (tile stays seamless) */
+function wrapBlot(ctx, S, x, y, r, rgb, a) {
+  for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+    const g = ctx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+    g.addColorStop(0, `rgba(${rgb},${a.toFixed(3)})`);
+    g.addColorStop(1, `rgba(${rgb},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+/** one crack: dark core + lighter spalled lip, random-walk with branches */
+function crackPath(ctx, S, rand, x, y, ang, len, w, depth = 0) {
+  const pts = [[x, y]];
+  const step = 10 + rand() * 10;
+  let a = ang;
+  for (let d = 0; d < len; d += step) {
+    a += (rand() - 0.5) * 0.9;
+    x += Math.cos(a) * step; y += Math.sin(a) * step;
+    pts.push([x, y]);
+    if (depth < 2 && rand() < 0.12) crackPath(ctx, S, rand, x, y, a + (rand() < 0.5 ? 1 : -1) * (0.6 + rand() * 0.7), len * 0.45, w * 0.6, depth + 1);
+  }
+  const stroke = (style, lw, off) => {
+    ctx.strokeStyle = style; ctx.lineWidth = lw; ctx.lineJoin = 'round';
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+      ctx.beginPath();
+      pts.forEach(([px, py], k) => (k ? ctx.lineTo(px + ox + off, py + oy + off) : ctx.moveTo(px + ox + off, py + oy + off)));
+      ctx.stroke();
+    }
+  };
+  stroke('rgba(120,118,112,0.35)', w + 2.2, 1.2);   // broken lip catching light
+  stroke('rgba(6,6,7,0.92)', w, 0);                  // the crack itself
+}
+
+let asphaltSrc = null;
+/** the source canvas of the (shared) asphalt albedo — for deriving its normal map */
+export function asphaltSource() { return asphaltSrc; }
+
 export function asphaltTexture(repeatX = 4, repeatY = 30) {
   const key = `asphalt_${repeatX}_${repeatY}`;
   if (cache.has(key)) return cache.get(key);
-  const [c, ctx] = makeCanvas(512, 512);
+  const S = 1024;
+  const [c, ctx] = makeCanvas(S, S);
   const rand = mulberry(7);
 
-  ctx.fillStyle = '#242629';
-  ctx.fillRect(0, 0, 512, 512);
-  // aggregate noise
-  for (let i = 0; i < 9000; i++) {
-    const g = 30 + rand() * 60;
-    ctx.fillStyle = `rgba(${g},${g + 3},${g + 5},${(0.12 + rand() * 0.25).toFixed(2)})`;
-    ctx.fillRect(rand() * 512, rand() * 512, 1 + rand() * 2.4, 1 + rand() * 2.4);
+  ctx.fillStyle = '#34363a';
+  ctx.fillRect(0, 0, S, S);
+  // large tonal drift: older/newer pours, sun-bleached and tar-dark areas
+  for (let i = 0; i < 40; i++) wrapBlot(ctx, S, rand() * S, rand() * S, 70 + rand() * 170, rand() < 0.5 ? '14,15,17' : '98,96,90', 0.10 + rand() * 0.16);
+  // per-pixel grain + pebbles (the part that sells "asphalt" up close)
+  const img = ctx.getImageData(0, 0, S, S), d = img.data;
+  let sd = 12345;
+  const hn = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296; };
+  for (let k = 0; k < d.length; k += 4) {
+    let n = (hn() - 0.5) * 34;
+    if (hn() < 0.035) n += (hn() < 0.5 ? -1 : 1) * (28 + hn() * 40);    // aggregate stones
+    d[k] = Math.max(0, Math.min(255, d[k] + n));
+    d[k + 1] = Math.max(0, Math.min(255, d[k + 1] + n * 1.02));
+    d[k + 2] = Math.max(0, Math.min(255, d[k + 2] + n * 1.06));
   }
-  // tar patches
-  grime(ctx, 512, 512, rand, 26, '12,13,14', 0.5);
-  // cracks
-  ctx.strokeStyle = 'rgba(16,17,18,0.85)';
-  for (let i = 0; i < 14; i++) {
-    ctx.lineWidth = 0.8 + rand() * 1.8;
-    ctx.beginPath();
-    let x = rand() * 512, y = rand() * 512;
-    ctx.moveTo(x, y);
-    const segs = 5 + rand() * 7;
-    for (let s = 0; s < segs; s++) {
-      x += (rand() - 0.5) * 90; y += (rand() - 0.5) * 90;
-      ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-  // long tar seams (sealant lines, tile vertically)
+  ctx.putImageData(img, 0, 0);
+  // tar seams / sealed joints
   for (let i = 0; i < 3; i++) {
-    const y0 = rand() * 512;
-    ctx.strokeStyle = 'rgba(10,11,12,0.55)';
-    ctx.lineWidth = 2.4 + rand() * 2;
-    ctx.beginPath();
-    ctx.moveTo(0, y0);
-    for (let x = 0; x <= 512; x += 64) ctx.lineTo(x, y0 + Math.sin(x * 0.05 + i * 2) * 3);
+    const y0 = rand() * S;
+    ctx.strokeStyle = 'rgba(8,8,9,0.6)'; ctx.lineWidth = 3 + rand() * 3;
+    ctx.beginPath(); ctx.moveTo(0, y0);
+    for (let x = 0; x <= S; x += 64) ctx.lineTo(x, y0 + Math.sin(x * 0.03 + i * 2) * 5 + (rand() - 0.5) * 2);
     ctx.stroke();
   }
-  // repair patches: slightly darker slabs with a saw-cut seam
-  for (let i = 0; i < 4; i++) {
-    const px = rand() * 480, py = rand() * 480, pw = 60 + rand() * 90, ph = 40 + rand() * 70;
-    ctx.fillStyle = `rgba(14,15,16,${0.25 + rand() * 0.2})`;
-    ctx.fillRect(px, py, pw, ph);
-    ctx.strokeStyle = 'rgba(8,9,10,0.6)';
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
-    for (let n = 0; n < 60; n++) {
-      const g = 34 + rand() * 40;
-      ctx.fillStyle = `rgba(${g},${g + 3},${g + 5},0.3)`;
-      ctx.fillRect(px + rand() * pw, py + rand() * ph, 1.6, 1.6);
-    }
+  // repair patches: darker slabs, saw-cut border, tighter grain
+  for (let i = 0; i < 5; i++) {
+    const px = rand() * (S - 220), py = rand() * (S - 160), pw = 110 + rand() * 190, ph = 80 + rand() * 140;
+    ctx.fillStyle = `rgba(10,11,12,${0.28 + rand() * 0.2})`; ctx.fillRect(px, py, pw, ph);
+    ctx.strokeStyle = 'rgba(4,4,5,0.75)'; ctx.lineWidth = 3; ctx.strokeRect(px + 1.5, py + 1.5, pw - 3, ph - 3);
+    ctx.strokeStyle = 'rgba(110,108,102,0.25)'; ctx.lineWidth = 1.4; ctx.strokeRect(px + 4.5, py + 4.5, pw - 9, ph - 9);
   }
-  // faded lane line down the middle (tile maps along street)
-  ctx.fillStyle = 'rgba(190,180,120,0.20)';
-  ctx.fillRect(247, 0, 14, 512);
-  // dash breaks in the line so it reads as a real lane marking
-  ctx.fillStyle = 'rgba(36,38,41,0.85)';
-  for (let y = 40; y < 512; y += 128) ctx.fillRect(247, y, 14, 34);
-  grime(ctx, 512, 512, rand, 10, '46,44,38', 0.4);
+  // alligator cracking clusters + long cracks
+  for (let i = 0; i < 5; i++) {
+    const cx = rand() * S, cy = rand() * S;
+    for (let k = 0; k < 6; k++) crackPath(ctx, S, rand, cx + (rand() - 0.5) * 60, cy + (rand() - 0.5) * 60, rand() * 6.28, 50 + rand() * 90, 1.2 + rand() * 1.2);
+  }
+  for (let i = 0; i < 9; i++) crackPath(ctx, S, rand, rand() * S, rand() * S, rand() * 6.28, 180 + rand() * 320, 1.4 + rand() * 2.2);
+  // potholes: dark core, lighter broken rim
+  for (let i = 0; i < 4; i++) {
+    const x = rand() * S, y = rand() * S, r = 14 + rand() * 24;
+    wrapBlot(ctx, S, x, y, r * 1.5, '118,116,108', 0.22);
+    wrapBlot(ctx, S, x, y, r, '5,5,6', 0.85);
+  }
+  // oil / fluid stains and tyre rubber
+  for (let i = 0; i < 16; i++) wrapBlot(ctx, S, rand() * S, rand() * S, 14 + rand() * 40, '10,10,12', 0.28 + rand() * 0.25);
+  for (let i = 0; i < 4; i++) {   // faint dark wheel paths (run along the street)
+    const x = rand() < 0.5 ? 300 + rand() * 40 : 690 + rand() * 40;
+    ctx.fillStyle = `rgba(8,8,10,${0.10 + rand() * 0.08})`;
+    ctx.fillRect(x, 0, 46 + rand() * 20, S);
+  }
+  // faded lane line, chipped by traffic (tile maps along the street)
+  ctx.fillStyle = 'rgba(205,190,120,0.34)';
+  ctx.fillRect(494, 0, 28, S);
+  ctx.globalCompositeOperation = 'source-over';
+  for (let n = 0; n < 900; n++) {            // paint chips: put asphalt back over the line
+    const g = 30 + rand() * 30;
+    ctx.fillStyle = `rgba(${g},${g + 2},${g + 5},${0.55 + rand() * 0.4})`;
+    ctx.fillRect(490 + rand() * 36, rand() * S, 2 + rand() * 7, 2 + rand() * 12);
+  }
+  ctx.fillStyle = 'rgba(40,42,46,0.9)';      // dash gaps
+  for (let y = 80; y < S; y += 256) ctx.fillRect(494, y, 28, 70);
+  wrapBlot(ctx, S, 508, rand() * S, 90, '40,38,32', 0.3);
 
-  const tex = finish(c, { repeat: true });
+  const tex = finish(c, { repeat: true, aniso: 8 });
   tex.repeat.set(repeatX, repeatY);
+  asphaltSrc = c;
   cache.set(key, tex);
   return tex;
 }
@@ -135,10 +182,13 @@ export function asphaltTexture(repeatX = 4, repeatY = 30) {
 export function concreteTexture(tint = '#8d8a83', seed = 3) {
   const key = `concrete_${tint}_${seed}`;
   if (cache.has(key)) return cache.get(key);
-  const [c, ctx] = makeCanvas(256, 256);
+  const [c, ctx] = makeCanvas(512, 512);
+  ctx.scale(2, 2);                    // drawn in 256-space, rendered at 512 px for close-up crispness
   const rand = mulberry(seed);
   ctx.fillStyle = tint;
   ctx.fillRect(0, 0, 256, 256);
+  // broad pour-to-pour tonal drift
+  for (let i = 0; i < 18; i++) wrapBlot(ctx, 256, rand() * 256, rand() * 256, 30 + rand() * 70, rand() < 0.5 ? '30,28,26' : '170,166,156', 0.08 + rand() * 0.12);
   for (let i = 0; i < 2600; i++) {
     const g = rand() * 60;
     ctx.fillStyle = `rgba(${g},${g},${g},${(0.05 + rand() * 0.12).toFixed(2)})`;
@@ -168,8 +218,47 @@ export function concreteTexture(tint = '#8d8a83', seed = 3) {
     ctx.fillStyle = g;
     ctx.fillRect(x, 0, 1.6 + rand() * 2.4, 30 + rand() * 60);
   }
-  const tex = finish(c, { repeat: true });
+  // fine sandy grain + stones (per pixel, after the vector work)
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const img = ctx.getImageData(0, 0, 512, 512), d = img.data;
+  let sd = seed * 7919 + 17;
+  const hn = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296; };
+  for (let k = 0; k < d.length; k += 4) {
+    let n = (hn() - 0.5) * 26;
+    if (hn() < 0.02) n += (hn() < 0.5 ? -1 : 1) * (18 + hn() * 28);
+    d[k] = Math.max(0, Math.min(255, d[k] + n));
+    d[k + 1] = Math.max(0, Math.min(255, d[k + 1] + n));
+    d[k + 2] = Math.max(0, Math.min(255, d[k + 2] + n));
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = finish(c, { repeat: true, aniso: 8 });
   cache.set(key, tex);
+  return tex;
+}
+
+/** worn road paint: opaque-ish white with chips, scuffs and fading (alpha carries the wear) */
+export function paintTexture() {
+  if (cache.has('paint')) return cache.get('paint');
+  const [c, ctx] = makeCanvas(128, 256);
+  const rand = mulberry(41);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 128, 256);
+  ctx.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 24; i++) {        // big worn areas
+    const x = rand() * 128, y = rand() * 256, r = 14 + rand() * 40;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(0,0,0,${0.35 + rand() * 0.4})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  for (let i = 0; i < 700; i++) {       // chips and scuffs
+    ctx.fillStyle = `rgba(0,0,0,${0.5 + rand() * 0.5})`;
+    ctx.fillRect(rand() * 128, rand() * 256, 1 + rand() * 5, 1 + rand() * 8);
+  }
+  for (let i = 0; i < 6; i++) {         // tyre scuffs across the stripe
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, rand() * 256, 128, 3 + rand() * 8);
+  }
+  const tex = finish(c, { repeat: false });
+  cache.set('paint', tex);
   return tex;
 }
 
@@ -241,7 +330,8 @@ export function slabTexture(tint = '#8a877f', seed = 21) {
 export function dirtTexture(seed = 33) {
   const key = `dirt_${seed}`;
   if (cache.has(key)) return cache.get(key);
-  const [c, ctx] = makeCanvas(256, 256);
+  const [c, ctx] = makeCanvas(1024, 1024);
+  ctx.scale(4, 4);                    // authored in 256-space; rendered at 1024 px (a tile covers ~8 m, so 128 px/m)
   const rand = mulberry(seed);
   ctx.fillStyle = '#4c4438';
   ctx.fillRect(0, 0, 256, 256);
@@ -279,7 +369,24 @@ export function dirtTexture(seed = 33) {
     ctx.fillRect(rand() * 256, rand() * 256, 1.4 + rand() * 2, 1 + rand() * 1.6);
   }
   grime(ctx, 256, 256, rand, 12, '30,26,20', 0.35);
-  const tex = finish(c, { repeat: true });
+  // real-resolution detail: gravel with a lit/shadow edge, soil grain
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (let i = 0; i < 2200; i++) {
+    const x = rand() * 1024, y = rand() * 1024, r = 1.2 + rand() * 3.4, g = 74 + rand() * 60;
+    ctx.fillStyle = 'rgba(14,11,8,0.45)'; ctx.beginPath(); ctx.ellipse(x + 0.8, y + 0.9, r, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(${g | 0},${(g * 0.92) | 0},${(g * 0.8) | 0},0.85)`; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.8, rand() * 3, 0, Math.PI * 2); ctx.fill();
+  }
+  const img = ctx.getImageData(0, 0, 1024, 1024), d = img.data;
+  let sd = seed * 104729 + 5;
+  const hn = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296; };
+  for (let k = 0; k < d.length; k += 4) {
+    const n = (hn() - 0.5) * 24;
+    d[k] = Math.max(0, Math.min(255, d[k] + n));
+    d[k + 1] = Math.max(0, Math.min(255, d[k + 1] + n * 0.95));
+    d[k + 2] = Math.max(0, Math.min(255, d[k + 2] + n * 0.8));
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = finish(c, { repeat: true, aniso: 8 });
   cache.set(key, tex);
   return tex;
 }

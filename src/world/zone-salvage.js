@@ -716,8 +716,24 @@ function buildHazardBarriers(scene, shootables, obstacles) {
  * drums stand in them like the reference frames.
  */
 function buildPuddles(scene) {
-  const mat = new THREE.MeshStandardMaterial({ color: 0x272e36, roughness: 0.2, metalness: 0.3 });
-  const geo = new THREE.CircleGeometry(1, 16);
+  // soft irregular wet patch: dark damp edge fading out, sky-tinted sheen in the middle (no hard black ovals)
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const cx = cv.getContext('2d');
+  let sd = 9;
+  const rn = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296; };
+  for (let i = 0; i < 7; i++) {
+    const x = 64 + (rn() - 0.5) * 40, y = 64 + (rn() - 0.5) * 40, r = 22 + rn() * 22;
+    const gr = cx.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(34,40,46,0.62)'); gr.addColorStop(0.7, 'rgba(34,40,46,0.4)'); gr.addColorStop(1, 'rgba(34,40,46,0)');
+    cx.fillStyle = gr; cx.beginPath(); cx.arc(x, y, r, 0, Math.PI * 2); cx.fill();
+  }
+  const sheen = cx.createLinearGradient(0, 30, 0, 100);
+  sheen.addColorStop(0, 'rgba(150,170,185,0.30)'); sheen.addColorStop(1, 'rgba(90,100,110,0.05)');
+  cx.globalCompositeOperation = 'source-atop'; cx.fillStyle = sheen; cx.fillRect(0, 0, 128, 128);
+  const ptex = new THREE.CanvasTexture(cv); ptex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({ map: ptex, transparent: true, depthWrite: false, roughness: 0.12, metalness: 0.0,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const geo = new THREE.PlaneGeometry(2.4, 2.4);
   const spots = [
     [0, -58, 1.2, 1.9], [5.5, -30.8, 1.1, 1.9], [-14, -49.6, 1.3, 2.2],
     [14, -13.2, 1.2, 2.0], [0, 18, 1.4, 2.2], [-20, -29.6, 0.9, 1.6],
