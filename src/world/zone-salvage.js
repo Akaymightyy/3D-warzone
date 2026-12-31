@@ -28,6 +28,12 @@ export const LAYOUT = {
   // ------------------------------------------------------------- mood
   // pale port haze: a high diffused sun swimming in fog, warm horizon
   // glow — the far rows and the gantry crane dissolve into the haze
+  // military convoy: drivable HMMWVs (read by hmmwv.js from CONFIG; spots scanned for clear road)
+  hmmwvSpots: [
+    { pos: [-28, 24], rotY: 0, name: 'ROAD PATROL' },
+    { pos: [62, 15], rotY: 0, name: 'SUPPLY RUN' }
+  ],
+
   mood: {
     fogColor: 0xbab2a6,
     fogDensity: 0.017,
@@ -418,7 +424,7 @@ export const LAYOUT = {
  * Sector 7 layout keys replaced by Salvage Yard's; everything else
  * (weapons, zombie tuning, quality tiers) stays shared.
  */
-export const KEYS = ['mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
+export const KEYS = ['hmmwvSpots', 'mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
   'props', 'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'brokenSlabs', 'fallenLog',
   'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires', 'portFires', 'wetGround',
   'burntCars', 'rubbleSpots', 'scatteredBricks', 'ammoPickups', 'zombies', 'containers',

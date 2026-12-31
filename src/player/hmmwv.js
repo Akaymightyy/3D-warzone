@@ -46,7 +46,8 @@ export class HMMWVs {
   static spots() {
     const cfg = CONFIG.hmmwvSpots;
     if (!cfg?.length) return HMMWVs.SPOTS;
-    return cfg.map((s) => ({ pos: s.pos, rotY: s.rotY ?? 0, name: s.name || 'HMMWV', wreck: !!s.wreck }));
+    // accept [x, z] and the [x, y, z] form some zone files use
+    return cfg.map((s) => ({ pos: s.pos.length > 2 ? [s.pos[0], s.pos[2]] : s.pos, rotY: s.rotY ?? 0, name: s.name || 'HMMWV', wreck: !!s.wreck }));
   }
 
   async load(loader) {

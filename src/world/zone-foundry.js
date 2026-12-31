@@ -13,6 +13,12 @@ import { rustTexture, concreteTexture } from './textures.js';
 export const LAYOUT = {
   // ------------------------------------------------------------- mood
   // sodium-green industrial night — dense fog, sickly glow
+  // military convoy: drivable HMMWVs (read by hmmwv.js from CONFIG; spots scanned for clear road)
+  hmmwvSpots: [
+    { pos: [-27, 21], rotY: 0, name: 'ROAD PATROL' },
+    { pos: [-9, -27], rotY: 1.57, name: 'SUPPLY RUN' }
+  ],
+
   mood: {
     fogColor: 0x39443a,
     fogDensity: 0.019,
@@ -410,7 +416,7 @@ export function buildExtras(scene, shootables, obstacles = []) {
   return g;
 }
 
-export const KEYS = ['mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
+export const KEYS = ['hmmwvSpots', 'mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
   'poles', 'cableSpans', 'sandbagWalls', 'fallenLog', 'brokenSlabs', 'van', 'ferrari', 'car',
   'jeeps', 'ammoPickups', 'zombies', 'skyline', 'containers', 'watchtowers',
   'groundTheme', 'structureStyle', 'structures', 'structureProps',

@@ -13,6 +13,12 @@ import * as THREE from 'three';
 
 export const LAYOUT = {
   // ------------------------------------------------------------- mood
+  // military convoy: drivable HMMWVs (read by hmmwv.js from CONFIG; spots scanned for clear road)
+  hmmwvSpots: [
+    { pos: [36, 18], rotY: 4.71, name: 'ROAD PATROL' },
+    { pos: [-42, -6], rotY: 0, name: 'SUPPLY RUN' }
+  ],
+
   mood: {
     fogColor: 0x6f7a74,           // sickly green-grey haze
     fogDensity: 0.014,            // thicker than sector 7
@@ -231,7 +237,7 @@ export const LAYOUT = {
  * Sector 7 layout keys replaced by Ashford's; everything else
  * (weapons, zombie tuning, quality tiers) stays shared.
  */
-export const KEYS = ['mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
+export const KEYS = ['hmmwvSpots', 'mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
   'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'fallenLog', 'brokenSlabs', 'van', 'ferrari', 'car',
   'jeeps', 'ammoPickups', 'zombies'];
 

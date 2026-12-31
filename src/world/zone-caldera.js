@@ -53,6 +53,12 @@ export const LAYOUT = {
 
   // ------------------------------------------------------------- mood
   // clear mountain daylight: low fog, cool sky, hard warm sun
+  // military convoy: drivable HMMWVs (read by hmmwv.js from CONFIG; spots scanned for clear road)
+  hmmwvSpots: [
+    { pos: [-26, 15], rotY: 2.36, name: 'ROAD PATROL' },
+    { pos: [-14, -27], rotY: 0, name: 'SUPPLY RUN' }
+  ],
+
   mood: {
     fogColor: 0xbcc9d4,
     fogDensity: 0.005,
@@ -331,7 +337,7 @@ export const LAYOUT = {
   }
 };
 
-export const KEYS = ['groundSlab', 'ivyScale', 'mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
+export const KEYS = ['hmmwvSpots', 'groundSlab', 'ivyScale', 'mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
   'props', 'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'brokenSlabs', 'fallenLog',
   'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires',
   'burntCars', 'rubbleSpots', 'scatteredBricks', 'ammoPickups', 'zombies', 'containers',

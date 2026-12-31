@@ -18,6 +18,13 @@ export const LAYOUT = {
   // ------------------------------------------------------------- mood
   // freezing blue dawn — nothing like sector 7's warm dusk or Ashford's
   // sickly green haze
+  // base convoy: motor pool + north apron, plus the burnt-out depot wreck
+  hmmwvSpots: [
+    { pos: [-24, -36], rotY: 1.35, name: 'MOTOR POOL' },
+    { pos: [26, -66], rotY: 0.2, name: 'NORTH APRON' },
+    { pos: [-40, -62], rotY: 2.6, name: 'DEPOT WRECK', wreck: true }
+  ],
+
   mood: {
     fogColor: 0x5d7186,
     fogDensity: 0.012,
@@ -442,7 +449,7 @@ export function buildExtras(scene, shootables, obstacles = []) {
   return g;
 }
 
-export const KEYS = ['mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
+export const KEYS = ['hmmwvSpots', 'mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
   'poles', 'cableSpans', 'sandbagWalls', 'fallenLog', 'brokenSlabs', 'van', 'ferrari', 'car',
   'jeeps', 'ammoPickups', 'zombies', 'skyline', 'containers', 'watchtowers',
   'groundTheme', 'structureStyle', 'structures', 'structureProps',

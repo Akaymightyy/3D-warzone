@@ -550,6 +550,12 @@ export const CONFIG = {
   },
 
   /* ---------------------------------------------- truck */
+  // military convoy for the original zone (scanned for clear road; other zones set their own)
+  hmmwvSpots: [
+    { pos: [-27, 21], rotY: 1.57, name: 'ROAD PATROL' },
+    { pos: [18, -27], rotY: 0, name: 'SUPPLY RUN' }
+  ],
+
   truck: {
     // parked 7.6 m NE of the deploy point: the old spot (1.6, 27) put the
     // canvas body directly over the spawn, so every bullet hit the player's

@@ -510,11 +510,10 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   // energy layer inside damagePlayer — absorbs hits before kevlar/health)
   game.shield = new Shield({ game, hud, audio, scene, camera, quality: quality.current });
   game.shield.reset();
-  // military convoy: two drivable HMMWVs (motor pool + north apron) —
-  // Ironcast and Breakwater are the zones with the base/road networks they need
-  const isIroncast = zoneId === 'ironcast' || zoneId === 'breakwater';
+  // military convoy: drivable HMMWVs parked on clear road in every zone (CONFIG.hmmwvSpots)
+  const isIroncast = zoneId === 'ironcast' || zoneId === 'breakwater';   // base-only extras: robots, Apache, M270
   let hmmwvs = null;
-  if (isIroncast) {
+  {   // every zone now parks a convoy (ironcast keeps the built-in base spots, others use CONFIG.hmmwvSpots)
     hmmwvs = new HMMWVs({ scene, game, audio });
     game.hmmwvs = hmmwvs;
     hmmwvs.load(loader).then(() => {
