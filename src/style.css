@@ -731,6 +731,15 @@ body.ctl-edit .btn.ctl-sel { outline: 2px solid #ffb43c; background: rgba(255,18
   /* weapon strip sits at bottom centre; SWAP button is redundant with tapping the second slot, keep it small and out of the way */
   .btn.weapon   { width: 40px !important; height: 40px !important; right: calc(188px + var(--sr)) !important; bottom: 84px !important; }
 }
+/* narrow phones: shrink the weapon readout so it fits between CROUCH and USE */
+@media (pointer: coarse) and (orientation: landscape) and (max-width: 800px) {
+  .ammo { transform: translateX(-50%) scale(.68) !important; transform-origin: 50% 100% !important; }
+}
+/* short phones: keep the left-thumb FIRE below the squad / PACK stack */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 400px) {
+  .btn.fire.fire2 { width: 52px !important; height: 52px !important; bottom: calc(100vh - 210px) !important; }
+}
+
 /* the older .active rules use the `background:` shorthand and wiped the icons: put them back */
 .btn.shieldbtn.active, .btn.shieldbtn:active { background-image: var(--ic-shield) !important; }
 .btn.lock.active, .btn.lock:active { background-image: var(--ic-lock) !important; }
@@ -777,7 +786,7 @@ body.ctl-edit .btn.ctl-sel { outline: 2px solid #ffb43c; background: rgba(255,18
 .dropbar i { display: block; font: 600 10px/1.2 var(--cod-font); font-style: normal; letter-spacing: .1em; color: rgba(255,255,255,.75); }
 
 /* backpack + loot */
-.packbtn { pointer-events: auto; width: max-content; background: var(--codBg); border: 0; border-left: 3px solid #ffc43c; color: #fff;
+.packbtn { position: absolute; left: 114px; top: 2px; pointer-events: auto; width: max-content; background: var(--codBg); border: 0; border-left: 3px solid #ffc43c; color: #fff;
   font: 800 10px/1 var(--cod-font); letter-spacing: .14em; padding: 6px 12px; border-radius: 3px; cursor: pointer; }
 .packpanel { position: absolute; inset: 0; z-index: 12; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); pointer-events: auto; font-family: var(--cod-font); }
 .pk { position: relative; width: min(560px, 86vw); padding: 12px 14px 14px; background: rgba(14,16,20,.94); border: 1px solid rgba(255,255,255,.18); border-top: 3px solid #ffc43c; border-radius: 4px; }
