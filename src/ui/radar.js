@@ -91,6 +91,38 @@ export class Radar {
       g.restore();
     }
 
+    // OBJECTIVE SITES (relay zones): yellow ring + letter, pinned to the rim with a chevron when out of range;
+    // pulses red while a relay is armed there
+    const rs = this.game.relay;
+    if (rs?.sites?.length) {
+      const sc = (R - 5 * k) / RANGE;
+      const nowT = performance.now() / 1000;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const s of rs.sites) {
+        const dx = s.x - pp.x, dz = s.z - pp.z;
+        let u = dx * rx + dz * rz, v = dx * nfx + dz * nfz;
+        const mx = Math.max(Math.abs(u), Math.abs(v));
+        const edge = mx > RANGE * 0.92;
+        if (edge) { const f = RANGE * 0.92 / mx; u *= f; v *= f; }
+        const px = R + u * sc, py = R - v * sc;
+        const live = rs.state === 'armed' && rs.site === s;
+        const spent = rs.state === 'cooldown' && rs.site === s;
+        const col = live ? (Math.sin(nowT * 8) > 0 ? '#ff3b2a' : '#ff9a8a') : spent ? '#8a8f94' : '#ffc828';
+        g.globalAlpha = edge ? 0.9 : 1;
+        g.strokeStyle = col; g.fillStyle = col;
+        if (!edge) { g.lineWidth = 1.4 * k; g.beginPath(); g.arc(px, py, Math.max(4.5 * k, s.r * sc), 0, Math.PI * 2); g.stroke(); }
+        g.font = `bold ${(edge ? 8.5 : 9) * k}px sans-serif`;
+        if (edge) {                                  // chevron pointing at the site + the letter
+          const ang = Math.atan2(-(v), u);           // screen-space direction (y down)
+          g.save(); g.translate(px, py); g.rotate(ang);
+          g.beginPath(); g.moveTo(5 * k, 0); g.lineTo(-3 * k, -4 * k); g.lineTo(-3 * k, 4 * k); g.closePath(); g.fill();
+          g.restore();
+          g.fillText(s.id, px - Math.cos(ang) * 8 * k, py - Math.sin(ang) * 8 * k);
+        } else g.fillText(s.id, px, py + 0.5 * k);
+      }
+      g.globalAlpha = 1;
+    }
+
     // loot crates: small coloured squares (green common / blue rare / gold legendary)
     const lc = this.game.loot?.crates;
     if (lc?.length) {
