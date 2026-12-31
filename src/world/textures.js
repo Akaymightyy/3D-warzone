@@ -726,24 +726,39 @@ export function ivyLeafTexture() {
 /* ---------------------------------------------------------- grass tuft */
 export function grassBladeTexture() {
   if (cache.has('grass')) return cache.get('grass');
-  const [c, ctx] = makeCanvas(128, 128);
+  const W = 256, H = 256;
+  const [c, ctx] = makeCanvas(W, H);
   const rand = mulberry(31);
-  ctx.clearRect(0, 0, 128, 128);
-  for (let i = 0; i < 14; i++) {
-    const x0 = 14 + rand() * 100;
-    const bend = (rand() - 0.5) * 44;
-    const h = 44 + rand() * 74;
-    const w = 2.4 + rand() * 3.6;
-    const hue = 78 + rand() * 38;
-    ctx.fillStyle = `hsl(${hue},${26 + rand() * 20}%,${18 + rand() * 14}%)`;
+  ctx.clearRect(0, 0, W, H);
+  // tapered blades: dark rooted base -> sun-lit tip, a pale midrib, some dry/yellowed blades
+  for (let i = 0; i < 34; i++) {
+    const x0 = 18 + rand() * (W - 36);
+    const bend = (rand() - 0.5) * 90;
+    const h = 90 + rand() * 150;
+    const w = 3.5 + rand() * 6;
+    const dry = rand() < 0.22;
+    const hue = dry ? 48 + rand() * 14 : 82 + rand() * 38;
+    const sat = dry ? 34 + rand() * 18 : 36 + rand() * 24;
+    const g = ctx.createLinearGradient(0, H, 0, H - h);
+    g.addColorStop(0, `hsl(${hue + 8},${sat}%,${dry ? 16 : 11}%)`);
+    g.addColorStop(0.55, `hsl(${hue},${sat}%,${dry ? 34 : 24}%)`);
+    g.addColorStop(1, `hsl(${hue - 6},${sat - 6}%,${dry ? 52 : 40}%)`);
+    ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.moveTo(x0 - w, 128);
-    ctx.quadraticCurveTo(x0 + bend * 0.4, 128 - h * 0.6, x0 + bend, 128 - h);
-    ctx.quadraticCurveTo(x0 + bend * 0.4 + w, 128 - h * 0.55, x0 + w, 128);
+    ctx.moveTo(x0 - w, H);
+    ctx.quadraticCurveTo(x0 - w * 0.6 + bend * 0.35, H - h * 0.55, x0 + bend, H - h);            // tapers to a point
+    ctx.quadraticCurveTo(x0 + w * 0.6 + bend * 0.45, H - h * 0.5, x0 + w, H);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = `hsla(${hue - 8},${sat - 8}%,${dry ? 58 : 46}%,0.38)`;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x0, H); ctx.quadraticCurveTo(x0 + bend * 0.4, H - h * 0.55, x0 + bend * 0.98, H - h * 0.96); ctx.stroke();
   }
-  const tex = finish(c);
+  // soil-dark root shadow so the tuft sits in the ground
+  const rg = ctx.createLinearGradient(0, H - 26, 0, H);
+  rg.addColorStop(0, 'rgba(8,8,4,0)'); rg.addColorStop(1, 'rgba(8,8,4,0.55)');
+  ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = rg; ctx.fillRect(0, H - 26, W, 26);
+  const tex = finish(c, { aniso: 4 });
   cache.set('grass', tex);
   return tex;
 }

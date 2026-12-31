@@ -75,8 +75,9 @@ export function buildVegetation(scene, quality) {
   const grassMat = new THREE.MeshStandardMaterial({
     map: grassTex,
     transparent: true,
-    alphaTest: 0.32,
+    alphaTest: 0.4,
     side: THREE.DoubleSide,
+    vertexColors: true,
     roughness: 1
   });
   const grassGeos = [];
@@ -104,21 +105,25 @@ export function buildVegetation(scene, quality) {
       z = spot[1] + (rand() - 0.5) * 1.6;
     }
     const s = 0.34 + rand() * 0.55;
-    const g = new THREE.PlaneGeometry(s, s * 1.25);
-    g.translate(0, s * 0.6, 0);
-    const m = new THREE.Matrix4()
-      .makeRotationY(rand() * Math.PI)
-      .setPosition(x, 0.02, z);
-    g.applyMatrix4(m);
-    grassGeos.push(g);
-    // crossed card
-    const g2 = new THREE.PlaneGeometry(s, s * 1.25);
-    g2.translate(0, s * 0.6, 0);
-    const m2 = new THREE.Matrix4()
-      .makeRotationY(rand() * Math.PI)
-      .setPosition(x, 0.02, z);
-    g2.applyMatrix4(m2);
-    grassGeos.push(g2);
+    // per-tuft tint (RNG-free hash so the layout of every other system is untouched)
+    const hh = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, hv = hh - Math.floor(hh);
+    const k = 0.62 + hv * 0.6, yel = hv > 0.8 ? 1.0 : 0.82 + hv * 0.2;
+    // three crossed, slightly leaning cards with a curved spine (reads as a clump, not two flat sheets)
+    for (let n = 0; n < 3; n++) {
+      const g = new THREE.PlaneGeometry(s, s * 1.25, 1, 3);
+      const pos = g.attributes.position, col = new Float32Array(pos.count * 3);
+      const lean = (0.12 + hv * 0.22) * s * (n % 2 ? -1 : 1);
+      for (let v = 0; v < pos.count; v++) {
+        const u = (pos.getY(v) + s * 0.625) / (s * 1.25);         // 0 root .. 1 tip
+        pos.setZ(v, lean * u * u);
+        const b = k * (0.55 + 0.45 * u);                           // darker at the root
+        col[v * 3] = b * (1.0 + (1 - yel) * 0.9); col[v * 3 + 1] = b; col[v * 3 + 2] = b * yel * 0.9;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.translate(0, s * 0.6, 0);
+      g.applyMatrix4(new THREE.Matrix4().makeRotationY(n < 2 ? rand() * Math.PI : hv * 6.2).setPosition(x, 0.02, z));   // 3rd card hash-rotated: keeps the shared RNG sequence unchanged
+      grassGeos.push(g);
+    }
   }
   const grass = new THREE.Mesh(mergeGeometries(grassGeos), grassMat);
   grass.receiveShadow = false;
