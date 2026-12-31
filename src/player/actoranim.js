@@ -114,6 +114,7 @@ export class ActorAnim {
   reset() {
     if (!this.mixer) return;
     if (this.cur) { this.cur.stop(); this.cur = null; }
+    this._dieHold = 0;
     this.curName = '';
     this._loco = '';
     this._finT = 0;
@@ -144,6 +145,7 @@ export class ActorAnim {
       return true;
     }
     const fade = opts.fade ?? 0.18;
+    this._dieHold = 0;
     a.reset();
     if (opts.once) { a.setLoop(THREE.LoopOnce, 0); a.clampWhenFinished = true; }
     a.timeScale = opts.timeScale ?? 1;
@@ -384,10 +386,30 @@ export class ActorAnim {
       let pool = ['die', 'die2', 'die3'].filter((s) => this.has(s));
       if (!pool.length) pool = ['die', 'die2', 'die3'].filter((s) => !!this.clips[`${this.k}_${s}`]);
       if (!pool.length) return false;
-      return this.play(pool[Math.floor(Math.random() * pool.length)], { once: true, fade: 0.14 });
+      const ok = this.play(pool[Math.floor(Math.random() * pool.length)], { once: true, fade: 0.14 });
+      if (ok) this._armDieHold();
+      return ok;
     }
     if (!this.has('die')) return false;
-    return this.play('die', { once: true, fade: 0.14, timeScale: 1.05 });
+    const ok = this.play('die', { once: true, fade: 0.14, timeScale: 1.05 });
+    if (ok) this._armDieHold();
+    return ok;
+  }
+
+  /** Some baked death clips (s_die) end on a key that snaps the hips back to the
+   *  STANDING pose, so the corpse collapsed and then popped upright again.
+   *  Detect that (last hip key is nearer the first key than the one before it)
+   *  and hold the clip on its last good key instead of letting it run out. */
+  _armDieHold() {
+    this._dieHold = 0;
+    const clip = this.cur?.getClip();
+    // rig-agnostic: Mixamo ("Hips") and Bip01 ("Pelvis") bodies both carry a root quaternion track
+    const hp = clip?.tracks.find((tr) => /(hips|pelvis)[^.]*\.quaternion$/i.test(tr.name));
+    if (!hp || hp.times.length < 3) return;
+    const n = hp.times.length, v = hp.values;
+    const dot = (a, b) => Math.abs(v[a * 4] * v[b * 4] + v[a * 4 + 1] * v[b * 4 + 1] + v[a * 4 + 2] * v[b * 4 + 2] + v[a * 4 + 3] * v[b * 4 + 3]);
+    // the closing key matches the opening (standing) key while the key before it is far from it
+    if (dot(n - 1, 0) > 0.98 && dot(n - 2, 0) < 0.9) this._dieHold = hp.times[n - 2];
   }
 
   /** advance the mixer; fires one-shot onDone callbacks.
@@ -403,6 +425,9 @@ export class ActorAnim {
           this._finCb = null;
           if (cb) cb(this.curName);
         }
+      }
+      if (this._dieHold && this.cur && this.cur.time + dt * this.cur.timeScale * this.mixer.timeScale >= this._dieHold) {
+        this.cur.time = this._dieHold; this.cur.paused = true; this._dieHold = 0;   // corpse stays down
       }
       this.mixer.update(dt);
     }
