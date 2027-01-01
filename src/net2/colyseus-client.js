@@ -93,7 +93,7 @@ export class WZNet {
       }
       this.onSnapshot?.(list, m.t);
     });
-    for (const e of ['fire', 'dmg', 'died', 'respawn', 'chat', 'joined', 'left', 'host', 'host_changed', 'reconnected']) room.onMessage(e, (m) => this['on_' + e]?.(m));
+    for (const e of ['fire', 'dmg', 'died', 'respawn', 'chat', 'joined', 'left', 'host', 'host_changed', 'reconnected', 'zhit']) room.onMessage(e, (m) => this['on_' + e]?.(m));
     room.onLeave((code) => { this.onLeave?.(code); if (code > 1000 && code !== 4000) this._reconnect(); });
     // SAFETY NET: colyseus.js can sit silent when the raw socket dies without a
     // close handshake (server process exit, phone network switch). Watch the
