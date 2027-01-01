@@ -23,6 +23,8 @@ import { buildPowerLines } from './powerlines.js';
 import { buildSmoke } from './smoke.js';
 import { buildNature } from './nature.js';
 import { buildEnvVeg } from './envveg.js';
+import { buildGlbBuildings } from './glbbuildings.js';
+import { buildCompound } from './modkit.js';
 import { containerVariants, buildContainerStairs, buildPowerContainer } from './containers.js';
 import { buildPortProps, PORT_FILES } from './port-props.js';
 const NOPORT = typeof location !== 'undefined' && /[?&]noport\b/.test(location.search);   // debug: compare draw calls without the port props
@@ -91,6 +93,7 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     'quiver_tree.glb', 'maple.glb', 'rat.glb',
     'jeep.glb', 'danfo.glb', 'ferrari.glb', 'sandbag_wall.glb', 'gloves.glb', 'shipping_containers.glb', 'asphalt_wet.glb'
   ];
+  if (CONFIG.glbBuildings?.length) files.push(...CONFIG.glbBuildings.map((b) => b.file));
   if (CONFIG.portProps && !NOPORT) files.push(...PORT_FILES);          // Salvage Yard only: crates, searchlights, C4
   let done = 0;
   // fetched together: much faster to start on a mobile connection
@@ -98,6 +101,14 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
     loaded[f] = await loadGLB(loader, f);
     onProgress(++done / files.length);
   }));
+
+  if (CONFIG.glbBuildings?.length) buildGlbBuildings(scene, shootables, obstacles, loaded);
+
+  // ModKit compounds: awaited (join the static merge); heights re-registered
+  // by zone extras after buildStructures' resetHeights() wipe
+  if (CONFIG.modkit?.length) {
+    for (const spec of CONFIG.modkit) await buildCompound(scene, shootables, obstacles, spec);
+  }
 
   if (CONFIG.wetGround) buildWetGround(scene, loaded['asphalt_wet.glb'], [...CONFIG.nav.walk, ...CONFIG.nav.roads]);
 

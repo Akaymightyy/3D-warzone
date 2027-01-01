@@ -15,6 +15,10 @@ import { pbr } from './pbr.js';
 import { rustTexture, concreteTexture, scorchTexture } from './textures.js';
 
 export const LAYOUT = {
+  // industrial factory shell (Mint CC0) on the west motor-pool apron
+  glbBuildings: [
+    { file: 'buildings/factory_industrial.glb', x: -58, z: -32, rotY: 0, len: 22.5 },
+  ],
   // ------------------------------------------------------------- mood
   // freezing blue dawn — nothing like sector 7's warm dusk or Ashford's
   // sickly green haze
@@ -449,7 +453,7 @@ export function buildExtras(scene, shootables, obstacles = []) {
   return g;
 }
 
-export const KEYS = ['hmmwvSpots', 'mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
+export const KEYS = ['glbBuildings', 'hmmwvSpots', 'mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
   'poles', 'cableSpans', 'sandbagWalls', 'fallenLog', 'brokenSlabs', 'van', 'ferrari', 'car',
   'jeeps', 'ammoPickups', 'zombies', 'skyline', 'containers', 'watchtowers',
   'groundTheme', 'structureStyle', 'structures', 'structureProps',

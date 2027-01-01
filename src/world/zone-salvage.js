@@ -25,6 +25,10 @@ const CAP = (x, z, rotY, variant) => C(x, z, rotY, variant, { y: 5.18 });   // 3
 const BRIDGE = (x, z, rotY, variant) => C(x, z, rotY, variant, { bridge: true, y: 2.59 });
 
 export const LAYOUT = {
+  // abandoned warehouse shell (Mint CC0) on the west container yard edge
+  glbBuildings: [
+    { file: 'buildings/warehouse_abandoned.glb', x: -60, z: -48, rotY: 0, len: 20.5 },
+  ],
   // ------------------------------------------------------------- mood
   // pale port haze: a high diffused sun swimming in fog, warm horizon
   // glow — the far rows and the gantry crane dissolve into the haze
@@ -424,7 +428,7 @@ export const LAYOUT = {
  * Sector 7 layout keys replaced by Salvage Yard's; everything else
  * (weapons, zombie tuning, quality tiers) stays shared.
  */
-export const KEYS = ['hmmwvSpots', 'mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
+export const KEYS = ['glbBuildings', 'hmmwvSpots', 'mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
   'props', 'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'brokenSlabs', 'fallenLog',
   'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires', 'portFires', 'wetGround',
   'burntCars', 'rubbleSpots', 'scatteredBricks', 'ammoPickups', 'zombies', 'containers',

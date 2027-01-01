@@ -128,6 +128,12 @@ export const LAYOUT = {
   trees: [],   // dead industrial zone: nothing grows here
   envveg: { grass: 340, bush: 16, oak: 0, scrub: 0 },   // overgrown weeds: GLB grass + bush scatter (no canopy)
 
+  // war-torn industrial yard: modern factory shell + damaged ModKit compound
+  glbBuildings: [
+    { file: 'buildings/factory_modern.glb', x: 14, z: -58, rotY: 0, len: 22.5 },
+  ],
+  modkit: [{ x: -58, z: -52, rotY: 0, w: 24, d: 20, damaged: true, seed: 4471 }],
+
   props: {
     rustyBarrels: [
       { position: [-6.8, 0, 10],   rotY: 0.5,  upright: true },
@@ -288,7 +294,12 @@ export const LAYOUT = {
  * Foundry-only dressing: storage tanks, conveyor runs, container stacks,
  * sodium floodlights, rail sleepers, oil floods.
  */
+import { restoreCompoundHeights } from './modkit.js';
+
 export function buildExtras(scene, shootables, obstacles = []) {
+  // the ModKit compound registered walkable surfaces inside buildWorld, but
+  // buildStructures' resetHeights() wiped them — re-register (breakwater pattern)
+  restoreCompoundHeights();
   const g = new THREE.Group();
 
   const concMat = pbr(new THREE.MeshStandardMaterial({
@@ -421,4 +432,4 @@ export const KEYS = ['hmmwvSpots', 'mood', 'nav', 'districts', 'spawn', 'buildin
   'poles', 'cableSpans', 'sandbagWalls', 'fallenLog', 'brokenSlabs', 'van', 'ferrari', 'car',
   'jeeps', 'ammoPickups', 'zombies', 'skyline', 'containers', 'watchtowers',
   'groundTheme', 'structureStyle', 'structures', 'structureProps',
-  'barricade', 'rubbleSpots', 'scatteredBricks', 'envveg'];
+  'barricade', 'rubbleSpots', 'scatteredBricks', 'envveg', 'glbBuildings', 'modkit'];

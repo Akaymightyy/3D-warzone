@@ -203,6 +203,12 @@ export const LAYOUT = {
 
   // ------------------------------------------------- zombie spawn points
   envveg: { grass: 420, bush: 22, oak: 0, scrub: 0 },
+
+  // abandoned shells (Mint CC0): school + hospital towers on the west/east yards
+  glbBuildings: [
+    { file: 'buildings/school_abandoned.glb', x: -58, z: -54, rotY: 0, len: 21 },
+    { file: 'buildings/hospital_abandoned.glb', x: 12, z: -48, rotY: 0, len: 21.5 },
+  ],
   zombies: {
     spawnPoints: [
       // streets
@@ -240,7 +246,7 @@ export const LAYOUT = {
  */
 export const KEYS = ['hmmwvSpots', 'mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
   'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'fallenLog', 'brokenSlabs', 'van', 'ferrari', 'car',
-  'jeeps', 'ammoPickups', 'zombies', 'envveg'];
+  'jeeps', 'ammoPickups', 'zombies', 'envveg', 'glbBuildings'];
 
 export function applyZone(CONFIG, zoneId) {
   if (zoneId !== 'ashford') return CONFIG;      // original zone untouched

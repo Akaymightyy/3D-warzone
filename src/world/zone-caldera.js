@@ -46,6 +46,10 @@ export const RELAY_SITES = [
 ];
 
 export const LAYOUT = {
+  // old factory shell (Mint CC0) on the west turbine yard
+  glbBuildings: [
+    { file: 'buildings/factory_old.glb', x: -54, z: -49, rotY: 0, len: 23.5 },
+  ],
   groundSlab: true,   // poured-slab yards with joints, stains and patches
   ivyScale: 0.15,   // working port / plant, not an overgrown ruin
 
@@ -337,7 +341,7 @@ export const LAYOUT = {
   }
 };
 
-export const KEYS = ['hmmwvSpots', 'groundSlab', 'ivyScale', 'mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
+export const KEYS = ['glbBuildings', 'hmmwvSpots', 'groundSlab', 'ivyScale', 'mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
   'props', 'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'brokenSlabs', 'fallenLog',
   'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires',
   'burntCars', 'rubbleSpots', 'scatteredBricks', 'ammoPickups', 'zombies', 'containers',
