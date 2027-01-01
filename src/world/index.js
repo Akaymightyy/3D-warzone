@@ -10,6 +10,7 @@ import { CONFIG } from '../config.js';
 import { buildSky } from './sky.js';
 import { buildLighting } from './lighting.js';
 import { buildGround } from './ground.js';
+import { buildGroundDetail } from './grounddetail.js';
 import { buildBuildings } from './buildings.js';
 import { buildVegetation } from './vegetation.js';
 import { makeBurnMaterial, battleDamage, burnShared } from './burn.js';
@@ -70,6 +71,7 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
   const sky = tag(() => buildSky(scene, quality));
   const lights = buildLighting(scene);
   buildGround(scene, shootables);
+  buildGroundDetail(scene);
   buildBuildings(scene, shootables, obstacles);
   buildVegetation(scene, quality);
   buildVehicles(scene, shootables);
