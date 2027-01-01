@@ -724,7 +724,7 @@ function buildPuddles(scene) {
   for (let i = 0; i < 7; i++) {
     const x = 64 + (rn() - 0.5) * 40, y = 64 + (rn() - 0.5) * 40, r = 22 + rn() * 22;
     const gr = cx.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, 'rgba(34,40,46,0.62)'); gr.addColorStop(0.7, 'rgba(34,40,46,0.4)'); gr.addColorStop(1, 'rgba(34,40,46,0)');
+    gr.addColorStop(0, 'rgba(34,40,46,0.40)'); gr.addColorStop(0.7, 'rgba(34,40,46,0.24)'); gr.addColorStop(1, 'rgba(34,40,46,0)');
     cx.fillStyle = gr; cx.beginPath(); cx.arc(x, y, r, 0, Math.PI * 2); cx.fill();
   }
   const sheen = cx.createLinearGradient(0, 30, 0, 100);
