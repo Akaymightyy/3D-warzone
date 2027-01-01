@@ -96,7 +96,7 @@ function atlas() {
       a += (r() - 0.5) * 0.95; x += Math.cos(a) * 11; y += Math.sin(a) * 11; pts.push([x, y]);
       if (depth < 2 && r() < 0.16) crack(x, y, a + (r() < 0.5 ? 1 : -1) * (0.5 + r() * 0.8), len * 0.5, w * 0.65, depth + 1);
     }
-    for (const [col, lw, off] of [['rgba(176,172,160,0.62)', w + 3.6, 1.6], ['rgba(5,5,6,0.9)', w, 0]]) {
+    for (const [col, lw, off] of [['rgba(120,116,108,0.24)', w + 2.6, 1.2], ['rgba(4,4,5,0.92)', w, 0]]) {
       ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
       ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px + off, py + off) : ctx.moveTo(px + off, py + off))); ctx.stroke();
     }
@@ -108,11 +108,23 @@ function atlas() {
   const leafCell = (k, cols) => cell(k, () => { for (let i = 0; i < 70; i++) { const x = 20 + r() * 216, y = 20 + r() * 216, a = r() * 6.28, s = 5 + r() * 8; ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = cols[Math.floor(r() * cols.length)]; ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.45, 0, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(30,22,10,0.5)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-s, 0); ctx.lineTo(s, 0); ctx.stroke(); ctx.restore(); } });
   leafCell(K.leaves, ['#6b5a2c', '#7d6a30', '#4e4a22', '#8a6d35', '#59401f']);
   leafCell(K.leaves2, ['#4a4f25', '#5e5a28', '#6f5b2e', '#3f3f1e']);
-  cell(K.paper, () => { for (let i = 0; i < 9; i++) { const x = 30 + r() * 196, y = 30 + r() * 196; ctx.save(); ctx.translate(x, y); ctx.rotate(r() * 6.28); ctx.fillStyle = `rgba(${200 + r() * 40 | 0},${196 + r() * 40 | 0},${180 + r() * 30 | 0},0.92)`; ctx.fillRect(-10 - r() * 8, -7 - r() * 5, 20 + r() * 14, 14 + r() * 8); ctx.strokeStyle = 'rgba(60,60,60,0.35)'; ctx.lineWidth = 1; for (let l = -4; l <= 4; l += 4) { ctx.beginPath(); ctx.moveTo(-8, l); ctx.lineTo(8, l); ctx.stroke(); } ctx.restore(); } for (let i = 0; i < 6; i++) { ctx.fillStyle = `rgba(${60 + r() * 120 | 0},${60 + r() * 100 | 0},${50 + r() * 90 | 0},0.9)`; ctx.fillRect(20 + r() * 216, 20 + r() * 216, 4 + r() * 6, 3 + r() * 6); } });
+  cell(K.paper, () => {
+    for (let i = 0; i < 5; i++) {
+      const x = 30 + r() * 196, y = 30 + r() * 196, w = 7 + r() * 8, h = 5 + r() * 6;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(r() * 6.28);
+      ctx.fillStyle = `rgba(${128 + r() * 34 | 0},${124 + r() * 32 | 0},${110 + r() * 28 | 0},0.78)`;
+      ctx.beginPath();                                   // ragged torn corners, not a clean rectangle
+      ctx.moveTo(-w + r() * 3, -h + r() * 3); ctx.lineTo(w - r() * 4, -h + r() * 2); ctx.lineTo(w - r() * 2, h - r() * 4); ctx.lineTo(-w + r() * 4, h - r() * 2);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(30,28,24,0.4)'; ctx.lineWidth = 0.8; ctx.stroke();
+      ctx.restore();
+    }
+    for (let i = 0; i < 6; i++) { ctx.fillStyle = `rgba(${50 + r() * 70 | 0},${48 + r() * 60 | 0},${40 + r() * 50 | 0},0.8)`; ctx.fillRect(20 + r() * 216, 20 + r() * 216, 3 + r() * 5, 2 + r() * 4); }
+  });
   cell(K.dust, () => { for (let i = 0; i < 12; i++) blot(CELL / 2 + (r() - 0.5) * 130, CELL / 2 + (r() - 0.5) * 80, 40 + r() * 50, '186,164,124', 0.55); });
   cell(K.smear, () => { for (let i = 0; i < 10; i++) blot(CELL / 2 + (r() - 0.5) * 150, CELL / 2 + (r() - 0.5) * 60, 30 + r() * 40, '40,32,24', 0.45); });
   cell(K.scorch, () => { for (let i = 0; i < 10; i++) blot(CELL / 2 + (r() - 0.5) * 80, CELL / 2 + (r() - 0.5) * 80, 40 + r() * 50, '6,5,5', 0.7); });
-  cell(K.patch, () => { ctx.fillStyle = 'rgba(12,12,14,0.5)'; ctx.fillRect(40, 60, 176, 136); ctx.strokeStyle = 'rgba(4,4,5,0.8)'; ctx.lineWidth = 4; ctx.strokeRect(42, 62, 172, 132); ctx.strokeStyle = 'rgba(170,166,156,0.5)'; ctx.lineWidth = 2.5; ctx.strokeRect(47, 67, 162, 122); });
+  cell(K.patch, () => { ctx.fillStyle = 'rgba(12,12,14,0.5)'; ctx.fillRect(40, 60, 176, 136); ctx.strokeStyle = 'rgba(4,4,5,0.8)'; ctx.lineWidth = 4; ctx.strokeRect(42, 62, 172, 132); ctx.strokeStyle = 'rgba(110,106,98,0.3)'; ctx.lineWidth = 2; ctx.strokeRect(47, 67, 162, 122); });
   cell(K.stain, () => { for (let i = 0; i < 14; i++) blot(CELL / 2 + (r() - 0.5) * 140, CELL / 2 + (r() - 0.5) * 110, 20 + r() * 35, '22,20,18', 0.32 + r() * 0.25); });
   cell(K.grit, () => { for (let i = 0; i < 260; i++) { const x = r() * CELL, y = r() * CELL, s = 1 + r() * 3.2, g = 70 + r() * 90; ctx.fillStyle = `rgba(${g | 0},${g * 0.95 | 0},${g * 0.85 | 0},${0.5 + r() * 0.4})`; ctx.beginPath(); ctx.arc(x, y, s, 0, 7); ctx.fill(); } });
   const tex = new THREE.CanvasTexture(c);
@@ -125,7 +137,7 @@ function atlas() {
 const KINDS = [
   [K.crack1, 1.4, 3.2, 10, false], [K.crack2, 1.6, 3.6, 9, false], [K.crack3, 1.8, 3.8, 6, false], [K.crack4, 1.6, 3.4, 6, false],
   [K.oil, 0.9, 2.0, 8, false], [K.tyre, 2.6, 6.0, 7, true], [K.wet, 1.6, 3.6, 7, false], [K.leaves, 1.4, 2.8, 8, false], [K.leaves2, 1.4, 2.8, 6, false],
-  [K.paper, 1.2, 2.6, 6, false], [K.dust, 2.4, 5.4, 9, false], [K.smear, 1.6, 3.4, 6, true], [K.scorch, 1.2, 3.0, 2, false],
+  [K.paper, 1.0, 2.0, 3, false], [K.dust, 2.4, 5.4, 9, false], [K.smear, 1.6, 3.4, 6, true], [K.scorch, 1.2, 3.0, 2, false],
   [K.patch, 1.6, 3.4, 4, true], [K.stain, 1.2, 2.8, 5, false], [K.grit, 1.2, 2.6, 6, false]
 ];
 const WSUM = KINDS.reduce((s, k) => s + k[3], 0);
