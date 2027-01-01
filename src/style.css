@@ -687,7 +687,7 @@ body.ctl-edit .btn.ctl-sel { outline: 2px solid #ffb43c; background: rgba(255,18
 .aslot .mag.low { color: #ff5a46; }
 .aslot .res { font: 700 12px/1 var(--cod-font); color: #bfc4c9; margin: 0; letter-spacing: 0; display: inline; }
 .aslot.alt .mag { font-size: 15px; color: #cfd3d7; } .aslot.alt .res { font-size: 10px; }
-.aslot.cur .wname { position: absolute; left: 8px; top: -13px; margin: 0; font: 800 9px/1 var(--cod-font); letter-spacing: .12em; color: var(--codY); text-shadow: 0 1px 3px #000; white-space: nowrap; }
+.aslot.cur .wname { position: absolute; left: 8px; top: -13px; margin: 0; font: 800 9px/1 var(--cod-font); letter-spacing: .12em; color: var(--codY); text-shadow: 0 1px 3px #000; white-space: nowrap; max-width: calc(100% - 44px); overflow: hidden; text-overflow: ellipsis; }
 .aslot.cur::after { content: attr(data-mode); position: absolute; right: 6px; top: -13px; font: 800 9px/1 var(--cod-font); letter-spacing: .12em; color: rgba(255,255,255,.75); text-shadow: 0 1px 3px #000; }
 
 .health { left: 50% !important; right: auto !important; transform: translateX(-50%) !important; bottom: 8px !important; width: clamp(230px, 31vw, 290px); gap: 8px !important; }
