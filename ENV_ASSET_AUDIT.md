@@ -139,3 +139,21 @@ Per affected zone + phone viewport 892×412:
 - Outpost zip's `ModKit_Industrial_Outpost.fbx` member has a corrupt deflate chunk — irrelevant (we use the GLB + layout.json).
 - Oak/medveg embedded textures not yet inspected for resolution — re-encode step will confirm; if textures are already ≤1K, they pass through.
 - Poly/texture budget claims above are static analysis; Stage G probes produce the real numbers.
+
+---
+
+## 5. STAGE G — FINAL INTEGRATION REPORT (2027-01-01)
+
+### Shipped (commits 650bf7c → 5e46dec)
+| Stage | What landed | Evidence |
+|---|---|---|
+| A2 intake | 6 FBX grass/bush → GLB (opacity-trap fixed, cm→m baked, ground-aligned); ModKit packed to `walls/struct/props.glb` (node names preserved, `--no-join`); mint buildings + oak + scrub meshopt/webp compressed (16.9 MB → 4.4 MB); CC0 sources parked in `assets-src/uploads-2027-01/` | files in `public/models/{veg,modkit,buildings,nature}` |
+| C ground | `grounddetail.js`: cracked tar patches (urban/residential roads), mud + tire stains (military/industrial aprons), dirt aprons at building fronts, organic transition fringes, concrete pads; 3 draw calls, alphaTest cutouts, seeded, spawn/HMMWV/relay/spawn-point blockers; road-rect gating (`roadIsPainted`) + theme gating so decals never float on the wrong surface | macro screenshots (patch/fringe/apron/pad), zone matrix 0 page errors, draw calls 12→14 |
+| D vegetation | `envveg.js`: 3 grass species InstancedMesh (tier-scaled 45/75/100%, instance tints), bush clumps at building corners + roadsides (obstacle circles), road/yard placement with door/obstacle/vehicle avoidance, own seeded LCG; QA registry `window.__ENVVEG__` | 289 grass @tier1, 16 bushes sector-7; screenshots; **oak + medscrub tested as opaque foliage cubes → parked (defaults 0), files kept** |
+| E buildings | `glbbuildings.js`: mint shells as solid cover blocks (metalness clamp, AABB rect registration, batch-loaded via `files.push`). `modkit.js`: 49-piece compound — walled yard, climbable 3 m deck (addSurface), real stairs (addRamp + addStairLink, restored after resetHeights via `restoreCompoundHeights()`), railings, crate/barrel/rubble cover. Placements from `pick_glb_spots.mjs` (roads/lanes/buildings/spawn/relay/HMMWV/zombie-safe). **Fixed the meshopt interleaved-clone geometry bug** (containers.js:16 pattern) in both bakers | foundry compound grid-mapped: deck x[-70,-62]×z[-60,-48]@3.12, ramp 4 m run @0.75/m; deck + factory + school + hospital + warehouse screenshots; ironcast/salvage/caldera same code path, boots 0 errors |
+| F storytelling | Compound props (rubble at breaches, barrels at gates, crate cover inside, debris scatter) + existing burntCars/sandbag/barricade dressing | compound screenshots |
+
+### Verification (Stage G)
+- **Zone matrix** (640×360, swiftshader, tier 0): sector-7 / ashford / ironcast / foundry / caldera boot → deploy → walk, **0 page errors**, calls 12, heap ≤ 117 MB. Salvage: world build ✓ (0 errors), deploy-loop OOM = sandbox 4 GB swiftshader limit (pre-existing, hits unmodified zones too).
+- **sector-7 full deploy with all content**: walk mode in 5 s, calls 12, geoms 422, texs 208, heap 111 MB.
+- **Skipped / honest notes**: (1) oak.glb + medscrub.glb integrated but DISABLED — their foliage has no alpha anywhere, reads as a solid green cube in-engine; files parked for future re-authoring. (2) `abandoned-factory-building.glb` never arrived — coverage via the three mint factory variants. (3) Lunar mandarin tray excluded per instruction. (4) Deploy-loop probes on heavy zones OOM in this 4 GB sandbox — not a game regression (same crash predates any env change); verified via menu-time renders instead.
