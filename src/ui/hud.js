@@ -164,12 +164,6 @@ export class HUD {
     this.ammoRes = document.getElementById('ammoRes');
     this.wnameEl = document.getElementById('wname');
     this._compassBuild();
-    const altSlot = document.getElementById('aslotAlt');
-    if (altSlot) {
-      const sw = (e) => { e.preventDefault(); e.stopPropagation(); this.onSwitch && this.onSwitch(); };
-      altSlot.addEventListener('touchstart', sw, { passive: false });
-      altSlot.addEventListener('mousedown', sw);
-    }
     this.hpNum = document.getElementById('hpNum');
     this.hpFill = document.getElementById('hpFill');
     this.runChipEl = document.getElementById('runchip');
@@ -301,7 +295,7 @@ export class HUD {
       this.sprintToggle = !this.sprintToggle;
       sprint.classList.toggle('active', this.sprintToggle);
     });
-    press(weapon, () => this.onSwitch && this.onSwitch());
+    // the weapon buttons are wired by ui/weaponwheel.js (tap = last gun, hold = wheel)
     press(jumpB, () => this.onJump && this.onJump());
     press(meleeB, () => this.onSlide && this.onSlide());
     press(crouchB, () => this.onCrouch && this.onCrouch());

@@ -90,6 +90,7 @@ export class FPControls {
         this.dom.requestPointerLock?.();
         return;
       }
+      if (this.wheel) { if (e.button === 0) this.wheel.click(); return; }
       if (e.button === 0 && this.onFire) this.onFire();
       if (e.button === 0 && this.onFireHeld) this.onFireHeld(true);
       if (e.button === 2 && this.onAds) this.onAds(true);
@@ -102,6 +103,7 @@ export class FPControls {
     window.addEventListener('mousemove', (e) => {
       if (!this.enabled || this.isTouch) return;
       if (document.pointerLockElement === this.dom) {
+        if (this.wheel) { this.wheel.move(e.movementX, e.movementY); return; }
         this._lookDelta(e.movementX * LOOK_SENS_MOUSE, e.movementY * LOOK_SENS_MOUSE);
       }
     });

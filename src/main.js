@@ -3,6 +3,7 @@
  * Boot: renderer → world (GLB assets) → effects → truck → pickups →
  * zombies → arsenal → loop. Survival HUD, driving mode, death/respawn.
  */
+import { initWeaponWheel } from './ui/weaponwheel.js';
 import { buildDecals, buildContactShadows } from './world/decals.js';
 import './ui/tokens.css';
 import './style.css';
@@ -958,6 +959,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   };
   controls.onMelee = doMelee;
   controls.onWeaponKey = (idx) => weapon.switchTo(idx);
+  const wheel = initWeaponWheel({ weapon, game, controls });
   const doPause = () => {
     if (game.dead || game.paused || !hud.el.start.classList.contains('hidden')) return;
     game.paused = true;
@@ -1298,7 +1300,10 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   let groanTimer = 4;
 
   renderer.setAnimationLoop(() => {
-    const dt = Math.min(clock.getDelta(), 0.05);
+    // weapon wheel: slow motion while choosing, solo only (online time can't be slowed)
+    wheel.update();
+    const slow = wheel.isOpen && !MP.inRoom() && !window.__online?.active?.() ? 0.3 : 1;
+    const dt = Math.min(clock.getDelta(), 0.05) * slow;
     const t = clock.elapsedTime;
     pad?.update(dt);
 
