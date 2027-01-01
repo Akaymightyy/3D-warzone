@@ -3,6 +3,7 @@
  * Boot: renderer → world (GLB assets) → effects → truck → pickups →
  * zombies → arsenal → loop. Survival HUD, driving mode, death/respawn.
  */
+import { buildDecals, buildContactShadows } from './world/decals.js';
 import './ui/tokens.css';
 import './style.css';
 import * as THREE from 'three';
@@ -493,6 +494,8 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   hud.setProgress(0.52, 'burning the wreckage...');
   effects = buildEffects(scene, quality);
   game.obstacles.push(...effects.obstacles);
+  // ground realism: contact shadows under walls/props + scattered cracks, stains, leaves, wet patches (2 draw calls total)
+  if (!/[?&]nodecals\b/.test(location.search)) { buildContactShadows(scene, game.obstacles); buildDecals(scene, game.obstacles, quality); }
   portFx = (CONFIG.portFx && !/[?&]nofx\b/.test(location.search)) ? buildPortFx(scene, quality, CONFIG.portFx) : null;   // Salvage Yard: burning stacks + black smoke
 
   // batch the static world (sky and smoke move, so they stay as they are)
