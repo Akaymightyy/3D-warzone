@@ -1,0 +1,10 @@
+6 free 3D models from Mint, https://mint.gg/free-3d-models
+
+low-poly-factory-building.glb (and low-poly-factory-building-low-poly.glb, 1,200 triangles): Low Poly Factory Building, https://mint.gg/free-3d-models/low-poly-factory-building
+modern-factory-building.glb (and modern-factory-building-low-poly.glb, 1,194 triangles): Modern Factory Building, https://mint.gg/free-3d-models/modern-factory-building
+industrial-factory-building.glb (and industrial-factory-building-low-poly.glb, 1,198 triangles): Factory Building, https://mint.gg/free-3d-models/industrial-factory-building
+abandoned-school-building.glb: Abandoned School Building, https://mint.gg/free-3d-models/abandoned-school-building
+abandoned-hospital-building.glb (and abandoned-hospital-building-low-poly.glb, 5,000 triangles): Abandoned Hospital Building, https://mint.gg/free-3d-models/abandoned-hospital-building
+abandoned-warehouse-building.glb: Abandoned Warehouse Building, https://mint.gg/free-3d-models/abandoned-warehouse-building
+
+All of them are CC0: free for commercial work, no credit needed.
