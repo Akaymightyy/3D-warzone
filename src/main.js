@@ -1000,7 +1000,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   const RUN_KEY = 'wz.run.v1';
   const saveRun = () => {
     try {
-      if (game.dead || MP.inRoom() || !hud.el.start.classList.contains('hidden')) return;
+      if (game.dead || MP.inRoom() || window.__online?.active?.() || !hud.el.start.classList.contains('hidden')) return;
       if (game.missions?.active || (zombieMgr.wave || 0) < 1) return;
       const p = controls.position;
       localStorage.setItem(RUN_KEY, JSON.stringify({
@@ -1038,6 +1038,8 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
     const mission = hud.missionToStart;
     hud.missionToStart = null;
     controls.lock();
+    // online deathmatch is players only: no AI squads, no campaign op, no saved solo run
+    if (window.__online?.inDm?.()) { game.combat?.stop(); return; }
     // GAME MODE screen: 'soldier' deploys against enemy military squads.
     // Campaign operations are zombie ops; in co-op rooms the host fields the
     // shared squads and clients adopt them from the room stream.
