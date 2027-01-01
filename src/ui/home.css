@@ -255,3 +255,13 @@
 .md-diff.on { border-color: #ffd36a; color: #fff; background: rgba(255,211,106,.08); }
 .md-diff.on b { color: #ffd36a; }
 @media (max-width: 640px) { .md-diffs { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---- short screens: side columns stay between the top bar and the footer, and scroll instead of spilling over */
+@media (orientation: landscape) and (max-height: 420px) {
+  .hm-left, .hm-right { bottom: calc(36px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
+  .hm-left > *, .hm-right > * { flex-shrink: 0; }
+  .hm-quick { height: auto; } /* fixed height pushed the "Quick Play" title off the card */
+}
+@media (orientation: landscape) and (max-height: 420px) and (max-width: 700px) {
+  .hm-top { padding-right: calc(12px + env(safe-area-inset-right, 0px)); } /* room for more tabs */
+}
