@@ -22,6 +22,7 @@ import { buildProps } from './props.js';
 import { buildPowerLines } from './powerlines.js';
 import { buildSmoke } from './smoke.js';
 import { buildNature } from './nature.js';
+import { buildEnvVeg } from './envveg.js';
 import { containerVariants, buildContainerStairs, buildPowerContainer } from './containers.js';
 import { buildPortProps, PORT_FILES } from './port-props.js';
 const NOPORT = typeof location !== 'undefined' && /[?&]noport\b/.test(location.search);   // debug: compare draw calls without the port props
@@ -425,6 +426,9 @@ export async function buildWorld(ctx, onProgress, loaderIn = null) {
 
   // rocks and plants last, so they avoid everything already placed
   await buildNature(ctx, loader, shootables, obstacles);
+
+  // GLB vegetation species (grass tufts, bushes, oak, mediterranean scrub)
+  await buildEnvVeg(ctx, loader, shootables, obstacles, loaded);
 
   const portfire = tag(() => buildPortFire(scene, quality, CONFIG.portFires));
   return { shootables, obstacles, sky, smoke, lights, wreckfx, portfire };

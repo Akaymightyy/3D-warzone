@@ -86,6 +86,7 @@ export const RELAY_SITES = [
 export const LAYOUT = {
   relaySites: RELAY_SITES,
   ivyScale: 0.15,   // working port / plant, not an overgrown ruin
+  envveg: { grass: 360, bush: 16, oak: 0, scrub: 0 },   // GLB grass + bush scatter on the lots
 
   // bright Mediterranean noon: warm high sun, azure haze, far sea glitter
   mood: {
@@ -500,7 +501,7 @@ export const KEYS = ['relaySites', 'ivyScale', 'mood', 'groundTheme', 'skyline',
   'props', 'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'brokenSlabs', 'fallenLog',
   'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires', 'portFires', 'wetGround',
   'burntCars', 'rubbleSpots', 'scatteredBricks', 'ammoPickups', 'zombies', 'containers',
-  'containerStairs', 'portProps', 'portFx', 'structures', 'structureProps', 'structureStyle', 'structureDetail', 'hmmwvSpots'];
+  'containerStairs', 'portProps', 'portFx', 'structures', 'structureProps', 'structureStyle', 'structureDetail', 'hmmwvSpots', 'envveg'];
 
 /* ================================================================ extras
    Everything the shared builders don't cover: the sea, quay wall and

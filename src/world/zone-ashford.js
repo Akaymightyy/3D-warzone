@@ -202,6 +202,7 @@ export const LAYOUT = {
   },
 
   // ------------------------------------------------- zombie spawn points
+  envveg: { grass: 420, bush: 22, oak: 0, scrub: 0 },
   zombies: {
     spawnPoints: [
       // streets
@@ -239,7 +240,7 @@ export const LAYOUT = {
  */
 export const KEYS = ['hmmwvSpots', 'mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
   'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'fallenLog', 'brokenSlabs', 'van', 'ferrari', 'car',
-  'jeeps', 'ammoPickups', 'zombies'];
+  'jeeps', 'ammoPickups', 'zombies', 'envveg'];
 
 export function applyZone(CONFIG, zoneId) {
   if (zoneId !== 'ashford') return CONFIG;      // original zone untouched

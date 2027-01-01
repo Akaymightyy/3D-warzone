@@ -126,6 +126,7 @@ export const LAYOUT = {
   ],
 
   trees: [],   // dead industrial zone: nothing grows here
+  envveg: { grass: 340, bush: 16, oak: 0, scrub: 0 },   // overgrown weeds: GLB grass + bush scatter (no canopy)
 
   props: {
     rustyBarrels: [
@@ -420,4 +421,4 @@ export const KEYS = ['hmmwvSpots', 'mood', 'nav', 'districts', 'spawn', 'buildin
   'poles', 'cableSpans', 'sandbagWalls', 'fallenLog', 'brokenSlabs', 'van', 'ferrari', 'car',
   'jeeps', 'ammoPickups', 'zombies', 'skyline', 'containers', 'watchtowers',
   'groundTheme', 'structureStyle', 'structures', 'structureProps',
-  'barricade', 'rubbleSpots', 'scatteredBricks'];
+  'barricade', 'rubbleSpots', 'scatteredBricks', 'envveg'];
