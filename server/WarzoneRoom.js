@@ -472,7 +472,9 @@ export class WarzoneRoom extends Room {
   _backToLobby() {
     if (this.phase !== 'end') return;
     this.phase = 'lobby';
-    for (const p of this.players.values()) { p.ready = false; p.alive = true; p.hp = 100; this._shieldReset(p); }
+    this._wantStart = false;   // the host must press START again
+    // players stay ready: the zone is still loaded and clients do not send `ready` again
+    for (const p of this.players.values()) { p.alive = true; p.hp = 100; this._shieldReset(p); }
     this.setMetadata({ ...this.metadata, phase: 'lobby', started: false });
     this.broadcast('lobby', {});
   }

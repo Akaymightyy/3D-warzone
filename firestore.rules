@@ -24,12 +24,17 @@ service cloud.firestore {
     match /scores/{runId} {
       allow read: if true;
       allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'kills', 'survived', 'wave', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
         && request.resource.data.kills is int
         && request.resource.data.kills >= 0 && request.resource.data.kills <= 100000
         && request.resource.data.wave is int
         && request.resource.data.wave >= 0 && request.resource.data.wave <= 10000
         && request.resource.data.survived is int
         && request.resource.data.survived >= 0 && request.resource.data.survived <= 864000
+        // no more kills than the run time allows (5 per second, plus 50)
+        && request.resource.data.kills <= request.resource.data.survived * 5 + 50
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 16;
