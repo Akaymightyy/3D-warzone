@@ -26,13 +26,29 @@ function lcg(seed) {
   };
 }
 
-/** bake a loaded GLB scene into one geometry per material (ground-aligned) */
+/** bake a loaded GLB scene into one geometry per material (ground-aligned).
+ * De-interleaved copy — meshopt packs interleave attributes and
+ * BufferGeometry.clone() re-reads them misaligned (see containers.js:16). */
+function deinterleave(src) {
+  const geo = new THREE.BufferGeometry();
+  for (const name of Object.keys(src.attributes)) {
+    const a = src.attributes[name];
+    const arr = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) {
+      for (let c = 0; c < a.itemSize; c++) arr[i * a.itemSize + c] = a.getComponent(i, c);
+    }
+    geo.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize));
+  }
+  if (src.index) geo.setIndex(Array.from(src.index.array));
+  return geo;
+}
+
 function speciesParts(gltfScene) {
   const byMat = new Map();
   gltfScene.updateMatrixWorld(true);
   gltfScene.traverse((o) => {
     if (!o.isMesh || !o.geometry) return;
-    const g = o.geometry.clone();
+    const g = deinterleave(o.geometry);
     g.applyMatrix4(o.matrixWorld);
     const mat = Array.isArray(o.material) ? o.material[0] : o.material;
     const key = mat.uuid;
