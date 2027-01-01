@@ -621,6 +621,10 @@ export const CONFIG = {
 
   /* ---------------------------------------------- truck */
   // military convoy for the original zone (scanned for clear road; other zones set their own)
+  // SECTOR-7 (base config) GLB shell + ModKit compound — other zones define their own (see applyZone)
+  glbBuildings: [{ file: 'buildings/warehouse_abandoned.glb', x: 12, z: -48, rotY: 0, len: 20 }],
+  modkit: [{ x: -58, z: -58, rotY: 0, w: 24, d: 20, damaged: true, seed: 3301 }],
+
   hmmwvSpots: [
     { pos: [-27, 21], rotY: 1.57, name: 'ROAD PATROL' },
     { pos: [18, -27], rotY: 0, name: 'SUPPLY RUN' }

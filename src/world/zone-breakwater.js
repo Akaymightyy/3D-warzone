@@ -27,6 +27,7 @@
  */
 
 import * as THREE from 'three';
+import { restoreCompoundHeights } from './modkit.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { containerVariants } from './containers.js';
@@ -84,6 +85,8 @@ export const RELAY_SITES = [
 ];
 
 export const LAYOUT = {
+  glbBuildings: [{ file: 'buildings/factory_industrial.glb', x: -48, z: -50, rotY: 0, len: 22 }],
+  modkit: [{ x: -48, z: 18, rotY: 0, w: 24, d: 20, damaged: true, seed: 7781 }],
   relaySites: RELAY_SITES,
   ivyScale: 0.15,   // working port / plant, not an overgrown ruin
   envveg: { grass: 360, bush: 16, oak: 0, scrub: 0 },   // GLB grass + bush scatter on the lots
@@ -497,7 +500,7 @@ export const LAYOUT = {
 };
 
 /** every CONFIG key this zone replaces (applyZone merges mood/props/zombies) */
-export const KEYS = ['relaySites', 'ivyScale', 'mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
+export const KEYS = ['glbBuildings', 'modkit', 'relaySites', 'ivyScale', 'mood', 'groundTheme', 'skyline', 'nav', 'districts', 'spawn', 'buildings', 'trees',
   'props', 'poles', 'cableSpans', 'openHouses', 'sandbagWalls', 'brokenSlabs', 'fallenLog',
   'barricade', 'roadblocks', 'watchtowers', 'van', 'ferrari', 'car', 'jeeps', 'fires', 'portFires', 'wetGround',
   'burntCars', 'rubbleSpots', 'scatteredBricks', 'ammoPickups', 'zombies', 'containers',
@@ -1442,6 +1445,7 @@ function buildRelayMarkers(scene) {
 
 export function buildBreakwaterExtras(scene, shootables, obstacles = []) {
   restoreContainerHeights();
+  restoreCompoundHeights();
   if (/[?&]bwnan\b/.test(location.search)) {   // debug: report NaN transforms/attributes before batching
     scene.updateMatrixWorld(true);
     let warned = 0;

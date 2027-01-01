@@ -7,10 +7,13 @@
  * and a watch-style stair block. Narrow streets, burnt-out traffic.
  */
 import * as THREE from 'three';
+import { restoreCompoundHeights } from './modkit.js';
 import { pbr } from './pbr.js';
 import { rustTexture, concreteTexture } from './textures.js';
 
 export const LAYOUT = {
+  glbBuildings: [{ file: 'buildings/school_abandoned.glb', x: 10, z: -48, rotY: 0, len: 21 }],
+  modkit: [{ x: -58, z: -58, rotY: 0, w: 24, d: 20, damaged: true, seed: 5512 }],
   // ------------------------------------------------------------- mood
   // burning orange smog — hot dusk, nothing like the other zones
   // military convoy: drivable HMMWVs (read by hmmwv.js from CONFIG; spots scanned for clear road)
@@ -295,6 +298,7 @@ export const LAYOUT = {
 
 /** Granite-only dressing: burnt traffic lights, sand piles, barricades */
 export function buildExtras(scene, shootables, obstacles = []) {
+  restoreCompoundHeights();   // buildStructures() wiped the heights registry
   const g = new THREE.Group();
 
   const concMat = pbr(new THREE.MeshStandardMaterial({
@@ -371,7 +375,7 @@ export function buildExtras(scene, shootables, obstacles = []) {
   return g;
 }
 
-export const KEYS = ['hmmwvSpots', 'mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
+export const KEYS = ['glbBuildings', 'modkit', 'hmmwvSpots', 'mood', 'nav', 'districts', 'spawn', 'buildings', 'trees', 'props',
   'poles', 'cableSpans', 'sandbagWalls', 'fallenLog', 'brokenSlabs', 'van', 'ferrari', 'car',
   'jeeps', 'ammoPickups', 'zombies', 'skyline', 'containers', 'watchtowers',
   'groundTheme', 'structureStyle', 'structures', 'structureProps',

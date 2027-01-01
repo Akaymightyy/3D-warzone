@@ -151,6 +151,9 @@ export function applyZone(CONFIG, zoneId) {
       ? { ...CONFIG[k], ...rt.layout[k] }
       : rt.layout[k];
   }
+  // GLB shells + ModKit compounds are placed per zone: a zone that does not list its own never
+  // inherits SECTOR-7's (base config) placements
+  for (const k of ['glbBuildings', 'modkit']) if (!rt.keys.includes(k) || rt.layout[k] === undefined) CONFIG[k] = [];
   return CONFIG;
 }
 

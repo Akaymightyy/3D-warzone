@@ -7,9 +7,11 @@ import { LAYOUT as ironcastL, KEYS as ironcastK } from '../src/world/zone-ironca
 import { LAYOUT as foundryL, KEYS as foundryK } from '../src/world/zone-foundry.js';
 import { LAYOUT as salvageL, KEYS as salvageK } from '../src/world/zone-salvage.js';
 import { LAYOUT as calderaL, KEYS as calderaK } from '../src/world/zone-caldera.js';
+import { LAYOUT as graniteL, KEYS as graniteK } from '../src/world/zone-granite.js';
+import { LAYOUT as breakwaterL, KEYS as breakwaterK } from '../src/world/zone-breakwater.js';
 import { applyZone } from '../src/world/zones.js';
 
-const ZONES = { ashford: [ashfordL, ashfordK], ironcast: [ironcastL, ironcastK], foundry: [foundryL, foundryK], salvage: [salvageL, salvageK], caldera: [calderaL, calderaK] };
+const ZONES = { ashford: [ashfordL, ashfordK], ironcast: [ironcastL, ironcastK], foundry: [foundryL, foundryK], salvage: [salvageL, salvageK], caldera: [calderaL, calderaK], granite: [graniteL, graniteK], breakwater: [breakwaterL, breakwaterK], 'sector-7': [{}, []] };
 const CLEAR = { road: 4, building: 5, spawn: 10, relay: 10, hmmwv: 8, truck: 8, zspawn: 6, container: 4, sandbag: 4, watchtower: 4, house: 9, barricade: 4, van: 5, car: 5, ferrari: 5, jeep: 5, poles: 2 };
 
 function effectiveLayout(zoneId, KEYS) {
