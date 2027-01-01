@@ -6,6 +6,7 @@
  */
 import { OPERATORS, loadOpState, saveOpState, createOpView } from './opview.js';
 import { CONFIG } from '../config.js';
+import { setBodySource } from './soldierdefs.js';
 export { OPERATORS };
 
 export function createOperators({ game, audio, menus }) {
@@ -54,7 +55,7 @@ export function createOperators({ game, audio, menus }) {
         if (!game.supplies?.spend(o.price)) return;
         st.owned.push(o.id); audio.pickupBlip?.();
       }
-      st.equipped = o.id; saveOpState(st); draw();
+      setBodySource('op'); st.equipped = o.id; saveOpState(st); draw();
     });
     stopPreview();
     pv = createOpView(pane.querySelector('.op-cv'), pane.querySelector('.op-msg'));

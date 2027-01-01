@@ -7,7 +7,7 @@
  */
 import './home.css';
 import { OPERATORS, createOpView } from './opview.js';
-import { SOLDIERS, SOLDIER_BY_ID, loadSoldierState, saveSoldierState, SOLDIER_EVENT, tintBody } from './soldierdefs.js';
+import { SOLDIERS, SOLDIER_BY_ID, loadSoldierState, saveSoldierState, SOLDIER_EVENT, tintBody, setBodySource } from './soldierdefs.js';
 import { CONFIG } from '../config.js';
 
 export function createSoldierSelect({ game, audio, menus }) {
@@ -68,7 +68,7 @@ export function createSoldierSelect({ game, audio, menus }) {
         st.owned.push(s.id); audio.pickupBlip?.();
         game.hud?.notify?.(`SOLDIER UNLOCKED — ${s.callsign}`);
       }
-      st.equipped = s.id; saveSoldierState(st); audio.pickupBlip?.(); draw();
+      setBodySource('soldier'); st.equipped = s.id; saveSoldierState(st); audio.pickupBlip?.(); draw();
     });
     stopPreview();
     pv = createOpView(pane.querySelector('.op-cv'), pane.querySelector('.op-msg'), {

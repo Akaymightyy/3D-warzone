@@ -9,7 +9,7 @@ import { state } from '../backend/index.js';
 import { rtdbState, getRtdb, getRtdbAsync, rtMod } from '../backend/rtdb.js';
 import * as MP from '../backend/mp.js';
 import { loadOpState } from './opview.js';
-import { loadSoldierState } from './soldierdefs.js';
+import { fieldSoldierId } from './soldierdefs.js';
 
 export function createLobby({ menus, hud, audio }) {
   getRtdbAsync().then(() => draw());     // resolve the connecting state
@@ -187,7 +187,7 @@ export function createLobby({ menus, hud, audio }) {
         maxPlayers: +pane.querySelector('#mp-max').value,
         mode: pane.querySelector('#mp-mode').value,
         op: loadOpState().equipped,          // other clients render your soldier
-        sld: loadSoldierState().equipped
+        sld: fieldSoldierId()
       });
       if (!r.ok) { err(r.error); e.currentTarget.disabled = false; }
       else audio.pickupBlip?.();
@@ -258,7 +258,7 @@ export function createLobby({ menus, hud, audio }) {
   async function join(code) {
     if (joining) return;
     joining = true;
-    const r = await MP.joinRoom(code, hud.menus.s.name || 'OPERATOR', loadOpState().equipped, loadSoldierState().equipped);
+    const r = await MP.joinRoom(code, hud.menus.s.name || 'OPERATOR', loadOpState().equipped, fieldSoldierId());
     joining = false;
     if (!r.ok) err(r.error);
     else audio.pickupBlip?.();

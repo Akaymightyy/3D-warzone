@@ -79,20 +79,46 @@ export function equippedSoldier() {
   return SOLDIER_BY_ID[loadSoldierState().equipped] || SOLDIERS[0];
 }
 
+/* ---- which menu drives the field body: the OPERATORS pane or the SOLDIERS roster ----
+ * Both menus can "equip" a body, so the LAST one touched wins (stored as wz.bodysrc.v1).
+ * Never touched yet: an operator the player picked (anything but the free RECRUIT) wins
+ * while the roster is still on its default soldier — that is what they expect to see. */
+const SRC_KEY = 'wz.bodysrc.v1';
+const OP_KEY_RAW = 'wz.operators.v1';
+function equippedOperatorId() {
+  try { return JSON.parse(localStorage.getItem(OP_KEY_RAW))?.equipped || 'recruit'; } catch { return 'recruit'; }
+}
+export function bodySource() {
+  let v = null;
+  try { v = localStorage.getItem(SRC_KEY); } catch { /* private mode */ }
+  if (v === 'op' || v === 'soldier') return v;
+  return equippedOperatorId() !== 'recruit' && loadSoldierState().equipped === 'assault' ? 'op' : 'soldier';
+}
+export function setBodySource(v) {
+  try { localStorage.setItem(SRC_KEY, v === 'op' ? 'op' : 'soldier'); } catch { /* private mode */ }
+}
+/** the roster soldier that dresses the field body, or null when an operator skin is in charge */
+export function fieldSoldier() {
+  return bodySource() === 'op' ? null : equippedSoldier();
+}
+/** roster id to broadcast to other players ('' = show my operator skin instead) */
+export function fieldSoldierId() {
+  return fieldSoldier()?.id || '';
+}
+
 /**
  * Which field body the LOCAL PLAYER should wear right now: the equipped
- * soldier's base body when a soldier is equipped, else the equipped
- * operator's own skin. Third-person body, first-person arms and remote
- * avatars all resolve through this so the roster choice is visible
- * everywhere without duplicating the appearance pipeline.
+ * operator's own skin when the OPERATORS pane was used last, else the equipped
+ * soldier's base body. Third-person body, first-person arms and remote
+ * avatars all resolve through this.
  */
 export function bodyOpId() {
-  return equippedSoldier().base;
+  return bodySource() === 'op' ? equippedOperatorId() : equippedSoldier().base;
 }
 
 /** first-person arm skin key (soldier ids carry their own uniform colour) */
 export function armSkinId() {
-  return loadSoldierState().equipped;
+  return bodySource() === 'op' ? equippedOperatorId() : loadSoldierState().equipped;
 }
 
 /**
