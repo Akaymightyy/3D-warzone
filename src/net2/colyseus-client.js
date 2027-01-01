@@ -18,6 +18,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BACKOFF = [1000, 2000, 4000, 8000, 15000];
 const delayFor = (i) => BACKOFF[Math.min(i, BACKOFF.length - 1)];
 
+// private per-browser secret: the server needs it before a second connection may take over a uid
+let memKey = '';
+function playerKey() {
+  const make = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join('');
+  try { let k = localStorage.getItem('wz.online.key'); if (!k) { k = make(); localStorage.setItem('wz.online.key', k); } return k; }
+  catch { return memKey || (memKey = make()); }
+}
+
 export class WZNet {
   constructor(url = URL) { this.url = url; this.room = null; this.zone = null; this.started = false; this._last = 0; this._buf = new Map(); this.onConn = null; }
 
@@ -48,14 +56,16 @@ export class WZNet {
   }
 
   async create({ zone, name, uid, mode = 'coop', maxPlayers = 4, isPublic = true, killLimit = 20, timeLimit = 600 }) {
-    this._joinOpts = { name, uid };
+    const key = playerKey();
+    this._joinOpts = { name, uid, key };
     try { sessionStorage.setItem('wz.jo', JSON.stringify(this._joinOpts)); } catch {}
-    return this._bind(await (await this._client()).create('warzone', { zone, name, uid, mode, maxPlayers, isPublic, killLimit, timeLimit }));
+    return this._bind(await (await this._client()).create('warzone', { zone, name, uid, key, mode, maxPlayers, isPublic, killLimit, timeLimit }));
   }
   async join(roomId, { name, uid }) {
-    this._joinOpts = { name, uid };
+    const key = playerKey();
+    this._joinOpts = { name, uid, key };
     try { sessionStorage.setItem('wz.jo', JSON.stringify(this._joinOpts)); } catch {}
-    return this._bind(await (await this._client()).joinById(roomId, { name, uid }));
+    return this._bind(await (await this._client()).joinById(roomId, { name, uid, key }));
   }
   async list() { const r = await fetch(httpURL(this.url) + '/rooms'); if (!r.ok) throw new Error('rooms ' + r.status); return r.json(); }
 

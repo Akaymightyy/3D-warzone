@@ -4,7 +4,7 @@
 //
 //   damage   — per pellet, body shot
 //   interval — seconds between shots (client cooldown); fire is rejected
-//              faster than 1.3x this (rate-of-fire anti-cheat)
+//              under 0.75x this (rate-of-fire anti-cheat)
 //   range    — max metres a shot can travel (client wall-hit distance caps it)
 //   headMult — headshot multiplier (head sphere around the eye position)
 //   pellets  — shotgun spreads; each pellet is ray-tested with the same origin

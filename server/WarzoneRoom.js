@@ -153,12 +153,14 @@ export class WarzoneRoom extends Room {
 
   onJoin(client, opts = {}) {
     const uid = String(opts.uid || client.sessionId).slice(0, 40);
+    const key = String(opts.key || '').slice(0, 64);
     let p = this.players.get(uid);
+    if (p && p.key !== key) throw new Error('player id already in this room'); // uids are public, the key is not
     if (p) { // same uid joined again: take over (page refresh) — never a duplicate avatar
       try { p.client?.leave(4000); } catch {}
       p.client = client; p.connected = true;
     } else {
-      p = { uid, name: String(opts.name || 'Soldier').slice(0, 16), client, hp: 100, alive: true, kills: 0, deaths: 0,
+      p = { uid, key, name: String(opts.name || 'Soldier').slice(0, 16), client, hp: 100, alive: true, kills: 0, deaths: 0,
             x: 0, y: EYE_Y, z: 0, yaw: 0, anim: 'idle', w: '', ready: false, connected: true, t: Date.now(), seq: 0,
             diedAt: 0, spawnProtectUntil: 0, lastFireAt: 0, hist: [],
             sh: SH_MAX, shDown: false, shOn: false, shHurtAt: 0 };
@@ -181,8 +183,8 @@ export class WarzoneRoom extends Room {
     if (!consented) {
       // an empty room would be destroyed at once: keep it alive while its only player may come back
       this.autoDispose = false;
-      try { await this.allowReconnection(client, RECONNECT_S); this.autoDispose = true; p.connected = true; p.client = client; client.send('reconnected', { zone: this.zone });
-        if (this.hostUid === p.uid) this.hostSession = client.sessionId; return; } catch { /* timed out */ }
+      try { const back = await this.allowReconnection(client, RECONNECT_S); this.autoDispose = true; p.connected = true; p.client = back; back.send('reconnected', { zone: this.zone });
+        if (this.hostUid === p.uid) this.hostSession = back.sessionId; return; } catch { /* timed out */ }
       this.autoDispose = true;
     }
     this.players.delete(p.uid);
@@ -308,7 +310,7 @@ export class WarzoneRoom extends Room {
     const w = weaponAt(wIdx);
     if (!w || w.damage <= 0) return;                       // unknown / non-hitscan weapon
     const now = Date.now();
-    if (now - p.lastFireAt < w.interval * 1300) return;    // faster than 1.3x the fire interval: rejected
+    if (now - p.lastFireAt < w.interval * 750) return;     // under 75% of the fire interval: rejected (leaves room for jitter)
     // anti-cheat: the claimed origin must be near the shooter's server position
     // (a modified client cannot snipe "from" a spot it never reached)
     if (Math.hypot(o[0] - p.x, o[2] - p.z) > 35) return;
