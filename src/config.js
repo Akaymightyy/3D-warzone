@@ -532,6 +532,50 @@ export const CONFIG = {
       bloomPerShot: 0.0022, bloomMax: 0.014, bloomRecover: 0.075,
       fovPunch: 0, casing: 'brass', casingPort: [0.03, 0.035, 0.08],
       flashSize: 0.24, sound: 'rifleAuto', fitLength: 1.0
+    },
+    {
+      file: 'weapon_fn_iws.glb', name: 'FN IWS 7.62', price: 2000,
+      auto: false, bolt: false, cooldown: 0.18, magSize: 20, reserve: 60, reserveMax: 140,
+      reloadTime: 2.4, damage: 55, adsFov: 50, scope: true, scopeFov: 22,
+      hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.115, -0.32],
+      hipRotation: [0.02, -0.09, 0.02],
+      recoilZ: 0.06, recoilX: 0.024, kickPitch: 0.018, kickYaw: 0.009, adsSpeed: 11, swayMul: 1.1, inertiaMul: 1.05, drawTime: 0.58,
+      bloomPerShot: 0.0022, bloomMax: 0.012, bloomRecover: 0.078,
+      fovPunch: 0, casing: 'brass', casingPort: [0.03, 0.035, 0.08],
+      flashSize: 0.22, sound: 'rifleAuto', fitLength: 1.08
+    },
+    {
+      file: 'weapon_hera_h6.glb', name: 'HERA H6 MARKSMAN', price: 2200,
+      auto: false, bolt: false, cooldown: 0.6, magSize: 10, reserve: 40, reserveMax: 80,
+      reloadTime: 2.3, damage: 95, adsFov: 50, scope: true, scopeFov: 16,
+      hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.115, -0.32],
+      hipRotation: [0.02, -0.09, 0.02],
+      recoilZ: 0.08, recoilX: 0.03, kickPitch: 0.025, kickYaw: 0.012, adsSpeed: 10, swayMul: 1.15, inertiaMul: 1.1, drawTime: 0.6,
+      bloomPerShot: 0.0022, bloomMax: 0.012, bloomRecover: 0.078,
+      fovPunch: 0, casing: 'brass', casingPort: [0.03, 0.035, 0.08],
+      flashSize: 0.22, sound: 'gunshot', fitLength: 1.08
+    },
+    {
+      file: 'weapon_smg_p77.glb', name: 'P77 CARBINE', price: 1300,
+      auto: true, bolt: false, cooldown: 0.08, magSize: 30, reserve: 120, reserveMax: 240,
+      reloadTime: 1.9, damage: 24, adsFov: 58, adsZ: -0.9,
+      hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.115, -0.32],
+      hipRotation: [0.02, -0.09, 0.02],
+      recoilZ: 0.03, recoilX: 0.016, kickPitch: 0.007, kickYaw: 0.007, adsSpeed: 16, swayMul: 0.9, inertiaMul: 0.75, drawTime: 0.4,
+      bloomPerShot: 0.0022, bloomMax: 0.012, bloomRecover: 0.078,
+      fovPunch: 0, casing: 'brass', casingPort: [0.03, 0.035, 0.08],
+      flashSize: 0.22, sound: 'smgShot', fitLength: 0.76
+    },
+    {
+      file: 'weapon_pistol_aether.glb', name: 'AETHER REVOLVER', price: 1600,
+      auto: false, bolt: false, cooldown: 0.45, magSize: 6, reserve: 36, reserveMax: 72,
+      reloadTime: 2.1, damage: 75, oneHand: true, adsFov: 60, adsZ: -1.0, adsY: -0.07, modelAdjust: [1, 0, 0, 0.3],
+      hipPosition: [0.12, -0.2, -0.46], adsPosition: [0.0, -0.1, -0.34],
+      hipRotation: [0.02, -0.08, 0.02],
+      recoilZ: 0.08, recoilX: 0.03, kickPitch: 0.03, kickYaw: 0.012, adsSpeed: 15, swayMul: 0.9, inertiaMul: 0.65, drawTime: 0.38,
+      bloomPerShot: 0.0022, bloomMax: 0.012, bloomRecover: 0.078,
+      fovPunch: 0, casing: 'none', casingPort: [0.03, 0.035, 0.08],
+      flashSize: 0.22, sound: 'pistolShot', fitLength: 0.34
     }
   ],
 

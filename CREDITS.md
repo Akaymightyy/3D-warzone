@@ -4,6 +4,22 @@
 
 ## CC-BY-4.0 (attribution required)
 
+- **Low-Poly FN IWS** by TastyTony (https://sketchfab.com/TastyTony), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+  https://sketchfab.com/3d-models/low-poly-fn-iws-b0fc7d9d3ce2466f893c534360301bf9
+  Changes: compressed, materials/textures adjusted, scaled.
+
+- **Low-Poly Hera H6** by TastyTony (https://sketchfab.com/TastyTony), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+  https://sketchfab.com/3d-models/low-poly-hera-h6-b1e761fac6aa4f8fae75406649461955
+  Changes: compressed, materials/textures adjusted, scaled.
+
+- **Low-Poly Pistollo 77** by TastyTony (https://sketchfab.com/TastyTony), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+  https://sketchfab.com/3d-models/low-poly-pistollo-77-4b67649d0e78482b9492e0826bfdca40
+  Changes: compressed, materials/textures adjusted, scaled.
+
+- **Aether Spark Revolver** by Visthétique (https://sketchfab.com/visthetique), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+  https://sketchfab.com/3d-models/aether-spark-revolver-5379b53d4db040e496b0c61d35bd6619
+  Changes: compressed, materials/textures adjusted, scaled, turned 180°.
+
 - **Low-Poly FN Arka** by TastyTony (https://sketchfab.com/TastyTony), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
   https://sketchfab.com/3d-models/low-poly-fn-arka-ce7807632ab7411891015f94ae7da68d
   Changes: material pass, meshopt compression, scaled at runtime.
