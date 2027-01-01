@@ -4,6 +4,10 @@
 
 ## CC-BY-4.0 (attribution required)
 
+- **Low-Poly EF88 Austeyr** by TastyTony (https://sketchfab.com/TastyTony), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+  https://sketchfab.com/3d-models/low-poly-ef88-austeyr-6147f38bf11242dd94c4643eeedd7df9
+  Changes: material pass (gunmetal/roughness lift), meshopt compression, bind-box scale compensation, static-mesh conversion.
+
 - **jeep** by mortalityrexotable (https://sketchfab.com/mortalityrexotable), CC-BY-4.0.
   https://sketchfab.com/3d-models/jeep-3216a810e6c94294a2c5207ea62e8d58
   Changes: textures converted to JPEG, meshopt-compressed, scaled/rotated at runtime.
