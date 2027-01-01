@@ -4,7 +4,7 @@
 import { WEAPON_SVG, weaponKind } from './cod-icons.js';
 
 const SLOTS = [['ar', 'RIFLE'], ['smg', 'SMG'], ['shotgun', 'SHOTGUN'], ['rpg', 'HEAVY'], ['pistol', 'PISTOL'], ['sniper', 'SNIPER']];
-const HOLD_MS = 220, DWELL_MS = 750;
+const HOLD_MS = 220, DWELL_MS = 520, DRAG_PX = 22;
 
 const CSS = `
 #wwheel{position:fixed;inset:0;z-index:60;display:none;background:rgba(5,8,6,.62);touch-action:none;user-select:none;-webkit-user-select:none;font-family:inherit;color:#fff}
@@ -100,23 +100,34 @@ export function initWeaponWheel({ weapon, game, controls }) {
     if (last >= 0 && last !== weapon.cur && game.gunOwned?.(last)) weapon.switchTo(last);
     else weapon.cycleWeapon(1);
   };
+  // pointer -> slot: straight over a box picks it; anywhere else (once the finger has dragged a little)
+  // picks the NEAREST box, so you steer by direction and never have to land on a small target
+  let anchor = null;
   const point = (x, y) => {
     const el = document.elementFromPoint(x, y)?.closest('#wwheel .ws');
-    setHot(el ? Number(el.dataset.i) : -1);
+    if (el) return setHot(Number(el.dataset.i));
+    if (!anchor || Math.hypot(x - anchor.x, y - anchor.y) < DRAG_PX) return setHot(-1);
+    let best = -1, bd = Infinity;
+    els.forEach((s, i) => {
+      const r = s.el.getBoundingClientRect();
+      const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
+      if (d < bd) { bd = d; best = i; }
+    });
+    setHot(best);
   };
 
   for (const id of ['btnWeapon', 'aslotAlt']) {
     const b = document.getElementById(id);
     if (!b) continue;
     let finger = null;
-    b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); finger = e.changedTouches[0].identifier; down(e); }, { passive: false });
+    b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); finger = e.changedTouches[0].identifier; anchor = { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY }; down(e); }, { passive: false });
     const mine = (e) => [...e.changedTouches].find((t) => t.identifier === finger);
     b.addEventListener('touchmove', (e) => { const t = mine(e); if (t && open) { e.preventDefault(); point(t.clientX, t.clientY); } }, { passive: false });
     b.addEventListener('touchend', (e) => { if (mine(e)) { e.preventDefault(); up(true, e.timeStamp); } }, { passive: false });
     b.addEventListener('touchcancel', () => up(false));
-    b.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); down(e); });
+    b.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); anchor = { x: e.clientX, y: e.clientY }; down(e); });
   }
-  root.addEventListener('mousemove', (e) => point(e.clientX, e.clientY));
+  root.addEventListener('mousemove', (e) => { if (anchor && !document.pointerLockElement) point(e.clientX, e.clientY); });
   root.addEventListener('touchstart', (e) => {   // a second finger tapping a slot steps through its guns
     e.preventDefault();
     const t = e.changedTouches[0];
