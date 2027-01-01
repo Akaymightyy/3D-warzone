@@ -19,7 +19,8 @@ export const WEAPONS = [
   { name: 'M9 PISTOL',        damage: 30,  interval: 0.17,  range: 90,  headMult: 1.7, pellets: 1 },
   { name: 'MP5 SMG',          damage: 22,  interval: 0.07,  range: 110, headMult: 1.6, pellets: 1 },
   { name: 'PUMP SHOTGUN',     damage: 26,  interval: 0.85,  range: 32,  headMult: 1.5, pellets: 9 },
-  { name: 'EF88 AUSTEYR 5.56', damage: 36, interval: 0.088, range: 240, headMult: 1.8, pellets: 1 }
+  { name: 'EF88 AUSTEYR 5.56', damage: 36, interval: 0.088, range: 240, headMult: 1.8, pellets: 1 },
+  { name: 'FN ARKA 5.56',     damage: 35,  interval: 0.09, range: 240, headMult: 1.8, pellets: 1 }
 ];
 
 export const weaponAt = (id) => WEAPONS[id | 0] || null;

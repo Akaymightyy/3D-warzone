@@ -4,6 +4,10 @@
 
 ## CC-BY-4.0 (attribution required)
 
+- **Low-Poly FN Arka** by TastyTony (https://sketchfab.com/TastyTony), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+  https://sketchfab.com/3d-models/low-poly-fn-arka-ce7807632ab7411891015f94ae7da68d
+  Changes: material pass, meshopt compression, scaled at runtime.
+
 - **Low-Poly EF88 Austeyr** by TastyTony (https://sketchfab.com/TastyTony), CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
   https://sketchfab.com/3d-models/low-poly-ef88-austeyr-6147f38bf11242dd94c4643eeedd7df9
   Changes: material pass (gunmetal/roughness lift), meshopt compression, bind-box scale compensation, static-mesh conversion.

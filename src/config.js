@@ -515,14 +515,23 @@ export const CONFIG = {
       hipRotation: [0.02, -0.09, 0.02],
       recoilZ: 0.038, recoilX: 0.017, kickPitch: 0.009, kickYaw: 0.007,
       // EF88 personality: bullpup — light, quick to shoulder, flat recovery.
-      // modelAdjust[0] compensates the export's oversized bind-box
-      // (bind span 4.93 m vs the rendered 2.495 m skinned span -> the
-      // fitLength normalisation lands the rifle at 0.40 m; x1.92 restores the
-      // real 0.76 m EF88 length, measured via render pixel analysis)
+      // bullpup: shorter than the AR-15 (measured from skinned vertices in game)
       adsSpeed: 15, swayMul: 0.9, inertiaMul: 0.8, drawTime: 0.46,
       bloomPerShot: 0.0022, bloomMax: 0.014, bloomRecover: 0.078,
       fovPunch: 0, casing: 'brass', casingPort: [0.03, 0.035, 0.16],
-      flashSize: 0.24, sound: 'rifleAuto', fitLength: 1.0, modelAdjust: [1.92, 0, 0, 0]
+      flashSize: 0.24, sound: 'rifleAuto', fitLength: 0.86
+    },
+    {
+      file: 'weapon_fn_arka.glb', name: 'FN ARKA 5.56', price: 1700,
+      auto: true, bolt: false, cooldown: 0.09, magSize: 30, reserve: 90, reserveMax: 210,
+      reloadTime: 2.3, damage: 35, adsFov: 54, adsZ: -0.8,
+      hipPosition: [0.22, -0.16, -0.5], adsPosition: [0.0, -0.115, -0.32],
+      hipRotation: [0.02, -0.09, 0.02],
+      recoilZ: 0.04, recoilX: 0.018, kickPitch: 0.009, kickYaw: 0.007,
+      adsSpeed: 13, swayMul: 1.0, inertiaMul: 0.95, drawTime: 0.52,
+      bloomPerShot: 0.0022, bloomMax: 0.014, bloomRecover: 0.075,
+      fovPunch: 0, casing: 'brass', casingPort: [0.03, 0.035, 0.08],
+      flashSize: 0.24, sound: 'rifleAuto', fitLength: 1.0
     }
   ],
 
