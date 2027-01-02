@@ -17,7 +17,7 @@
  * walkable surfaces.
  */
 import * as THREE from 'three';
-import { pbr } from './pbr.js';
+import { pbr, paintedConcrete, worldUV } from './pbr.js';
 import {
   MATS, detail, wallBox, merged, windowUnit, rollerShutter, doorFrame,
   pilasters, trimBand, roofPack, signPanel, hazardStrip, ladder,
@@ -60,8 +60,8 @@ export function buildArchBuilding(scene, shootables, b) {
 function buildMed(g, scene, shootables, b, rand, R) {
   const { x0, x1, z0, z1, D, W, H } = R;
   const tint = MED_TINTS[(b.seed || 1) % MED_TINTS.length];
-  const wallM = MATS.plaster(tint, (b.seed || 1) + 1);
-  const sideM = MATS.plaster(shadeTint(tint, -14), (b.seed || 1) + 2);
+  const wallM = paintedConcrete(tint);
+  const sideM = paintedConcrete(shadeTint(tint, -14));
   const coreM = MATS.darkCore(0xb9b1a2);   // dark furnished room behind the glass
   const trimM = MATS.pconc((b.seed || 1) + 3);
   const floors = Math.max(2, b.floors || 2);
@@ -393,7 +393,9 @@ function buildIndustrial(g, scene, shootables, b, rand, R) {
 function wallSlab(g, shootables, x0, z0, x1, z1, y0, y1, mat5, shadow = true) {
   const w = Math.abs(x1 - x0), d = Math.abs(z1 - z0), h = Math.abs(y1 - y0);
   if (w < 0.02 || d < 0.02 || h < 0.02) return null;
-  return detail(g, shootables, new THREE.BoxGeometry(w, h, d), mat5,
+  const geo = new THREE.BoxGeometry(w, h, d);
+  if (mat5.userData.uvTile) worldUV(geo, mat5.userData.uvTile);
+  return detail(g, shootables, geo, mat5,
     (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, { shadow });
 }
 

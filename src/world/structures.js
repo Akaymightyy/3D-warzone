@@ -20,7 +20,7 @@
  * the zone layouts make the three bases look nothing alike.
  */
 import * as THREE from 'three';
-import { pbr } from './pbr.js';
+import { pbr, pbrReal, worldUV } from './pbr.js';
 import { CONFIG } from '../config.js';
 import { addSurface, addRamp, addStairLink, resetHeights } from './heights.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -69,6 +69,20 @@ function makeStyle(kind) {
     pbr(M[k], 'wall', 2, 2);
   }
   if (kind !== 'industrial') { pbr(M.trim, 'wall', 2, 1); pbr(M.roof, 'roof', 3, 3, 0.6); M.roof.color.setHex(0x9a9a9a); }
+
+  // photo surfaces (ambientCG). Sheet-metal walls stay metal; flat walkable roofs stay as they are.
+  const photo = (key, set, color) => {
+    const m = pbrReal(new THREE.MeshStandardMaterial(), set, 1, 1);
+    m.color.setHex(color);
+    m.userData.uvTile = 2.6;      // metres per texture repeat, applied to box geometry in mesh()
+    M[key] = m;
+  };
+  if (kind === 'military') {
+    photo('wall', 'concrete012', 0xdcdfd0); photo('wallIn', 'concrete012', 0xd6d6d6);
+  } else if (kind === 'urban') {
+    photo('wall', 'stone106', 0xe6ddd0); photo('wallIn', 'concrete012', 0xf0eeea);
+  }
+  photo('floor', 'concrete012', kind === 'industrial' ? 0xb8b6b0 : 0xc8c6c0);
   return M;
 }
 function makeStyleRaw(kind) {
@@ -171,6 +185,7 @@ function makeKit(scene, shootables, obstacles, M) {
     }
   };
   const mesh = (geo, mat, x, y, z, opts = {}) => {
+    if (mat.userData?.uvTile && geo.parameters?.depth) worldUV(geo, mat.userData.uvTile);
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
     if (opts.ry) m.rotation.y = opts.ry;

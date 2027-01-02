@@ -23,7 +23,7 @@
  * W = min-x, E = max-x. N/S walls run along X, E/W walls run along Z.
  */
 import * as THREE from 'three';
-import { pbr, normalFromAlbedo } from './pbr.js';
+import { pbr, normalFromAlbedo, pbrReal } from './pbr.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   concreteTexture, rustTexture, woodTexture
@@ -535,9 +535,7 @@ export const MATS = {
     map: panelConcreteTexture('#9d978c', seed), roughness: 0.95
   }), 'wall', 2, 2)),
   /** roof tiles */
-  tile: (c, seed) => mat(`tileM_${c}_${seed}`, () => pbr(new THREE.MeshStandardMaterial({
-    map: tileRoofTexture(hex(c), seed), roughness: 0.9
-  }), 'roof', 3, 3, 0.5)),
+  tile: (c, seed) => mat(`tileM_${c}_${seed}`, () => pbrReal(new THREE.MeshStandardMaterial(), 'rooftiles012', 3, 3)),
   /** corrugated sheet v2 — Sobel relief from the rib canvas, real corrugation shading */
   corr2: (c, seed) => mat(`corr2M_${c}_${seed}`, () => {
     const t = corrugated2Texture(hex(c), seed);

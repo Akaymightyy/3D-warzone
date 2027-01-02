@@ -10,7 +10,7 @@
  * Doors integrate with the E/USE interact chain in main.js.
  */
 import * as THREE from 'three';
-import { pbrReal, worldUV } from './pbr.js';
+import { pbrReal, worldUV, paintedConcrete } from './pbr.js';
 import { CONFIG } from '../config.js';
 import { MATS, windowUnit, detail } from './archkit.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -35,7 +35,7 @@ export function createHouses(scene, shootables, obstacles, game) {
   /* box helper: mesh + optional obstacle + shootable */
   const box = (w, h, d, x, y, z, mat, opts = {}) => {
     const geo = new THREE.BoxGeometry(w, h, d);
-    const m = new THREE.Mesh(mat === wallMat ? worldUV(geo, 2.6) : geo, mat);
+    const m = new THREE.Mesh(mat === wallMat ? worldUV(geo, 2.6) : mat?.userData.uvTile ? worldUV(geo, mat.userData.uvTile) : geo, mat);
     m.position.set(x, y, z);
     m.castShadow = true;
     m.receiveShadow = true;
@@ -61,7 +61,7 @@ export function createHouses(scene, shootables, obstacles, game) {
     const med = spec.style === 'med';
     const hseed = (seedName || 'H').split('').reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
     const MED_T = ['#d8cdb0', '#cfc0a0', '#d9c9a8', '#c8b894', '#e0d6bc'];
-    const medWallMat = med ? MATS.plaster(MED_T[hseed % MED_T.length], (hseed % 5) + 1) : null;
+    const medWallMat = med ? paintedConcrete(MED_T[hseed % MED_T.length]) : null;
     const medTrimM = med ? MATS.pconc((hseed % 7) + 2) : null;
     const g = new THREE.Group();
     scene.add(g);
@@ -94,7 +94,7 @@ export function createHouses(scene, shootables, obstacles, game) {
       const fz = face === 'S' ? wz1 : wz0;
       seg(sideLen / 2, T, x - (dw + sideLen / 2) / 2, fz);   // left of door
       seg(sideLen / 2, T, x + (dw + sideLen / 2) / 2, fz);   // right of door
-      box(dw, H - 2.2, T, x, 2.2 + (H - 2.2) / 2, fz, wallMat, { obstacle: true }); // lintel
+      box(dw, H - 2.2, T, x, 2.2 + (H - 2.2) / 2, fz, med ? medWallMat : wallMat, { obstacle: true }); // lintel
       // back wall solid
       seg(w, T, x, face === 'S' ? wz0 : wz1);
       // side walls with inner doorway (1.4 wide) between hall and rooms
@@ -105,7 +105,7 @@ export function createHouses(scene, shootables, obstacles, game) {
       const fx = face === 'E' ? wx1 : wx0;
       seg(T, sideLen / 2, fx, z - (dw + sideLen / 2) / 2);
       seg(T, sideLen / 2, fx, z + (dw + sideLen / 2) / 2);
-      box(T, H - 2.2, dw, fx, 2.2 + (H - 2.2) / 2, z, wallMat, { obstacle: true });
+      box(T, H - 2.2, dw, fx, 2.2 + (H - 2.2) / 2, z, med ? medWallMat : wallMat, { obstacle: true });
       seg(T, d, face === 'E' ? wx0 : wx1, z);
       const s1 = w / 2 - 1.1, s2 = w - 2.8 - s1;
       seg(s1, T, wx0 + s1 / 2, wz0); seg(s1, T, wx1 - s1 / 2, wz0);

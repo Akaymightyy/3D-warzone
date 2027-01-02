@@ -88,6 +88,18 @@ export function worldUV(geo, tile = 2.5, skip = []) {
   return geo;
 }
 
+const plasters = {};
+/** painted-concrete wall: photo concrete tinted to a paint colour (one material per colour) */
+export function paintedConcrete(tint) {
+  if (!plasters[tint]) {
+    const m = pbrReal(new THREE.MeshStandardMaterial(), 'concrete012', 1, 1);
+    m.color.set(tint).multiplyScalar(1.7);   // the scan is mid-grey: lift it back to the paint's brightness
+    m.userData.uvTile = 2.6;
+    plasters[tint] = m;
+  }
+  return plasters[tint];
+}
+
 /**
  * Derive a tangent-space normal map from an albedo canvas (Sobel on luminance).
  * Gives procedural textures real lighting relief (corrugation ribs, seams,
