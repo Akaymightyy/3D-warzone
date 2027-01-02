@@ -96,3 +96,9 @@ triangles each, textures reduced to 512 px WebP.
 "Asphalt Wet Flat - PBR Seamless" by -Arthur- (https://sketchfab.com/.arthur), CC-BY-4.0.
 https://sketchfab.com/3d-models/asphalt-wet-flat-pbr-seamless-9d95f96c46a44854a1cbc0e5a0b10543
 Changes: textures resized to 1024 px WebP; tiled over the Salvage Yard lanes in code (`src/world/wetground.js`).
+
+## Launchers and frag grenade (`public/models/weapon_grenade_launcher.glb`, `weapon_launcher.glb`, `frag_grenade.glb`)
+Downloaded by the project owner from free 3D-model sites; the original author names and exact licence terms were not recorded
+in the files. **TODO (owner): add the author name, source link and licence for each model here, and remove the model if its
+licence does not allow use in a public game.** The game copies are simplified (about 14k / 14k / 2.3k triangles), have
+1024 px / 1024 px / 512 px WebP textures and are Meshopt-compressed.

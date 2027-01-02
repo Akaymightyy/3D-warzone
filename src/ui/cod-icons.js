@@ -51,7 +51,7 @@ export function weaponKind(def) {
   if (f.includes('pistol')) return 'pistol';
   if (f.includes('smg')) return 'smg';
   if (f.includes('shotgun')) return 'shotgun';
-  if (f.includes('rpg')) return 'rpg';
+  if (f.includes('rpg') || def.projectile) return 'rpg';
   if (f.includes('knife')) return 'knife';
   if (def.scope || f.includes('rifle.glb')) return 'sniper';
   return 'ar';

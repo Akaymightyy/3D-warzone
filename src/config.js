@@ -576,6 +576,30 @@ export const CONFIG = {
       bloomPerShot: 0.0022, bloomMax: 0.012, bloomRecover: 0.078,
       fovPunch: 0, casing: 'none', casingPort: [0.03, 0.035, 0.08],
       flashSize: 0.22, sound: 'pistolShot', fitLength: 0.34
+    },
+    {
+      file: 'weapon_grenade_launcher.glb', name: '40MM GL', price: 2200,
+      auto: false, bolt: false, cooldown: 1.6, magSize: 1, reserve: 6, reserveMax: 12,
+      reloadTime: 2.4, damage: 0, adsFov: 60, projectile: true,
+      hipPosition: [0.22, -0.26, -0.42], adsPosition: [0.0, -0.16, -0.3],
+      hipRotation: [0.02, -0.08, 0.02],
+      recoilZ: 0.1, recoilX: 0.04, kickPitch: 0.035, kickYaw: 0.018,
+      adsSpeed: 8, swayMul: 1.25, inertiaMul: 1.35, drawTime: 0.75,
+      bloomPerShot: 0, bloomMax: 0, bloomRecover: 0,
+      fovPunch: 0.3, casing: 'none',
+      flashSize: 0.4, sound: 'rpgLaunch', fitLength: 0.95, modelAdjust: [1.0, 0.0, -0.1, 0.0], adsZ: -0.9, adsY: -0.02
+    },
+    {
+      file: 'weapon_launcher.glb', name: 'AT ROCKET', price: 3000,
+      auto: false, bolt: false, cooldown: 2.8, magSize: 1, reserve: 2, reserveMax: 6,
+      reloadTime: 3.6, damage: 0, adsFov: 60, projectile: true,
+      hipPosition: [0.22, -0.18, -0.42], adsPosition: [0.0, -0.16, -0.3],
+      hipRotation: [0.02, -0.08, 0.02],
+      recoilZ: 0.13, recoilX: 0.05, kickPitch: 0.045, kickYaw: 0.02,
+      adsSpeed: 6.5, swayMul: 1.4, inertiaMul: 1.5, drawTime: 0.9,
+      bloomPerShot: 0, bloomMax: 0, bloomRecover: 0,
+      fovPunch: 0.45, casing: 'none',
+      flashSize: 0.5, sound: 'rpgLaunch', fitLength: 0.85, modelAdjust: [1.0, 0.0, -0.08, 0.0], adsZ: -0.9, adsY: -0.02
     }
   ],
 

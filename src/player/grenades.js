@@ -6,6 +6,8 @@
  * The grenade COUNT lives in the supplies wallet — bought in the ARMOURY.
  */
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { THROWABLES } from './supplies.js';
 import { createFieldEffects } from './smokefire.js';
 
@@ -19,6 +21,7 @@ const TYPES = ['gren', 'smoke', 'fire'];
 const LABEL = { gren: 'NADE', smoke: 'SMOKE', fire: 'FIRE' };
 const FUSE_BY = { gren: FUSE, smoke: 1.5, fire: 1.5 };
 const BODY = { gren: 0x465233, smoke: 0x9aa1a6, fire: 0x9a2f1e };
+const MODEL_TINT = { gren: 0xffffff, smoke: 0xb8c0c6, fire: 0xd0705a };   // multiplies the textured frag model
 const LONG_PRESS_MS = 450;
 
 export function createGrenades({ game, camera, controls, audio, hud, weapon, supplies }) {
@@ -47,6 +50,24 @@ export function createGrenades({ game, camera, controls, audio, hud, weapon, sup
       bounces: 0, active: false
     });
   }
+
+  // textured frag-grenade model (2.3k tris) replaces the placeholder ball once loaded; the ball stays
+  // as the fallback if the file is missing (offline first run, etc.)
+  const gloader = new GLTFLoader();
+  gloader.setMeshoptDecoder(MeshoptDecoder);
+  gloader.load('/models/frag_grenade.glb', (gltf) => {
+    for (const p of pool) {
+      const m = gltf.scene.clone(true);
+      const mats = [];
+      m.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); mats.push(o.material); o.castShadow = false; } });
+      m.scale.setScalar(1.9);
+      m.position.y = -0.087;               // model origin sits at its base
+      p.obj.material.visible = false;      // hide the ball + its band, keep the mesh as the carrier
+      p.obj.children.forEach((c) => { c.visible = false; });
+      p.obj.add(m);
+      p.tint = mats;
+    }
+  }, undefined, () => { /* keep the ball */ });
 
   // touch button (desktop throws with G)
   let btn = null;
@@ -101,7 +122,7 @@ export function createGrenades({ game, camera, controls, audio, hud, weapon, sup
     if (!supplies?.useThrowable(type)) { hud.notify(`NO ${THROWABLES[type].name}S — BUY IN THE STORE`); return; }
     const g = pool.find((x) => !x.active) || pool[0];
     g.type = type;
-    g.obj.material.color.setHex(BODY[type]);
+    if (g.tint) g.tint.forEach((m) => m.color.setHex(MODEL_TINT[type])); else g.obj.material.color.setHex(BODY[type]);
     const dir = new THREE.Vector3();
     camera.getWorldDirection(dir);
     const start = camera.localToWorld(new THREE.Vector3(0.18, -0.12, -0.3));
@@ -182,5 +203,5 @@ export function createGrenades({ game, camera, controls, audio, hud, weapon, sup
     if (e.code === 'KeyY') cycle(); else tryThrow();
   });
 
-  return { update, throwOne: tryThrow, cycle, reset, refresh, fx, max: MAX, get type() { return type; } };
+  return { update, throwOne: tryThrow, cycle, reset, refresh, fx, max: MAX, _pool: pool, get type() { return type; } };
 }

@@ -24,7 +24,9 @@ export const WEAPONS = [
   { name: 'FN IWS 7.62', damage: 55, interval: 0.18, range: 300, headMult: 1.8, pellets: 1 },
   { name: 'HERA H6 MARKSMAN', damage: 95, interval: 0.6, range: 350, headMult: 1.8, pellets: 1 },
   { name: 'P77 CARBINE', damage: 24, interval: 0.08, range: 130, headMult: 1.8, pellets: 1 },
-  { name: 'AETHER REVOLVER', damage: 75, interval: 0.45, range: 100, headMult: 1.8, pellets: 1 }
+  { name: 'AETHER REVOLVER', damage: 75, interval: 0.45, range: 100, headMult: 1.8, pellets: 1 },
+  { name: '40MM GL', damage: 0, interval: 1.6, range: 180, headMult: 1.0, pellets: 1 },
+  { name: 'AT ROCKET', damage: 0, interval: 2.8, range: 180, headMult: 1.0, pellets: 1 }
 ];
 
 export const weaponAt = (id) => WEAPONS[id | 0] || null;
