@@ -202,7 +202,7 @@ export const LAYOUT = {
   },
 
   // ------------------------------------------------- zombie spawn points
-  envveg: { grass: 420, bush: 22, oak: 0, scrub: 0 },
+  envveg: { grass: 420, bush: 22, oak: 0, scrub: 3 },
 
   // abandoned shells (Mint CC0): school + hospital towers on the west/east yards
   glbBuildings: [

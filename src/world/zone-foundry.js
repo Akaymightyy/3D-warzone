@@ -126,7 +126,7 @@ export const LAYOUT = {
   ],
 
   trees: [],   // dead industrial zone: nothing grows here
-  envveg: { grass: 340, bush: 16, oak: 0, scrub: 0 },   // overgrown weeds: GLB grass + bush scatter (no canopy)
+  envveg: { grass: 340, bush: 16, oak: 0, scrub: 3 },   // overgrown weeds: GLB grass + bush scatter (no canopy)
 
   // war-torn industrial yard: modern factory shell + damaged ModKit compound
   glbBuildings: [

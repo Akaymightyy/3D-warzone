@@ -621,6 +621,7 @@ export const CONFIG = {
 
   /* ---------------------------------------------- truck */
   // military convoy for the original zone (scanned for clear road; other zones set their own)
+  envveg: { grass: 360, bush: 16, oak: 0, scrub: 3 },   // GLB grass/bush/scrub scatter (zones without their own inherit this)
   // SECTOR-7 (base config) GLB shell + ModKit compound — other zones define their own (see applyZone)
   glbBuildings: [{ file: 'buildings/warehouse_abandoned.glb', x: 12, z: -48, rotY: 0, len: 20 }],
   modkit: [{ x: -58, z: -58, rotY: 0, w: 24, d: 20, damaged: true, seed: 3301 }],

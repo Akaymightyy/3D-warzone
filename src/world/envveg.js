@@ -86,6 +86,8 @@ export async function buildEnvVeg(ctx, loader, shootables, obstacles, loaded) {
   // as a solid green cube — no alpha anywhere in those models), so the
   // defaults are 0 and the existing procedural trees stay the canopy.
   const tier = quality?.current ?? 1;
+  // scrub clumps are ~18k tris each: full count on HIGH, a third on MEDIUM, none on LOW (phones)
+  const scrubN = Math.round(S.scrub * [0, 0.34, 1][Math.max(0, Math.min(2, tier))]);
   const grassMul = [0.45, 0.75, 1.0][Math.max(0, Math.min(2, tier))] ?? 0.75;
 
   const rand = lcg(9021 + (CONFIG.nav.roads?.length || 0) * 337 + (CONFIG.groundTheme?.length || 0) * 577);
@@ -126,7 +128,7 @@ export async function buildEnvVeg(ctx, loader, shootables, obstacles, loaded) {
     'veg/bush1.glb', 'veg/bush2.glb', 'veg/bush3.glb',
   ];
   if (S.oak > 0) files.push('nature/oak.glb');
-  if (S.scrub > 0) files.push('nature/medscrub.glb');
+  if (scrubN > 0) files.push('nature/medscrub.glb');
   const glb = {};
   await Promise.all(files.map(async (f) => {
     try { glb[f] = (await loader.loadAsync(`/models/${f}`)).scene; } catch { /* missing file: species skipped */ }
@@ -290,10 +292,10 @@ export async function buildEnvVeg(ctx, loader, shootables, obstacles, loaded) {
   }
 
   /* --------------------------------------------------- mediterranean scrub */
-  if (glb['nature/medscrub.glb'] && S.scrub > 0) {
+  if (glb['nature/medscrub.glb'] && scrubN > 0) {
     const parts = speciesParts(glb['nature/medscrub.glb']);
     const clumps = [];
-    for (let i = 0; i < S.scrub * 14 && clumps.length < S.scrub; i++) {
+    for (let i = 0; i < scrubN * 14 && clumps.length < scrubN; i++) {
       const r = yards[Math.floor(rand() * yards.length)] || { x0: bounds.x0 + 6, z0: bounds.z0 + 6, x1: bounds.x1 - 6, z1: bounds.z1 - 6 };
       const x = r.x0 + rand() * (r.x1 - r.x0);
       const z = r.z0 + rand() * (r.z1 - r.z0);
@@ -306,7 +308,7 @@ export async function buildEnvVeg(ctx, loader, shootables, obstacles, loaded) {
       const grp = new THREE.Group();
       for (const p of parts) {
         const mesh = new THREE.Mesh(p.geom, p.mat);
-        mesh.castShadow = true;
+        mesh.castShadow = false;   // 18k-tri clumps stay out of the shadow pass
         mesh.receiveShadow = true;
         mesh.userData.shootable = true;
         grp.add(mesh);

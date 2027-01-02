@@ -89,7 +89,7 @@ export const LAYOUT = {
   modkit: [{ x: -48, z: 18, rotY: 0, w: 24, d: 20, damaged: true, seed: 7781 }],
   relaySites: RELAY_SITES,
   ivyScale: 0.15,   // working port / plant, not an overgrown ruin
-  envveg: { grass: 360, bush: 16, oak: 0, scrub: 0 },   // GLB grass + bush scatter on the lots
+  envveg: { grass: 360, bush: 16, oak: 0, scrub: 3 },   // GLB grass + bush scatter on the lots
 
   // bright Mediterranean noon: warm high sun, azure haze, far sea glitter
   mood: {
