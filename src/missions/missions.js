@@ -36,7 +36,10 @@ export const MISSIONS = [
     startGuards: false, survivor: false,
     objectives: [
       { id: 'reach',   type: 'goto',    text: 'REACH THE MILITARY DEPOT',           pos: [-58, 8],  radius: 9,   enter: ['objective', 'NEW OBJECTIVE: REACH THE MILITARY DEPOT'] },
-      { id: 'collect', type: 'collect', text: 'RECOVER THE SUPPLY CRATES',          pos: [-58, 8],  count: 3,    enter: ['objective', 'SUPPLIES MARKED — GRAB THE CRATES'] },
+      { id: 'collect', type: 'collect', text: 'RECOVER THE SUPPLY CRATES',          pos: [-58, 8],  count: 3,
+        // the depot building is a solid block (x -61..-53, z -5..9): the default crate offsets put the third crate INSIDE it, unreachable.
+        // These three sit on open ground in front of it (checked against the player collision list).
+        spots: [[-3.5, 3.0], [-0.5, 5.5], [4.0, 5.0]],  enter: ['objective', 'SUPPLIES MARKED — GRAB THE CRATES'] },
       { id: 'ambush',  type: 'kill',    text: 'SURVIVE THE AMBUSH',                 pos: [-58, 8],  count: 5, spawn: 5, enter: ['warning', 'WARNING: AMBUSH — HOSTILES INBOUND'] },
       { id: 'return',  type: 'goto',    text: 'HAUL THE SUPPLIES TO THE SAFE ZONE', pos: [0, -4],   radius: 8,   enter: ['success', 'SUPPLIES SECURED — RETURN TO EXTRACTION'] }
     ]
@@ -57,6 +60,7 @@ export const MISSIONS = [
     ]
   },
   {
+    // switchyard lives at (-35,-78): the original point (-57,-66) is inside a solid building, so the 12 s hold could never be met
     id: 'm04',
     name: 'NIGHTFALL',
     zone: 'sector-7',
@@ -64,9 +68,9 @@ export const MISSIONS = [
     reward: 300,
     startGuards: false, survivor: false,
     objectives: [
-      { id: 'reach',  type: 'goto', text: 'REACH THE DOCKS SWITCHYARD',                pos: [-57, -66], radius: 9,  enter: ['objective', 'NEW OBJECTIVE: REACH THE DOCKS SWITCHYARD'] },
-      { id: 'purge',  type: 'kill', text: 'PURGE THE INFESTATION',                     pos: [-57, -66], count: 6, spawn: 6, enter: ['warning', 'WARNING: HEAVY INFESTATION'] },
-      { id: 'power',  type: 'hold', text: 'RESTORE THE POWER — STAY IN THE YARD',   pos: [-57, -66], radius: 6, time: 12, enter: ['objective', 'HOLD THE SWITCHYARD — RESTORING POWER'] },
+      { id: 'reach',  type: 'goto', text: 'REACH THE DOCKS SWITCHYARD',                pos: [-35, -78], radius: 9,  enter: ['objective', 'NEW OBJECTIVE: REACH THE DOCKS SWITCHYARD'] },
+      { id: 'purge',  type: 'kill', text: 'PURGE THE INFESTATION',                     pos: [-35, -78], count: 6, spawn: 6, enter: ['warning', 'WARNING: HEAVY INFESTATION'] },
+      { id: 'power',  type: 'hold', text: 'RESTORE THE POWER — STAY IN THE YARD',   pos: [-35, -78], radius: 6, time: 12, enter: ['objective', 'HOLD THE SWITCHYARD — RESTORING POWER'] },
       { id: 'escape', type: 'goto', text: 'GET OUT BEFORE THE HORDE CLOSES IN',        pos: [0, -4],    radius: 8, spawn: 8, enter: ['warning', 'POWER RESTORED — THE HORDE IS COMING'] }
     ]
   },

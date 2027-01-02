@@ -1269,7 +1269,7 @@ let pad, fpbody, tps, controls, weapon, zombieMgr, pickups, truck, effects, hous
   if (import.meta.env.DEV) window.__dbg = { game, controls, houses, hud }; window.__r = renderer;   // dev probe
 
   // debug hook
-  window.__WZ__ = { scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, hud, THREE, lockon, nav: { isWalkable, isRoad, districtAt }, heights: { heightStats, groundAt, nearestStair, snapY }, get ballistics() { return game.ballistics; }, get avatars() { return avatars; }, rectDistance, postFX };
+  window.__WZ__ = { CONFIG, scene, camera, renderer, quality, world, audio, weapon, controls, zombies: zombieMgr, truck, pickups, effects, game, hud, THREE, lockon, nav: { isWalkable, isRoad, districtAt }, heights: { heightStats, groundAt, nearestStair, snapY }, get ballistics() { return game.ballistics; }, get avatars() { return avatars; }, rectDistance, postFX };
 
   /* ----------------------------------------------------------- loop */
   const clock = new THREE.Clock();

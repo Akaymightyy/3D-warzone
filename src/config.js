@@ -647,8 +647,9 @@ export const CONFIG = {
   // military convoy for the original zone (scanned for clear road; other zones set their own)
   envveg: { grass: 360, bush: 16, oak: 0, scrub: 3 },   // GLB grass/bush/scrub scatter (zones without their own inherit this)
   // SECTOR-7 (base config) GLB shell + ModKit compound — other zones define their own (see applyZone)
-  glbBuildings: [{ file: 'buildings/warehouse_abandoned.glb', x: 12, z: -48, rotY: 0, len: 20 }],
-  modkit: [{ x: -58, z: -58, rotY: 0, w: 24, d: 20, damaged: true, seed: 3301 }],
+  glbBuildings: [{ file: 'buildings/warehouse_abandoned.glb', x: 58, z: -83, rotY: 0, len: 20 }],
+  // no ModKit compound in Sector-7: a footprint scan found no clear 16x16 spot that keeps off the buildings and mission sites
+  modkit: [],
 
   hmmwvSpots: [
     { pos: [-27, 21], rotY: 1.57, name: 'ROAD PATROL' },
