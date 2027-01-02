@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { zoneById } from '../world/zones.js';
+import { STORY, radio, radioClear } from './story.js';
 
 /* ------------------------------------------------------------- data */
 export const MISSIONS = [
@@ -170,6 +171,8 @@ export const MISSIONS = [
     ]
   }
 ];
+
+for (const m of MISSIONS) if (STORY[m.id]?.brief) m.brief = STORY[m.id].brief;
 
 const LS = 'wz_menu_v1';
 const loadLS = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch { return {}; } };
@@ -334,11 +337,13 @@ export class Missions {
     this.survivor.scale.setScalar(1);
     this.survivor.visible = m.survivor !== false && !m.objectives.some((o) => o.survivorAt);
     this.hud.banner('mission', m.name, m.brief);
+    radio(STORY[m.id]?.lines.start);
     this._advance();
     return true;
   }
 
   abort() {
+    radioClear();
     if (!this.active) return;
     this.active = null;
     this.idx = -1;
@@ -778,6 +783,7 @@ export class Missions {
     this.idx++;
     if (this.idx >= m.objectives.length) { this._complete(); return; }
     this.cur = m.objectives[this.idx];
+    radio(STORY[m.id]?.lines[this.cur.id]);
     this.kills = 0;
     this.holdT = 0;
     this._hideCrates();
@@ -878,6 +884,7 @@ export class Missions {
       this.audio?.fanfare?.();
       this.hud.banner('success', 'CAMPAIGN CLEARED', `${zn} IS SECURED — +500 BONUS CREDITS`);
     }
+    radio(STORY[m.id]?.lines.done);
     this.onDone?.(m.id);
     this.active = null;
     this.idx = -1;
