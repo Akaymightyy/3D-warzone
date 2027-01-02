@@ -367,7 +367,7 @@ export class Menus {
       b.addEventListener('click', () => {
         this.hud.missionToStart = b.dataset.mission;
         this._tab(null);
-        this.hud.onStart && this.hud.onStart();
+        this.hud.deploy();   // same path as PLAY, so the menu closes and the mission is not frozen behind it
       }));
   }
 
