@@ -1,4 +1,4 @@
-# Wall, roof and fabric textures (ambientCG, CC0). NOT wired into the game yet.
+# Wall, roof and fabric textures (ambientCG, CC0). DONE: walls and roofs are wired (public/textures/pbr). Fabric087 is not used yet.
 
 Task for the next assistant:
 1. `git pull` first; others push to this repo.

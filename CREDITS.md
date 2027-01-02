@@ -102,3 +102,7 @@ Downloaded by the project owner from free 3D-model sites; the original author na
 in the files. **TODO (owner): add the author name, source link and licence for each model here, and remove the model if its
 licence does not allow use in a public game.** The game copies are simplified (about 14k / 14k / 2.3k triangles), have
 1024 px / 1024 px / 512 px WebP textures and are Meshopt-compressed.
+
+## Wall and roof textures (CC0)
+
+- Bricks100, Bricks106A, Concrete012, RoofingTiles012B from ambientCG (https://ambientcg.com), resized to WebP.

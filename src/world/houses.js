@@ -10,9 +10,8 @@
  * Doors integrate with the E/USE interact chain in main.js.
  */
 import * as THREE from 'three';
-import { pbr } from './pbr.js';
+import { pbrReal, worldUV } from './pbr.js';
 import { CONFIG } from '../config.js';
-import { concreteTexture } from './textures.js';
 import { MATS, windowUnit, detail } from './archkit.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -23,11 +22,9 @@ export function createHouses(scene, shootables, obstacles, game) {
   const housesSpec = CONFIG.openHouses;
   if (!housesSpec?.length) return null;          // sector 7: none (untouched)
 
-  const wallTex = concreteTexture('#a39a8c', 7);
-  const wallMat = pbr(new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95 }), 'wall', 2, 2);
+  const wallMat = pbrReal(new THREE.MeshStandardMaterial(), 'stone106', 1, 1);
   const floorMat = new THREE.MeshStandardMaterial({ color: 0x5c5148, roughness: 1 });
-  const roofMat = pbr(new THREE.MeshStandardMaterial({ color: 0x3c3a36, roughness: 1 }), 'roof', 3, 3, 0.6);
-  roofMat.color.setHex(0x9a9a9a);
+  const roofMat = pbrReal(new THREE.MeshStandardMaterial(), 'rooftiles012', 1, 1);
   const woodMat = new THREE.MeshStandardMaterial({ color: WOOD, roughness: 0.9 });
   const clothMat = new THREE.MeshStandardMaterial({ color: 0x4a5568, roughness: 1 });
   const lampMat = new THREE.MeshStandardMaterial({ color: 0xffdf9e, emissive: 0xffc964, emissiveIntensity: 0.9 });
@@ -37,7 +34,8 @@ export function createHouses(scene, shootables, obstacles, game) {
 
   /* box helper: mesh + optional obstacle + shootable */
   const box = (w, h, d, x, y, z, mat, opts = {}) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    const geo = new THREE.BoxGeometry(w, h, d);
+    const m = new THREE.Mesh(mat === wallMat ? worldUV(geo, 2.6) : geo, mat);
     m.position.set(x, y, z);
     m.castShadow = true;
     m.receiveShadow = true;
@@ -74,7 +72,7 @@ export function createHouses(scene, shootables, obstacles, game) {
     floor.receiveShadow = true;
     g.add(floor);
     if (!med) {
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.3, d + 0.6), roofMat);
+      const roof = new THREE.Mesh(worldUV(new THREE.BoxGeometry(w + 0.6, 0.3, d + 0.6), 3), roofMat);
       roof.position.set(x, H + 0.15, z);
       roof.castShadow = true;
       g.add(roof);

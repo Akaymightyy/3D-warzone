@@ -74,6 +74,20 @@ export function pbrReal(mat, set, rx = 1, ry = 1, strength = 0.9, rough = 0.95) 
   return pbrNormalRough(mat, set, rx, ry, strength, rough);
 }
 
+/** give a BoxGeometry world-sized UVs so a texture keeps the same brick/tile size on
+ *  every wall (one repeat per `tile` metres). `skip` = face indices to leave 0..1
+ *  (order +x,-x,+y,-y,+z,-z), e.g. a painted facade. */
+export function worldUV(geo, tile = 2.5, skip = []) {
+  const { width: w, height: h, depth: d } = geo.parameters;
+  const size = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  const uv = geo.attributes.uv;
+  for (let f = 0; f < 6; f++) {
+    if (skip.includes(f)) continue;
+    for (let i = f * 4; i < f * 4 + 4; i++) uv.setXY(i, uv.getX(i) * size[f][0] / tile, uv.getY(i) * size[f][1] / tile);
+  }
+  return geo;
+}
+
 /**
  * Derive a tangent-space normal map from an albedo canvas (Sobel on luminance).
  * Gives procedural textures real lighting relief (corrugation ribs, seams,

@@ -7,7 +7,7 @@
  * and some collapsed roofs. A foggy skyline rings the whole map.
  */
 import * as THREE from 'three';
-import { pbr } from './pbr.js';
+import { pbr, pbrReal, worldUV } from './pbr.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config.js';
 import { facadeTexture, concreteTexture } from './textures.js';
@@ -63,10 +63,11 @@ export function buildBuildings(scene, shootables, obstacles = []) {
       seed: b.seed,
       brick: palette
     });
-    const sideTex = concreteTexture('#7d7268', b.seed);
-
     const facadeMat = pbr(new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.92 }), 'wall', b.w / 4, b.h / 4);
-    const sideMat = pbr(new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.96, color: 0xc4bbb0 }), 'wall', b.d / 4, b.h / 4);
+    // blank walls: photo concrete or stone, picked by the building's seed
+    const stone = b.seed % 3 === 0;
+    const sideMat = pbrReal(new THREE.MeshStandardMaterial(), stone ? 'stone100' : 'concrete012', 1, 1);
+    sideMat.color.setHex(stone ? 0xd8d0c4 : 0xeeeef0);
 
     // material order for BoxGeometry: [+x, -x, +y, -y, +z, -z]
     // local +x face is the facade; optional facade on ±z for EW frontage
@@ -74,7 +75,8 @@ export function buildBuildings(scene, shootables, obstacles = []) {
     if (b.facadeZ === -1) mats[5] = facadeMat;
     if (b.facadeZ === 1) mats[4] = facadeMat;
 
-    const body = new THREE.Mesh(new THREE.BoxGeometry(b.d, b.h, b.w), mats);
+    const painted = mats.map((m, i) => (m === facadeMat ? i : -1)).filter((i) => i >= 0);
+    const body = new THREE.Mesh(worldUV(new THREE.BoxGeometry(b.d, b.h, b.w), 3.2, painted), mats);
     body.position.y = b.h / 2;
     body.castShadow = true;
     body.receiveShadow = true;
@@ -288,23 +290,16 @@ function buildRescueHouse(scene, shootables, obstacles) {
   if (!H) return;
   const rand = mulberry(H.seed);
 
-  const wallMat = new THREE.MeshStandardMaterial({
-    map: facadeTexture({ floors: 1, cols: 4, seed: H.seed, brick: '#9c7a63' }),
-    roughness: 0.94
-  });
-  const inMat = new THREE.MeshStandardMaterial({
-    map: concreteTexture('#8d8378', H.seed + 1), roughness: 0.96
-  });
+  const wallMat = pbrReal(new THREE.MeshStandardMaterial(), 'stone100', 1, 1);
+  const inMat = pbrReal(new THREE.MeshStandardMaterial(), 'concrete012', 1, 1);
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x6f6659, roughness: 0.92 });
   const floorMat = new THREE.MeshStandardMaterial({
     map: concreteTexture('#a89d8e', H.seed + 2), roughness: 0.98, color: 0xb0a698
   });
 
   const box = (x0, z0, x1, z1, y0, y1, mat) => {
-    const m = new THREE.Mesh(
-      new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0),
-      mat
-    );
+    const geo = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+    const m = new THREE.Mesh(mat === wallMat || mat === inMat ? worldUV(geo, 2.6) : geo, mat);
     m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     m.castShadow = true;
     m.receiveShadow = true;
